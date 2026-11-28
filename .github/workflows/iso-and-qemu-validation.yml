@@ -396,7 +396,16 @@ jobs:
                   "persist": r.get("persistence_verified"),
                   "ub_ui": (l0.get("ubiquity_ui") or {}).get("window_verified"),
                   "ub_tier": (l0.get("ubiquity_ui") or {}).get("qualification_tier"),
+                  "ub_method": (l0.get("ubiquity_ui") or {}).get("launch_method"),
                   "ub_screens": (l0.get("ubiquity_ui") or {}).get("screens_observed"),
+                  "ub_diag": (
+                      {
+                          "launcher_stderr": (l0.get("ubiquity_ui") or {}).get("launcher_stderr"),
+                          "diagnostics": (l0.get("ubiquity_ui") or {}).get("diagnostics"),
+                      }
+                      if (l0.get("ubiquity_ui") or {}).get("checked") and not (l0.get("ubiquity_ui") or {}).get("window_verified")
+                      else None
+                  ),
                   "wm_s": d0.get("wm_ready_sec"),
                   "pnl_s": d0.get("panel_ready_sec"),
                   "pnl_rss": d0.get("panel_rss_mib"),
@@ -575,7 +584,7 @@ jobs:
               bad.append(f"secure_boot:{sb.get('secure_boot_state')}")
           else:
               chain = sb.get("secure_boot_chain") or {}
-              for k in ("shim_signed", "grub_signed", "kernel_signed"):
+              for k in ("shim_sb_status", "grub_sb_status", "kernel_sb_status"):
                   if chain.get(k) != "signed_pe_present":
                       bad.append(f"secure_boot_chain:{k}={chain.get(k)}")
           if bad:

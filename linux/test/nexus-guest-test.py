@@ -1446,6 +1446,7 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num):
             if shutil.which("xhost"):
                 subprocess.run(["xhost", "+si:localuser:root"], env=x_env(sess), capture_output=True, text=True)
             before_ub = set(x11_windows(sess))
+            before_ids = {win_id_of(w) for w in before_ub}
             dbg_path = Path("/var/log/installer/debug")
             prev_dbg_len = dbg_path.stat().st_size if dbg_path.is_file() else 0
 
@@ -1479,10 +1480,10 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num):
                     text=True,
                     start_new_session=True,
                 )
-                for _ in range(60):
+                for _ in range(30):
                     time.sleep(0.5)
                     after_ub = x11_windows(sess)
-                    new_ub = [w for w in after_ub if w not in before_ub]
+                    new_ub = [w for w in after_ub if win_id_of(w) not in before_ids]
                     ub_wins = find_viewable_windows(sess, new_ub, keywords=("ubiquity", "install"), min_width=400, min_height=300)
                     if ub_wins:
                         break
@@ -1493,14 +1494,26 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num):
                             pass
                         break
 
-            # Fallback to direct root launch (isolated D-Bus session) if pkexec launcher exited early without mapping a window
-            if not ub_wins and (ub_proc is None or ub_proc.poll() is not None):
-                if ub_proc is not None and ub_proc.poll() is None:
-                    try:
-                        os.killpg(os.getpgid(ub_proc.pid), signal.SIGTERM)
-                        ub_proc.wait(timeout=3)
-                    except Exception:
-                        pass
+            # Fallback to direct root launch (isolated D-Bus session) if launcher exited OR timed out (e.g. pkexec prompt) without mapping
+            if not ub_wins:
+                if ub_proc is not None:
+                    if ub_proc.poll() is None:
+                        launcher_stderr = (launcher_stderr + " launcher_timeout_15s_no_viewable_window").strip()
+                        try:
+                            os.killpg(os.getpgid(ub_proc.pid), signal.SIGTERM)
+                            ub_proc.wait(timeout=3)
+                        except Exception:
+                            try:
+                                os.killpg(os.getpgid(ub_proc.pid), signal.SIGKILL)
+                            except Exception:
+                                pass
+                    elif ub_proc.stderr is not None and not launcher_stderr:
+                        try:
+                            launcher_stderr = (ub_proc.stderr.read() or "").strip()[-400:]
+                        except Exception:
+                            pass
+                terminate_user_cmd(sess["uid"], "nexus-installer-launcher")
+                terminate_user_cmd(0, "ubiquity")
                 launch_method = "ubiquity_direct_fallback" if Path(launcher_bin).is_file() else "ubiquity_direct"
                 ub_env = {
                     k: v for k, v in x_env(sess).items()
@@ -1526,7 +1539,7 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num):
                 for _ in range(60):
                     time.sleep(0.5)
                     after_ub = x11_windows(sess)
-                    new_ub = [w for w in after_ub if w not in before_ub]
+                    new_ub = [w for w in after_ub if win_id_of(w) not in before_ids]
                     ub_wins = find_viewable_windows(sess, new_ub, keywords=("ubiquity", "install"), min_width=400, min_height=300)
                     if ub_wins or ub_proc.poll() is not None:
                         break
