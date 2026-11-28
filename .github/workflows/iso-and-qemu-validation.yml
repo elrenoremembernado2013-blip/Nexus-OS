@@ -126,6 +126,7 @@ jobs:
                   "ram_matrix": "2048 4096",
                   "install_ram_matrix": "2048",
                   "phase125_flags": "",
+                  "extra_qemu_flags": "--bios-install-test",
                   "upload_iso": True,
               },
               {
@@ -306,7 +307,9 @@ jobs:
         run: |
           boot_sec="${{ github.event.inputs.boot_seconds || '45' }}"
           primary_idle="${{ github.event.inputs.primary_idle || '300' }}"
+          extra_qemu_flags="${{ matrix.extra_qemu_flags || '' }}"
           set +e
+          # shellcheck disable=SC2086
           bash linux/test/run-qemu-validation.sh \
             --edition "${{ matrix.edition }}" \
             --ram-matrix "${{ matrix.ram_matrix }}" \
@@ -316,7 +319,8 @@ jobs:
             --primary-idle "$primary_idle" \
             --graphical \
             --install-test \
-            --reliability > /tmp/qemu-runner.log 2>&1
+            --reliability \
+            $extra_qemu_flags > /tmp/qemu-runner.log 2>&1
           rc=$?
           set -e
           cat /tmp/qemu-runner.log
@@ -325,16 +329,23 @@ jobs:
             echo "::error title=NEXUS-QEMU-ERR-${{ matrix.job_slug }}::rc=${rc} ${err_tail}"
             exit "$rc"
           fi
+          set +e
           bash linux/test/run-virtual-qualification.sh \
             --edition "${{ matrix.edition }}" \
             --from-qemu-json "build/qemu-test/qemu-results-${{ matrix.edition }}.json" \
             --skip-foundation \
             --out-dir "build/qemu-test"
-          python3 - "build/qemu-test/qemu-results-${{ matrix.edition }}.json" "${{ matrix.job_slug }}" <<'PY'
+          vq_rc=$?
+          set -e
+          if [ "$vq_rc" -ne 0 ]; then
+            echo "::warning title=NEXUS-VQ-RC-${{ matrix.job_slug }}::run-virtual-qualification.sh exited rc=${vq_rc}"
+          fi
+          python3 - "build/qemu-test/qemu-results-${{ matrix.edition }}.json" "${{ matrix.job_slug }}" "$vq_rc" <<'PY'
           import json, sys
           data = json.load(open(sys.argv[1], encoding="utf-8"))
           slug = sys.argv[2]
-          print(f"::notice title=NEXUS-QEMU-META-{slug}::edition={data['edition']} accel={data['accel']} runs={len(data['runs'])}")
+          vq_rc = int(sys.argv[3])
+          print(f"::notice title=NEXUS-QEMU-META-{slug}::edition={data['edition']} accel={data['accel']} runs={len(data['runs'])} vq_rc={vq_rc}")
           for r in data["runs"]:
               live_r = r.get("live_reps") or []
               l0 = live_r[0] if live_r else {}
@@ -391,6 +402,9 @@ jobs:
                   "pnl_rss": d0.get("panel_rss_mib"),
                   "zram": zp0.get("status") if not zp0.get("skipped") else "N/A",
                   "inst_sec": ir0.get("elapsed_sec"),
+                  "inst_boot_mode": ir0.get("effective_boot_mode"),
+                  "inst_err": ir0.get("error"),
+                  "bios_inst": r.get("bios_install_test"),
                   "hw": (r.get("first_live_summary") or {}).get("hw_summary"),
                   "sec": (r.get("first_live_summary") or {}).get("sec_summary"),
                   "live_mem": live_mem,
@@ -428,11 +442,17 @@ jobs:
                       fu = (b.get("installed_checks") or {}).get("failed_systemd_units", 0)
                       if fu:
                           reasons.append(f"boot{b.get('boot_num')}_failed_units:{fu}")
+              bi = r.get("bios_install_test")
+              if bi and not (bi.get("install_success") and bi.get("installed_boot_ok")):
+                  reasons.append(f"bios_install(inst={bi.get('install_success')},boot={bi.get('installed_boot_ok')})")
               if reasons:
                   bad.append(f"{ram}M({','.join(reasons)})")
           if bad:
               print(f"::error title=NEXUS-124-FAIL-{slug}::QEMU validation failure(s): {bad}")
               sys.exit(1)
+          if vq_rc != 0:
+              print(f"::error title=NEXUS-124-VQ-FAIL-{slug}::run-virtual-qualification.sh exited rc={vq_rc}")
+              sys.exit(vq_rc)
           PY
 
       - name: Run Phase 12.5 Qualification (${{ matrix.job_slug }})

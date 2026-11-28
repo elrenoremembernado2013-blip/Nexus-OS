@@ -244,12 +244,12 @@ write_status() {
   local stage="$1" step="$2" status="$3" err_msg="${4:-}"
   local total=8
   local pct=$(( step * 100 / total ))
-  log_msg "[STAGE ${step}/${total}] ${stage} (${status}, ${pct}%)"
+  log_msg "[STAGE ${step}/${total}] ${stage} (${status}, ${pct}%, boot_mode=${EFFECTIVE_BOOT_MODE:-$BOOT_MODE})"
   if [[ -n "$STATUS_FILE" ]]; then
     mkdir -p -- "$(dirname "$STATUS_FILE")"
-    python3 - "$STATUS_FILE" "$stage" "$step" "$total" "$pct" "$status" "$err_msg" "$DISK" "$EDITION" <<'PY'
+    python3 - "$STATUS_FILE" "$stage" "$step" "$total" "$pct" "$status" "$err_msg" "$DISK" "$EDITION" "${EFFECTIVE_BOOT_MODE:-$BOOT_MODE}" <<'PY'
 import json, pathlib, sys
-sf, st, step, total, pct, status, err, disk, ed = sys.argv[1:]
+sf, st, step, total, pct, status, err, disk, ed, bmode = sys.argv[1:]
 payload = {
     "stage": st,
     "step": int(step),
@@ -259,6 +259,7 @@ payload = {
     "error": err or None,
     "disk": disk,
     "edition": ed,
+    "boot_mode": bmode,
 }
 pathlib.Path(sf).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 PY
@@ -321,7 +322,7 @@ elif [[ "$LUKS_ENABLED" == true ]]; then
   layout_name="guided_luks2"
 fi
 
-log_msg "Starting NEXUS OS installation (edition=$EDITION disk=$DISK source=$SOURCE_MODE user=$USERNAME_NEW luks=$LUKS_ENABLED manual=$is_manual)"
+log_msg "Starting NEXUS OS installation (edition=$EDITION disk=$DISK source=$SOURCE_MODE boot_mode=$EFFECTIVE_BOOT_MODE user=$USERNAME_NEW luks=$LUKS_ENABLED manual=$is_manual)"
 
 PART_EFI=""
 PART_BOOT=""
@@ -731,7 +732,7 @@ META
 sync
 cleanup
 write_status "completed" 8 "completed"
-log_msg "NEXUS OS installation completed successfully (edition=${EDITION}, layout=${layout_name}, disk=${DISK})."
+log_msg "NEXUS OS installation completed successfully (edition=${EDITION}, boot_mode=${EFFECTIVE_BOOT_MODE}, layout=${layout_name}, disk=${DISK})."
 echo "Next steps: Remove the live USB/ISO media and reboot into the installed system."
 if [[ "$LUKS_ENABLED" == true ]]; then
   echo "LUKS2 note: You will be prompted for your encryption passphrase at boot. See /usr/local/share/nexus-os/luks-recovery-guide.txt."

@@ -122,9 +122,16 @@ echo "PASS [installer-modes] dry-run guided, manual, dual-boot (--keep-efi), Leg
 expect_fail "launcher refuses launch without --launch" bash "$LAUNCHER"
 bash "$LAUNCHER" --check >/dev/null
 bash "$LAUNCHER" --dry-run >/dev/null
+bash "$LAUNCHER" --debug --dry-run >/dev/null
 lite_lxqt_out="$(bash "$LITE_INSTALL" --edition lite-lxqt --dry-run)"
 printf '%s\n' "$lite_lxqt_out" | grep -Fq 'Edition: lite-lxqt'
 echo "PASS [edition-consistency] nexus-lite-install preserves lite-lxqt edition"
+
+# 3b. QEMU validation plan & Phase 1 release recovery regression checks
+qemu_bios_dry="$(bash "$REPO_ROOT/linux/test/run-qemu-validation.sh" --edition lite-lxqt --bios-install-test --dry-run)"
+printf '%s\n' "$qemu_bios_dry" | grep -Fq 'BIOS install test: true'
+python3 "$REPO_ROOT/scripts/check-phase1-release-recovery.py" >/dev/null
+echo "PASS [phase1-recovery] boot-mode, BIOS install test plan, EOF runner, and guest-agent checks verified"
 
 # 4. Recovery tool read-only & confirmation safety checks
 bash "$RECOVERY" --diagnose --json --redacted | python3 -c '

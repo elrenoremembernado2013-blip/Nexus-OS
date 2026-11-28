@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import pwd
+import re
 import secrets
 import shutil
 import signal
@@ -153,6 +154,147 @@ def x11_windows(sess):
 
 def win_id_of(line):
     return line.split(None, 1)[0] if line else ""
+
+
+def parse_xwininfo_tree_line(line):
+    wid = win_id_of(line)
+    m = re.search(r"\b(\d+)x(\d+)\+-?\d+\+-?\d+", line)
+    width = int(m.group(1)) if m else 0
+    height = int(m.group(2)) if m else 0
+    return {"id": wid, "line": line, "width": width, "height": height}
+
+
+def is_window_viewable(sess, wid):
+    if not wid or not shutil.which("xwininfo"):
+        return False
+    try:
+        res = subprocess.run(
+            ["xwininfo", "-id", wid],
+            env=x_env(sess),
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        return res.returncode == 0 and "Map State: IsViewable" in res.stdout
+    except Exception:
+        return False
+
+
+def find_viewable_windows(
+    sess,
+    lines,
+    keywords=("ubiquity", "install"),
+    min_width=400,
+    min_height=300,
+    check_viewable_fn=None,
+):
+    checker = check_viewable_fn or is_window_viewable
+    matched = []
+    for line in lines:
+        low = line.lower()
+        if keywords and not any(k in low for k in keywords):
+            continue
+        info = parse_xwininfo_tree_line(line)
+        if not info["id"] or info["width"] < min_width or info["height"] < min_height:
+            continue
+        if checker(sess, info["id"]):
+            matched.append(line)
+    return matched
+
+
+def terminate_user_cmd(uid, cmd_name, proc_root="/proc"):
+    if not cmd_name:
+        return []
+    target_base = os.path.basename(str(cmd_name))
+    target_comm = target_base[:15]
+    pids = []
+    for proc_dir in Path(proc_root).iterdir():
+        if not proc_dir.name.isdigit():
+            continue
+        try:
+            status = (proc_dir / "status").read_text(encoding="utf-8", errors="replace")
+            proc_uid = None
+            for line in status.splitlines():
+                if line.startswith("Uid:"):
+                    proc_uid = int(line.split()[1])
+                    break
+            if proc_uid != uid:
+                continue
+            comm = (proc_dir / "comm").read_text(encoding="utf-8", errors="replace").strip()
+            cmdline_raw = (proc_dir / "cmdline").read_bytes()
+            argv = [a.decode("utf-8", "replace") for a in cmdline_raw.split(b"\x00") if a]
+            argv0_base = os.path.basename(argv[0]) if argv else ""
+            if comm == target_comm or argv0_base == target_base or target_base in argv:
+                pids.append(int(proc_dir.name))
+        except Exception:
+            continue
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+    if pids:
+        deadline = time.time() + 2.0
+        while time.time() < deadline:
+            alive = []
+            for pid in pids:
+                try:
+                    os.kill(pid, 0)
+                    alive.append(pid)
+                except OSError:
+                    pass
+            if not alive:
+                break
+            time.sleep(0.1)
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+    return pids
+
+
+def redact_log_lines(lines):
+    redacted = []
+    for line in lines:
+        s = re.sub(r"(?i)(password|passphrase|token|secret)(\s*[:=]\s*)\S+", r"\1\2[REDACTED]", line)
+        s = re.sub(r"(?i)(--password(?:-file)?|--luks-passphrase(?:-file)?)\s+\S+", r"\1 [REDACTED]", s)
+        redacted.append(s)
+    return redacted
+
+
+def capture_log_tail(log_path, max_lines=60):
+    p = Path(log_path)
+    if not p.is_file():
+        return []
+    try:
+        lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+        return redact_log_lines(lines[-max_lines:])
+    except OSError:
+        return []
+
+
+def read_installed_metadata(mnt_path):
+    meta_path = Path(mnt_path) / "etc/nexus-installed.json"
+    if not meta_path.is_file():
+        return {}
+    try:
+        data = json.loads(meta_path.read_text(encoding="utf-8", errors="replace"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def probe_partition_fstype(part_dev):
+    if not part_dev or not Path(part_dev).exists():
+        return ""
+    try:
+        res = subprocess.run(["blkid", "-o", "value", "-s", "TYPE", part_dev], capture_output=True, text=True, timeout=10)
+        if res.returncode == 0 and res.stdout.strip():
+            return res.stdout.strip().lower()
+    except Exception:
+        pass
+    return ""
 
 
 def x11_resolution(sess):
@@ -423,7 +565,8 @@ def check_native_services(sess, edition):
                     time.sleep(1.0)
                     cmd_name = str(r_l.get("command") or "")
                     if cmd_name:
-                        subprocess.run(["pkill", "-u", str(uid), "-n", cmd_name], capture_output=True)
+                        terminate_user_cmd(uid, cmd_name)
+                        time.sleep(0.3)
 
             # 7. Useful missing-app error reporting (unknown category + uninstalled allowlisted category)
             c_unk, r_unk = http_json(f"{bridge_url}/api/tools/launch", method="POST", token=bridge_token, body={"category": "nonexistent-tool"})
@@ -643,17 +786,18 @@ def verify_persistence(sess, boot_num, edition):
     }
 
 
-def perform_install_and_stage_test_agent(edition, port_fd, port_file, sess, install_mode="guided", luks_pass=None):
+def perform_install_and_stage_test_agent(edition, port_fd, port_file, sess, install_mode="guided", luks_pass=None, boot_mode="uefi"):
     disk_inst = shutil.which("nexus-disk-install") or "/usr/local/bin/nexus-disk-install"
     if not Path(disk_inst).is_file():
-        return {"install_success": False, "reason": "nexus-disk-install_missing"}
+        return {"install_success": False, "boot_mode": boot_mode, "reason": "nexus-disk-install_missing"}
 
+    effective_requested_boot_mode = "uefi" if install_mode in ("manual", "dualboot") else (boot_mode or "uefi")
     # Generate ephemeral runtime password (never hardcoded or logged)
     pw_file = Path("/tmp/.nexus-ephemeral-install-pw")
     pw_file.write_text(secrets.token_urlsafe(18) + "\n", encoding="utf-8")
     os.chmod(pw_file, 0o600)
 
-    extra_diag = {"install_mode": install_mode}
+    extra_diag = {"install_mode": install_mode, "requested_boot_mode": effective_requested_boot_mode}
     cmd = [
         "bash", disk_inst,
         "--disk", "/dev/vda",
@@ -662,46 +806,51 @@ def perform_install_and_stage_test_agent(edition, port_fd, port_file, sess, inst
         "--password-file", str(pw_file),
         "--autologin",
         "--edition", edition,
+        "--boot-mode", effective_requested_boot_mode,
         "--yes-erase-disk",
     ]
 
     luks_pw_file = None
-    if install_mode == "manual":
-        # Create custom 3-partition GPT layout: vda1=512M ESP, vda2=14G root, vda3=extra data partition
-        subprocess.run(["wipefs", "-af", "/dev/vda"], capture_output=True, check=False)
-        subprocess.run(["parted", "-s", "/dev/vda", "mklabel", "gpt"], check=True)
-        subprocess.run(["parted", "-s", "/dev/vda", "mkpart", "ESP", "fat32", "1MiB", "513MiB"], check=True)
-        subprocess.run(["parted", "-s", "/dev/vda", "set", "1", "esp", "on"], check=True)
-        subprocess.run(["parted", "-s", "/dev/vda", "mkpart", "root", "ext4", "513MiB", "14849MiB"], check=True)
-        subprocess.run(["parted", "-s", "/dev/vda", "mkpart", "nexus_data", "ext4", "14849MiB", "100%"], check=True)
-        subprocess.run(["partprobe", "/dev/vda"], capture_output=True, check=False)
-        subprocess.run(["udevadm", "settle"], capture_output=True, check=False)
-        subprocess.run(["mkfs.ext4", "-F", "-L", "nexus_data", "/dev/vda3"], capture_output=True, check=True)
-        dmnt = Path("/mnt/nexus-data-prep")
-        dmnt.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["mount", "/dev/vda3", str(dmnt)], check=True)
-        (dmnt / "preserve-check.txt").write_text("manual-partition-preserved\n", encoding="utf-8")
-        subprocess.run(["umount", str(dmnt)], check=True)
-        cmd.extend(["--efi-part", "/dev/vda1", "--root-part", "/dev/vda2"])
-    elif install_mode == "recovery":
-        # Simulate an interrupted/dirty prior installation + verify unconfirmed guard refuses
-        refusal = subprocess.run(["bash", disk_inst, "--disk", "/dev/vda"], capture_output=True, text=True)
-        extra_diag["refused_without_confirm"] = refusal.returncode != 0
-        subprocess.run(["wipefs", "-af", "/dev/vda"], capture_output=True, check=False)
-        subprocess.run(["parted", "-s", "/dev/vda", "mklabel", "gpt"], check=True)
-        subprocess.run(["parted", "-s", "/dev/vda", "mkpart", "ESP", "fat32", "1MiB", "513MiB"], check=True)
-        subprocess.run(["parted", "-s", "/dev/vda", "mkpart", "dirty", "ext4", "513MiB", "4096MiB"], check=True)
-        subprocess.run(["partprobe", "/dev/vda"], capture_output=True, check=False)
-        subprocess.run(["udevadm", "settle"], capture_output=True, check=False)
-        subprocess.run(["mkfs.ext4", "-F", "/dev/vda2"], capture_output=True, check=True)
-        dirty_mnt = Path("/mnt/nexus-install-target")
-        dirty_mnt.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["mount", "/dev/vda2", str(dirty_mnt)], check=True)
-        (dirty_mnt / "partial-failed.txt").write_text("interrupted-install-artifact\n", encoding="utf-8")
-        extra_diag["dirty_mount_created"] = True
-    elif install_mode == "dualboot":
-        # Simulate an existing Windows/OS disk: vda1=512M ESP with Microsoft EFI stub, vda2=4G NTFS (or FAT32 fallback), vda3=15G+ target root
-        try:
+    try:
+        if install_mode == "manual":
+            # Create custom 3-partition GPT layout: vda1=512M ESP, vda2=14G root, vda3=extra data partition
+            subprocess.run(["wipefs", "-af", "/dev/vda"], capture_output=True, check=False)
+            subprocess.run(["parted", "-s", "/dev/vda", "mklabel", "gpt"], check=True)
+            subprocess.run(["parted", "-s", "/dev/vda", "mkpart", "ESP", "fat32", "1MiB", "513MiB"], check=True)
+            subprocess.run(["parted", "-s", "/dev/vda", "set", "1", "esp", "on"], check=True)
+            subprocess.run(["parted", "-s", "/dev/vda", "mkpart", "root", "ext4", "513MiB", "14849MiB"], check=True)
+            subprocess.run(["parted", "-s", "/dev/vda", "mkpart", "nexus_data", "ext4", "14849MiB", "100%"], check=True)
+            subprocess.run(["partprobe", "/dev/vda"], capture_output=True, check=False)
+            subprocess.run(["udevadm", "settle"], capture_output=True, check=False)
+            subprocess.run(["mkfs.ext4", "-F", "-L", "nexus_data", "/dev/vda3"], capture_output=True, check=True)
+            dmnt = Path("/mnt/nexus-data-prep")
+            dmnt.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["mount", "/dev/vda3", str(dmnt)], check=True)
+            (dmnt / "preserve-check.txt").write_text("manual-partition-preserved\n", encoding="utf-8")
+            subprocess.run(["umount", str(dmnt)], check=True)
+            cmd.extend(["--efi-part", "/dev/vda1", "--root-part", "/dev/vda2"])
+        elif install_mode == "recovery":
+            # Simulate an interrupted/dirty prior installation + verify unconfirmed guard refuses
+            refusal = subprocess.run(["bash", disk_inst, "--disk", "/dev/vda"], capture_output=True, text=True)
+            extra_diag["refused_without_confirm"] = refusal.returncode != 0
+            subprocess.run(["wipefs", "-af", "/dev/vda"], capture_output=True, check=False)
+            subprocess.run(["parted", "-s", "/dev/vda", "mklabel", "gpt"], check=True)
+            if effective_requested_boot_mode == "bios":
+                subprocess.run(["parted", "-s", "/dev/vda", "mkpart", "bios_grub", "1MiB", "3MiB"], check=True)
+                subprocess.run(["parted", "-s", "/dev/vda", "set", "1", "bios_grub", "on"], check=True)
+            else:
+                subprocess.run(["parted", "-s", "/dev/vda", "mkpart", "ESP", "fat32", "1MiB", "513MiB"], check=True)
+            subprocess.run(["parted", "-s", "/dev/vda", "mkpart", "dirty", "ext4", "513MiB", "4096MiB"], check=True)
+            subprocess.run(["partprobe", "/dev/vda"], capture_output=True, check=False)
+            subprocess.run(["udevadm", "settle"], capture_output=True, check=False)
+            subprocess.run(["mkfs.ext4", "-F", "/dev/vda2"], capture_output=True, check=True)
+            dirty_mnt = Path("/mnt/nexus-install-target")
+            dirty_mnt.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["mount", "/dev/vda2", str(dirty_mnt)], check=True)
+            (dirty_mnt / "partial-failed.txt").write_text("interrupted-install-artifact\n", encoding="utf-8")
+            extra_diag["dirty_mount_created"] = True
+        elif install_mode == "dualboot":
+            # Simulate an existing Windows/OS disk: vda1=512M ESP with Microsoft EFI stub, vda2=4G NTFS (or FAT32 fallback), vda3=15G+ target root
             subprocess.run(["wipefs", "-af", "/dev/vda"], capture_output=True, check=False)
             subprocess.run(["parted", "-s", "/dev/vda", "mklabel", "gpt"], check=True)
             subprocess.run(["parted", "-s", "/dev/vda", "mkpart", "ESP", "fat32", "1MiB", "513MiB"], check=True)
@@ -738,36 +887,41 @@ def perform_install_and_stage_test_agent(edition, port_fd, port_file, sess, inst
             (wmnt / "dualboot-ntfs-marker.txt").write_text("windows-os-preserved\n", encoding="utf-8")
             subprocess.run(["umount", str(wmnt)], check=True)
             subprocess.run(["udevadm", "settle"], capture_output=True, check=False)
-        except Exception as exc:
-            pw_file.unlink(missing_ok=True)
-            return {"install_success": False, "install_mode": install_mode, "reason": f"dualboot_prep_error: {exc}", **extra_diag}
-        # Verify nexus-install-preflight detects simulated dual-boot layout before installing
-        if shutil.which("nexus-install-preflight"):
-            pf_res = subprocess.run(["nexus-install-preflight", "--json"], capture_output=True, text=True, timeout=20)
-            if pf_res.returncode == 0 and pf_res.stdout.strip():
-                try:
-                    pf_data = json.loads(pf_res.stdout)
-                    extra_diag["dualboot_preflight_detected"] = (pf_data.get("dual_boot_detection") or {}).get("dual_boot_candidates_detected")
-                    extra_diag["dualboot_ntfs_count"] = len((pf_data.get("dual_boot_detection") or {}).get("ntfs_partitions", []))
-                    extra_diag["dualboot_esp_count"] = len((pf_data.get("dual_boot_detection") or {}).get("esp_partitions", []))
-                except Exception:
-                    pass
-        cmd.extend(["--efi-part", "/dev/vda1", "--root-part", "/dev/vda3", "--keep-efi"])
-    elif install_mode == "luks":
-        if not luks_pass:
-            pw_file.unlink(missing_ok=True)
-            return {"install_success": False, "reason": "missing_ephemeral_luks_passphrase"}
-        luks_pw_file = Path("/tmp/.nexus-ephemeral-luks-pw")
-        luks_pw_file.write_text(luks_pass, encoding="utf-8")
-        os.chmod(luks_pw_file, 0o600)
-        cmd.extend(["--luks", "--luks-passphrase-file", str(luks_pw_file)])
+            if shutil.which("nexus-install-preflight"):
+                pf_res = subprocess.run(["nexus-install-preflight", "--json"], capture_output=True, text=True, timeout=20)
+                if pf_res.returncode == 0 and pf_res.stdout.strip():
+                    try:
+                        pf_data = json.loads(pf_res.stdout)
+                        extra_diag["dualboot_preflight_detected"] = (pf_data.get("dual_boot_detection") or {}).get("dual_boot_candidates_detected")
+                        extra_diag["dualboot_ntfs_count"] = len((pf_data.get("dual_boot_detection") or {}).get("ntfs_partitions", []))
+                        extra_diag["dualboot_esp_count"] = len((pf_data.get("dual_boot_detection") or {}).get("esp_partitions", []))
+                    except Exception:
+                        pass
+            cmd.extend(["--efi-part", "/dev/vda1", "--root-part", "/dev/vda3", "--keep-efi"])
+        elif install_mode == "luks":
+            if not luks_pass:
+                return {"install_success": False, "boot_mode": effective_requested_boot_mode, "reason": "missing_ephemeral_luks_passphrase"}
+            luks_pw_file = Path("/tmp/.nexus-ephemeral-luks-pw")
+            luks_pw_file.write_text(luks_pass, encoding="utf-8")
+            os.chmod(luks_pw_file, 0o600)
+            cmd.extend(["--luks", "--luks-passphrase-file", str(luks_pw_file)])
 
-    t0 = time.time()
-    res = subprocess.run(cmd, capture_output=True, text=True, timeout=2400)
-    pw_file.unlink(missing_ok=True)
-    if luks_pw_file is not None and install_mode != "luks":
-        luks_pw_file.unlink(missing_ok=True)
-    elapsed = round(time.time() - t0, 1)
+        t0 = time.time()
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=2400)
+        elapsed = round(time.time() - t0, 1)
+    except Exception as exc:
+        return {
+            "install_success": False,
+            "install_method": "nexus-disk-install",
+            **extra_diag,
+            "reason": "install_prep_or_exec_error",
+            "error": str(exc),
+            "install_log_tail": capture_log_tail("/var/log/nexus-install.log"),
+        }
+    finally:
+        pw_file.unlink(missing_ok=True)
+        if luks_pw_file is not None and install_mode != "luks":
+            luks_pw_file.unlink(missing_ok=True)
 
     if res.returncode != 0:
         if luks_pw_file is not None:
@@ -775,42 +929,69 @@ def perform_install_and_stage_test_agent(edition, port_fd, port_file, sess, inst
         return {
             "install_success": False,
             "install_method": "nexus-disk-install",
-            "install_mode": install_mode,
+            **extra_diag,
             "elapsed_sec": elapsed,
             "returncode": res.returncode,
-            "stderr_tail": res.stderr.splitlines()[-15:],
-            "stdout_tail": res.stdout.splitlines()[-15:],
+            "stderr_tail": redact_log_lines(res.stderr.splitlines()[-15:]),
+            "stdout_tail": redact_log_lines(res.stdout.splitlines()[-15:]),
+            "install_log_tail": capture_log_tail("/var/log/nexus-install.log"),
         }
 
-    # Verify target disk partitions, EFI bootloader, kernel, initrd, and stage test-only hook on disposable target
+    # Verify target disk partitions, metadata, EFI or BIOS bootloader, kernel, initrd, and stage test-only hook on disposable target
     parted_out = subprocess.run(["parted", "-s", "/dev/vda", "print"], capture_output=True, text=True).stdout
     blkid_out = subprocess.run(["blkid", "/dev/vda1", "/dev/vda2"] + (["/dev/vda3"] if Path("/dev/vda3").exists() else []), capture_output=True, text=True).stdout
 
     mnt = Path("/mnt/nexus-verify-target")
     mnt.mkdir(parents=True, exist_ok=True)
     crypt_opened_here = False
-    if install_mode == "luks":
-        subprocess.run(
-            ["cryptsetup", "luksOpen", "--key-file", "-", "/dev/vda3", "nexus_crypt"],
-            input=luks_pass.rstrip("\r\n").encode("utf-8"),
-            check=True,
-        )
-        luks_pw_file.unlink(missing_ok=True)
-        crypt_opened_here = True
-        subprocess.run(["mount", "/dev/mapper/nexus_crypt", str(mnt)], check=True)
-        subprocess.run(["mount", "/dev/vda2", str(mnt / "boot")], check=True)
-    elif install_mode == "dualboot":
-        subprocess.run(["mount", "/dev/vda3", str(mnt)], check=True)
-    else:
-        subprocess.run(["mount", "/dev/vda2", str(mnt)], check=True)
-    subprocess.run(["mount", "/dev/vda1", str(mnt / "boot" / "efi")], check=True)
+    efi_mounted_here = False
+    boot_mounted_here = False
+    root_mounted_here = False
     try:
-        efi_ok = (mnt / "boot/efi/EFI/BOOT/BOOTX64.EFI").is_file()
+        if install_mode == "luks":
+            subprocess.run(
+                ["cryptsetup", "luksOpen", "--key-file", "-", "/dev/vda3", "nexus_crypt"],
+                input=luks_pass.rstrip("\r\n").encode("utf-8"),
+                check=True,
+            )
+            if luks_pw_file is not None:
+                luks_pw_file.unlink(missing_ok=True)
+            crypt_opened_here = True
+            subprocess.run(["mount", "/dev/mapper/nexus_crypt", str(mnt)], check=True)
+            root_mounted_here = True
+            subprocess.run(["mount", "/dev/vda2", str(mnt / "boot")], check=True)
+            boot_mounted_here = True
+        elif install_mode == "dualboot":
+            subprocess.run(["mount", "/dev/vda3", str(mnt)], check=True)
+            root_mounted_here = True
+        else:
+            subprocess.run(["mount", "/dev/vda2", str(mnt)], check=True)
+            root_mounted_here = True
+
+        installed_meta = read_installed_metadata(mnt)
+        effective_boot_mode = str(installed_meta.get("boot_mode") or effective_requested_boot_mode).lower()
+        vda1_fstype = probe_partition_fstype("/dev/vda1")
+        extra_diag["effective_boot_mode"] = effective_boot_mode
+        extra_diag["vda1_fstype"] = vda1_fstype
+
+        efi_ok = False
+        bios_ok = False
+        efi_dir_files = []
+        if effective_boot_mode == "uefi":
+            if vda1_fstype != "vfat":
+                raise RuntimeError(f"UEFI mode expected vfat ESP on /dev/vda1, got {vda1_fstype or 'unformatted'}")
+            subprocess.run(["mount", "/dev/vda1", str(mnt / "boot" / "efi")], check=True)
+            efi_mounted_here = True
+            efi_ok = (mnt / "boot/efi/EFI/BOOT/BOOTX64.EFI").is_file()
+            efi_dir_files = sorted(str(p.relative_to(mnt / "boot/efi")) for p in (mnt / "boot/efi").rglob("*") if p.is_file())
+        else:
+            # Legacy BIOS: never mount bios_grub (/dev/vda1) as /boot/efi
+            bios_ok = (mnt / "boot/grub/i386-pc/core.img").is_file() or (mnt / "boot/grub/i386-pc/normal.mod").is_file()
+
         grub_cfg_ok = (mnt / "boot/grub/grub.cfg").is_file()
         vmlinuz_ok = any((mnt / "boot").glob("vmlinuz-*"))
         initrd_ok = any((mnt / "boot").glob("initrd.img-*"))
-        meta_ok = (mnt / "etc/nexus-installed.json").is_file()
-        efi_dir_files = sorted(str(p.relative_to(mnt / "boot/efi")) for p in (mnt / "boot/efi").rglob("*") if p.is_file())
+        meta_ok = bool(installed_meta) and (mnt / "etc/nexus-installed.json").is_file()
         if install_mode == "luks":
             extra_diag["crypttab_ok"] = (mnt / "etc/crypttab").is_file()
             extra_diag["luks_recovery_guide_ok"] = (mnt / "usr/local/share/nexus-os/luks-recovery-guide.txt").is_file()
@@ -881,21 +1062,39 @@ def perform_install_and_stage_test_agent(edition, port_fd, port_file, sess, inst
         state_dir = mnt / "var/lib/nexus-test"
         state_dir.mkdir(parents=True, exist_ok=True)
         (state_dir / "boot_counter").write_text("0\n", encoding="utf-8")
+    except Exception as exc:
+        return {
+            "install_success": False,
+            "install_method": "nexus-disk-install",
+            **extra_diag,
+            "elapsed_sec": elapsed,
+            "reason": "post_install_verify_or_stage_error",
+            "error": str(exc),
+            "install_log_tail": capture_log_tail("/var/log/nexus-install.log"),
+            "parted_lines": parted_out.splitlines()[:12],
+            "blkid_lines": blkid_out.splitlines(),
+        }
     finally:
+        if luks_pw_file is not None:
+            luks_pw_file.unlink(missing_ok=True)
         subprocess.run(["sync"], check=False)
-        subprocess.run(["umount", str(mnt / "boot" / "efi")], check=False)
-        if install_mode == "luks":
+        if efi_mounted_here:
+            subprocess.run(["umount", str(mnt / "boot" / "efi")], check=False)
+        if boot_mounted_here:
             subprocess.run(["umount", str(mnt / "boot")], check=False)
-        subprocess.run(["umount", str(mnt)], check=False)
+        if root_mounted_here:
+            subprocess.run(["umount", str(mnt)], check=False)
         if crypt_opened_here:
             subprocess.run(["cryptsetup", "luksClose", "nexus_crypt"], check=False)
 
+    bootloader_ok = efi_ok if effective_boot_mode == "uefi" else bios_ok
     return {
-        "install_success": bool(efi_ok and grub_cfg_ok and vmlinuz_ok and initrd_ok and meta_ok),
+        "install_success": bool(bootloader_ok and grub_cfg_ok and vmlinuz_ok and initrd_ok and meta_ok),
         "install_method": "nexus-disk-install",
         **extra_diag,
         "elapsed_sec": elapsed,
         "bootloader_efi_ok": efi_ok,
+        "bootloader_bios_ok": bios_ok,
         "grub_cfg_ok": grub_cfg_ok,
         "vmlinuz_ok": vmlinuz_ok,
         "initrd_ok": initrd_ok,
@@ -906,32 +1105,14 @@ def perform_install_and_stage_test_agent(edition, port_fd, port_file, sess, inst
     }
 
 
-def main():
-    if not Path(VSERIAL_PATH).exists():
-        print("Virtio-serial test port not present; exiting cleanly.", file=sys.stderr)
-        return 0
-
-    port_fd = os.open(VSERIAL_PATH, os.O_RDWR)
-    port_file = os.fdopen(os.dup(port_fd), "r", encoding="utf-8", errors="replace", buffering=1)
-
+def _run_agent(port_fd, port_file, edition, mode, boot_num):
     t_boot_start = time.time()
-    edition = detect_edition()
-    mode = detect_mode()
-    boot_num = 0
-    if mode == "installed":
-        BOOT_COUNTER_FILE.parent.mkdir(parents=True, exist_ok=True)
-        if BOOT_COUNTER_FILE.is_file():
-            txt = BOOT_COUNTER_FILE.read_text(encoding="utf-8").strip()
-            boot_num = int(txt) + 1 if txt.isdigit() else 1
-        else:
-            boot_num = 1
-        BOOT_COUNTER_FILE.write_text(f"{boot_num}\n", encoding="utf-8")
-
     send_event(port_fd, "agent_started", {"edition": edition, "mode": mode, "boot_num": boot_num})
     cfg = wait_for_cmd(port_file, "run_suite", timeout=30)
     idle_seconds = int(cfg.get("idle_seconds", 30))
     do_install = bool(cfg.get("do_install", False))
     install_mode = str(cfg.get("install_mode", "guided"))
+    boot_mode = str(cfg.get("boot_mode", "uefi"))
     luks_pass = cfg.get("luks_passphrase")
     install_browsers = bool(cfg.get("install_browsers", False))
     browser_bench = bool(cfg.get("browser_bench", False))
@@ -1265,24 +1446,90 @@ def main():
             if shutil.which("xhost"):
                 subprocess.run(["xhost", "+si:localuser:root"], env=x_env(sess), capture_output=True, text=True)
             before_ub = set(x11_windows(sess))
-            ub_env = x_env(sess)
             dbg_path = Path("/var/log/installer/debug")
             prev_dbg_len = dbg_path.stat().st_size if dbg_path.is_file() else 0
-            ub_proc = subprocess.Popen(
-                ["ubiquity", "--debug", "gtk_ui"],
-                env=ub_env,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-            )
+
+            launcher_bin = shutil.which("nexus-installer-launcher") or "/usr/local/bin/nexus-installer-launcher"
+            launcher_check_ok = False
+            launcher_stderr = ""
+            launch_method = "ubiquity_direct"
+            ub_proc = None
             ub_wins = []
-            for _ in range(50):
-                time.sleep(0.5)
-                after_ub = x11_windows(sess)
-                new_ub = [w for w in after_ub if w not in before_ub]
-                ub_wins = [w for w in new_ub if any(k in w.lower() for k in ("ubiquity", "install"))]
-                if ub_wins:
-                    break
+
+            if Path(launcher_bin).is_file():
+                try:
+                    chk = run_as_user_capture(sess, [launcher_bin, "--check"], timeout=20)
+                    launcher_check_ok = (chk.returncode == 0)
+                except Exception as exc:
+                    launcher_stderr = f"check_error: {exc}"
+
+            if Path(launcher_bin).is_file() and launcher_check_ok:
+                def _user_preexec():
+                    pw = pwd.getpwuid(sess["uid"])
+                    os.setgid(pw.pw_gid)
+                    os.setuid(pw.pw_uid)
+
+                launch_method = "nexus-installer-launcher"
+                ub_proc = subprocess.Popen(
+                    [launcher_bin, "--launch", "--debug"],
+                    env=user_systemd_env(sess),
+                    preexec_fn=_user_preexec,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    start_new_session=True,
+                )
+                for _ in range(60):
+                    time.sleep(0.5)
+                    after_ub = x11_windows(sess)
+                    new_ub = [w for w in after_ub if w not in before_ub]
+                    ub_wins = find_viewable_windows(sess, new_ub, keywords=("ubiquity", "install"), min_width=400, min_height=300)
+                    if ub_wins:
+                        break
+                    if ub_proc.poll() is not None:
+                        try:
+                            launcher_stderr = (ub_proc.stderr.read() or "").strip()[-400:]
+                        except Exception:
+                            pass
+                        break
+
+            # Fallback to direct root launch (isolated D-Bus session) if pkexec launcher exited early without mapping a window
+            if not ub_wins and (ub_proc is None or ub_proc.poll() is not None):
+                if ub_proc is not None and ub_proc.poll() is None:
+                    try:
+                        os.killpg(os.getpgid(ub_proc.pid), signal.SIGTERM)
+                        ub_proc.wait(timeout=3)
+                    except Exception:
+                        pass
+                launch_method = "ubiquity_direct_fallback" if Path(launcher_bin).is_file() else "ubiquity_direct"
+                ub_env = {
+                    k: v for k, v in x_env(sess).items()
+                    if k not in ("DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR")
+                }
+                ub_rt = Path("/tmp/nexus-ub-runtime")
+                ub_rt.mkdir(parents=True, exist_ok=True)
+                os.chmod(ub_rt, 0o700)
+                ub_env["HOME"] = "/root"
+                ub_env["XDG_RUNTIME_DIR"] = str(ub_rt)
+                ub_env["NO_AT_BRIDGE"] = "1"
+                ub_cmd = ["ubiquity", "--debug", "gtk_ui"]
+                if shutil.which("dbus-run-session"):
+                    ub_cmd = ["dbus-run-session", "--"] + ub_cmd
+                ub_proc = subprocess.Popen(
+                    ub_cmd,
+                    env=ub_env,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    start_new_session=True,
+                )
+                for _ in range(60):
+                    time.sleep(0.5)
+                    after_ub = x11_windows(sess)
+                    new_ub = [w for w in after_ub if w not in before_ub]
+                    ub_wins = find_viewable_windows(sess, new_ub, keywords=("ubiquity", "install"), min_width=400, min_height=300)
+                    if ub_wins or ub_proc.poll() is not None:
+                        break
 
             def read_ub_steps():
                 if not dbg_path.is_file():
@@ -1301,7 +1548,7 @@ def main():
                 return found
 
             screens_observed = []
-            launch_ok = ub_proc.poll() is None and len(ub_wins) > 0
+            launch_ok = ub_proc is not None and ub_proc.poll() is None and len(ub_wins) > 0
             if launch_ok:
                 try:
                     time.sleep(1.5)
@@ -1339,10 +1586,29 @@ def main():
                 except Exception:
                     pass
 
+            ub_diag = {}
+            if not launch_ok:
+                ub_stderr_tail = ""
+                if ub_proc is not None and ub_proc.poll() is not None and ub_proc.stderr is not None:
+                    try:
+                        ub_stderr_tail = (ub_proc.stderr.read() or "").strip()[-600:]
+                    except Exception:
+                        pass
+                ub_diag = {
+                    "installer_debug_tail": capture_log_tail("/var/log/installer/debug", max_lines=30),
+                    "installer_syslog_tail": capture_log_tail("/var/log/installer/syslog", max_lines=20),
+                    "launcher_log_tail": capture_log_tail(Path(sess["home"]) / ".local/state/nexus-os/installer.log", max_lines=20),
+                    "x11_windows_sample": [w for w in x11_windows(sess) if w not in before_ub][:10],
+                    "ub_stderr_tail": ub_stderr_tail,
+                }
+
             screens_verified = launch_ok and len(screens_observed) >= 2
             ubiquity_ui = {
                 "checked": True,
-                "launched": ub_proc.poll() is None,
+                "launch_method": launch_method,
+                "launcher_check_ok": launcher_check_ok,
+                "launcher_stderr": launcher_stderr[:300] if launcher_stderr else "",
+                "launched": ub_proc is not None and ub_proc.poll() is None,
                 "window_verified": len(ub_wins) > 0,
                 "installer_launch_verified": launch_ok,
                 "individual_screens_verified": screens_verified,
@@ -1351,17 +1617,20 @@ def main():
                 "qualification_tier": "screens_navigated" if screens_verified else ("launch_only" if launch_ok else "failed"),
                 "screens_observed": screens_observed[:10],
                 "windows": ub_wins[:3],
+                **({"diagnostics": ub_diag} if ub_diag else {}),
             }
             send_event(port_fd, "ubiquity_ui", ubiquity_ui)
             wait_for_cmd(port_file, "ack", timeout=15)
-            try:
-                os.killpg(os.getpgid(ub_proc.pid), signal.SIGTERM)
-                ub_proc.wait(timeout=5)
-            except Exception:
+            if ub_proc is not None:
                 try:
-                    os.killpg(os.getpgid(ub_proc.pid), signal.SIGKILL)
+                    os.killpg(os.getpgid(ub_proc.pid), signal.SIGTERM)
+                    ub_proc.wait(timeout=5)
                 except Exception:
-                    pass
+                    try:
+                        os.killpg(os.getpgid(ub_proc.pid), signal.SIGKILL)
+                    except Exception:
+                        pass
+            terminate_user_cmd(0, "ubiquity")
 
         if do_install:
             send_event(port_fd, "live_done", {
@@ -1382,11 +1651,22 @@ def main():
                 "native_services": native_services,
                 "lsblk_vda_present": '"vda"' in lsblk_out,
             })
-            install_report = perform_install_and_stage_test_agent(
-                edition, port_fd, port_file, sess,
-                install_mode=install_mode,
-                luks_pass=luks_pass,
-            )
+            try:
+                install_report = perform_install_and_stage_test_agent(
+                    edition, port_fd, port_file, sess,
+                    install_mode=install_mode,
+                    luks_pass=luks_pass,
+                    boot_mode=boot_mode,
+                )
+            except Exception as exc:
+                install_report = {
+                    "install_success": False,
+                    "install_mode": install_mode,
+                    "requested_boot_mode": boot_mode,
+                    "reason": "unhandled_install_exception",
+                    "error": str(exc),
+                    "install_log_tail": capture_log_tail("/var/log/nexus-install.log"),
+                }
             install_report["executed"] = True
             send_event(port_fd, "install_done", install_report)
 
@@ -1500,13 +1780,66 @@ def main():
     })
 
     next_cmd = wait_for_cmd(port_file, "", timeout=20)
-    action = next_cmd.get("cmd")
-    os.close(port_fd)
+    return next_cmd.get("cmd")
+
+
+def main():
+    if not Path(VSERIAL_PATH).exists():
+        print("Virtio-serial test port not present; exiting cleanly.", file=sys.stderr)
+        return 0
+
+    port_fd = os.open(VSERIAL_PATH, os.O_RDWR)
+    port_file = os.fdopen(os.dup(port_fd), "r", encoding="utf-8", errors="replace", buffering=1)
+    edition = detect_edition()
+    mode = detect_mode()
+    boot_num = 0
+    if mode == "installed":
+        BOOT_COUNTER_FILE.parent.mkdir(parents=True, exist_ok=True)
+        if BOOT_COUNTER_FILE.is_file():
+            txt = BOOT_COUNTER_FILE.read_text(encoding="utf-8").strip()
+            boot_num = int(txt) + 1 if txt.isdigit() else 1
+        else:
+            boot_num = 1
+        BOOT_COUNTER_FILE.write_text(f"{boot_num}\n", encoding="utf-8")
+
+    action = None
+    rc = 0
+    try:
+        res = _run_agent(port_fd, port_file, edition, mode, boot_num)
+        if isinstance(res, int):
+            rc = res
+        else:
+            action = res
+    except Exception as exc:
+        rc = 1
+        try:
+            send_event(port_fd, "complete", {
+                "edition": edition,
+                "mode": mode,
+                "boot_num": boot_num,
+                "agent_error": str(exc),
+                "install_report": {
+                    "executed": True,
+                    "install_success": False,
+                    "reason": "guest_agent_exception",
+                    "error": str(exc),
+                    "install_log_tail": capture_log_tail("/var/log/nexus-install.log"),
+                },
+            })
+            next_cmd = wait_for_cmd(port_file, "", timeout=20)
+            action = next_cmd.get("cmd")
+        except Exception:
+            pass
+    finally:
+        try:
+            os.close(port_fd)
+        except Exception:
+            pass
     if action == "reboot":
         subprocess.Popen(["systemctl", "reboot"])
     elif action == "poweroff":
         subprocess.Popen(["systemctl", "poweroff"])
-    return 0
+    return rc
 
 
 if __name__ == "__main__":

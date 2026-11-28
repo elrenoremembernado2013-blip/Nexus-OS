@@ -15,6 +15,7 @@ DRY_RUN=false
 CHECK_ONLY=false
 CONFIRM_LAUNCH=false
 FORCE_LOW_RAM=false
+DEBUG_MODE=false
 
 usage() {
   cat <<'USAGE'
@@ -27,6 +28,7 @@ and optional LUKS full-disk encryption inside Ubiquity).
 Options:
   --check           Run hardware/firmware/Ubiquity preflight and exit
   --launch          Launch Ubiquity installer via pkexec (live Mint session only)
+  --debug           Pass --debug to Ubiquity when launching (non-secret installer trace)
   --force-low-ram   Acknowledge low-RAM warning (< 850 MiB) and attempt GUI launch anyway
   --dry-run         Print preflight and exact pkexec ubiquity command without running
   --help, -h        Show this help message
@@ -37,6 +39,7 @@ while (($#)); do
   case "$1" in
     --check) CHECK_ONLY=true; shift ;;
     --launch) CONFIRM_LAUNCH=true; shift ;;
+    --debug) DEBUG_MODE=true; shift ;;
     --force-low-ram) FORCE_LOW_RAM=true; shift ;;
     --dry-run) DRY_RUN=true; shift ;;
     --help|-h) usage; exit 0 ;;
@@ -137,9 +140,13 @@ if ! command -v pkexec >/dev/null 2>&1; then
 fi
 
 mkdir -p -- "$LOG_DIR"
-printf '[%s] Launching Linux Mint Ubiquity installer (uid=%s, ram_mib=%s)\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(id -u)" "$RAM_MIB" >> "$LOG_FILE"
+printf '[%s] Launching Linux Mint Ubiquity installer (uid=%s, ram_mib=%s, debug=%s)\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(id -u)" "$RAM_MIB" "$DEBUG_MODE" >> "$LOG_FILE"
 rc=0
-pkexec ubiquity gtk_ui || rc=$?
+if [[ "$DEBUG_MODE" == true ]]; then
+  pkexec ubiquity --debug gtk_ui || rc=$?
+else
+  pkexec ubiquity gtk_ui || rc=$?
+fi
 if (( rc != 0 )); then
   printf '[%s] Ubiquity exited non-zero (rc=%s). Inspect /var/log/installer/syslog or run nexus-recovery --diagnose\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$rc" >> "$LOG_FILE"
   echo "Ubiquity exited with code $rc. No success claimed; inspect /var/log/installer/syslog and $LOG_FILE, or run 'nexus-recovery --diagnose'." >&2

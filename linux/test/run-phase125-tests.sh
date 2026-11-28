@@ -211,6 +211,7 @@ run_installer_variant() {
     --idle-seconds 15 \
     --panel-wait-sec 90 \
     --do-install \
+    --boot-mode uefi \
     --install-mode "$mode" \
     "${extra_runner[@]}" \
     --timeout-seconds 2700 > "$vdir/live-install.json" || true
@@ -277,6 +278,7 @@ if [[ "$RUN_BROWSER_BENCH" == true ]]; then
     --idle-seconds 15 \
     --panel-wait-sec 90 \
     --do-install \
+    --boot-mode uefi \
     --install-mode guided \
     --timeout-seconds 2700 > "$bdir/base-install.json" || true
 

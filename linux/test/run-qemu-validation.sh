@@ -18,6 +18,7 @@ IDLE_SECONDS=30
 PRIMARY_IDLE_SECONDS=120
 GRAPHICAL=false
 INSTALL_TEST=false
+BIOS_INSTALL_TEST=false
 RELIABILITY=false
 BIOS_CHECK="auto"
 VGA_MODE="std"
@@ -41,6 +42,7 @@ Options:
   --primary-idle SEC        Primary-tier guest idle probe window (default: 120)
   --graphical               Enable virtio-serial + QMP live graphical & memory suite
   --install-test            Install onto disposable qcow2 and run 3 installed-disk boots (no ISO)
+  --bios-install-test       Also run Legacy BIOS (--boot-mode bios) install + SeaBIOS installed-disk boot
   --reliability             Add repeated live boots (3x) and repeated installs (2x) on primary tier
   --bios-check              Force Legacy BIOS (SeaBIOS) ISO boot check on every RAM tier
   --no-bios-check           Skip Legacy BIOS ISO boot check
@@ -62,6 +64,7 @@ while (($#)); do
     --primary-idle) [[ $# -ge 2 ]] || { echo '--primary-idle requires seconds' >&2; exit 2; }; PRIMARY_IDLE_SECONDS="$2"; shift 2 ;;
     --graphical) GRAPHICAL=true; shift ;;
     --install-test) INSTALL_TEST=true; GRAPHICAL=true; shift ;;
+    --bios-install-test) BIOS_INSTALL_TEST=true; GRAPHICAL=true; shift ;;
     --reliability) RELIABILITY=true; shift ;;
     --bios-check) BIOS_CHECK="always"; shift ;;
     --no-bios-check) BIOS_CHECK="never"; shift ;;
@@ -87,7 +90,7 @@ if [[ "$DRY_RUN" == true ]]; then
   echo "NEXUS QEMU Multi-RAM Validation Plan (dry-run)"
   echo "  Edition: $EDITION (vga=$VGA_MODE)"
   echo "  Firmware modes: UEFI (OVMF) + Legacy BIOS (SeaBIOS, policy=$BIOS_CHECK)"
-  echo "  Graphical mode: $GRAPHICAL | Install+3-Reboot mode: $INSTALL_TEST | Reliability repeats: $RELIABILITY"
+  echo "  Graphical mode: $GRAPHICAL | Install+3-Reboot mode: $INSTALL_TEST | BIOS install test: $BIOS_INSTALL_TEST | Reliability repeats: $RELIABILITY"
   echo "  ISO: $ISO_PATH"
   echo "  RAM matrix (MiB): $RAM_LIST"
   echo "  Disposable work dir: $TEST_DIR"
@@ -248,6 +251,27 @@ print(json.dumps([
 PY
 }
 
+run_installed_bios_cmd_json() {
+  python3 - "$ACCEL" "$QEMU_SMP" "$1" "$2" "$3" "$4" "$5" "$6" <<'PY'
+import json, sys
+accel, smp, ram, disk, slog, qmp, vs, vga = sys.argv[1:]
+print(json.dumps([
+    "qemu-system-x86_64",
+    "-machine", f"q35,accel={accel}",
+    "-cpu", "max", "-smp", smp, "-m", ram,
+    "-drive", f"file={disk},if=virtio,format=qcow2,cache=unsafe",
+    "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0",
+    "-vga", vga, "-display", "none",
+    "-serial", f"file:{slog}",
+    "-qmp", f"unix:{qmp},server,nowait",
+    "-device", "virtio-serial-pci",
+    "-chardev", f"socket,path={vs},server=on,wait=off,id=nexus_ch",
+    "-device", "virtserialport,chardev=nexus_ch,name=org.nexus.test.0",
+    "-boot", "order=c",
+]))
+PY
+}
+
 for ram_mb in $RAM_LIST; do
   run_dir="$TEST_DIR/${EDITION}-${ram_mb}m"
   mkdir -p -- "$run_dir"
@@ -381,6 +405,7 @@ PY
       --out-dir "$rep_dir" \
       --idle-seconds "$rep_idle" \
       --panel-wait-sec 120 \
+      --boot-mode uefi \
       --timeout-seconds "$timeout_sec" \
       "${install_flag[@]}" > "$rep_json" || true
     if [[ "$do_install_tier" == true && "$rep" -le "$install_repeats" ]]; then
@@ -454,7 +479,41 @@ except Exception: print("0")' "$rep_json")"
       --timeout-seconds $(( idle_sec + 900 )) > "$inst_cold_json" || true
   fi
 
-  python3 - "$SUMMARY" "$ram_mb" "$uefi_alive" "$serial_log" "$screendump_ppm" "$screendump_png" "$live_runs_dir" "$inst_warm_json" "$inst_cold_json" "$cinn_virtio_json" "$SCRIPT_DIR" "$bios_tested" "$bios_alive" "$bios_serial_log" "$bios_ppm" "$bios_png" <<'PY'
+  # Stage 3b: Optional Legacy BIOS (--boot-mode bios) install + SeaBIOS installed-disk boot (matching firmware)
+  bios_inst_live_json="$run_dir/bios-install-live.json"
+  bios_inst_boot_json="$run_dir/bios-install-boot.json"
+  if [[ "$BIOS_INSTALL_TEST" == true ]] && { is_primary_tier "$EDITION" "$ram_mb" || should_install_ram "$ram_mb"; }; then
+    bios_inst_dir="$run_dir/bios-install"
+    mkdir -p -- "$bios_inst_dir/live" "$bios_inst_dir/installed"
+    bios_disk="$bios_inst_dir/bios-disk.qcow2"
+    qemu-img create -f qcow2 "$bios_disk" 20G >/dev/null
+    cmd_bios_live="$(run_live_cmd_json "$ram_mb" "$bios_disk" "$bios_inst_dir/live/serial.log" "$bios_inst_dir/live/qmp.sock" "$bios_inst_dir/live/vs.sock" "$VGA_MODE")"
+    python3 "$SCRIPT_DIR/qemu-graphical-runner.py" \
+      --qemu-cmd-json "$cmd_bios_live" \
+      --qmp-sock "$bios_inst_dir/live/qmp.sock" \
+      --vserial-sock "$bios_inst_dir/live/vs.sock" \
+      --out-dir "$bios_inst_dir/live" \
+      --idle-seconds 15 \
+      --panel-wait-sec 120 \
+      --do-install \
+      --boot-mode bios \
+      --timeout-seconds 2700 > "$bios_inst_live_json" || true
+
+    cmd_bios_inst="$(run_installed_bios_cmd_json "$ram_mb" "$bios_disk" "$bios_inst_dir/installed/serial.log" "$bios_inst_dir/installed/qmp.sock" "$bios_inst_dir/installed/vs.sock" "$VGA_MODE")"
+    python3 "$SCRIPT_DIR/qemu-graphical-runner.py" \
+      --qemu-cmd-json "$cmd_bios_inst" \
+      --qmp-sock "$bios_inst_dir/installed/qmp.sock" \
+      --vserial-sock "$bios_inst_dir/installed/vs.sock" \
+      --out-dir "$bios_inst_dir/installed" \
+      --idle-seconds 20 \
+      --panel-wait-sec 90 \
+      --expected-boots 1 \
+      --final-action poweroff \
+      --timeout-seconds 900 > "$bios_inst_boot_json" || true
+    rm -f -- "$bios_disk"
+  fi
+
+  python3 - "$SUMMARY" "$ram_mb" "$uefi_alive" "$serial_log" "$screendump_ppm" "$screendump_png" "$live_runs_dir" "$inst_warm_json" "$inst_cold_json" "$cinn_virtio_json" "$SCRIPT_DIR" "$bios_tested" "$bios_alive" "$bios_serial_log" "$bios_ppm" "$bios_png" "$bios_inst_live_json" "$bios_inst_boot_json" <<'PY'
 import importlib.util, json, sys
 from pathlib import Path
 
@@ -475,6 +534,8 @@ bios_tested = sys.argv[12] == "true"
 bios_alive = sys.argv[13] == "true"
 bios_serial_log = Path(sys.argv[14])
 bios_ppm, bios_png = Path(sys.argv[15]), Path(sys.argv[16])
+bios_inst_live_json = Path(sys.argv[17])
+bios_inst_boot_json = Path(sys.argv[18])
 
 def load_json(p):
     if p.is_file() and p.read_text(encoding="utf-8").strip():
@@ -566,6 +627,20 @@ for src_name, src_path in (("warm_cycle", inst_warm_json), ("cold_boot", inst_co
         })
 
 diag_virtio = load_json(cinn_virtio_json)
+bios_inst_live = load_json(bios_inst_live_json)
+bios_inst_boot = load_json(bios_inst_boot_json)
+bios_install_summary = None
+if bios_inst_live or bios_inst_boot:
+    bir = (bios_inst_live.get("guest_report") or {}).get("install_report") or {}
+    bic = (bios_inst_boot.get("guest_report") or {}).get("installed_checks") or {}
+    bios_install_summary = {
+        "install_success": bool(bir.get("install_success")),
+        "effective_boot_mode": bir.get("effective_boot_mode"),
+        "bootloader_bios_ok": bir.get("bootloader_bios_ok"),
+        "installed_boot_ok": bool(bic.get("booted_from_vda") and bic.get("live_iso_absent") and bic.get("grub_cfg_ok")),
+        "firmware": (bic.get("hw_summary") or {}).get("firmware"),
+        "failed_systemd_units": bic.get("failed_systemd_units"),
+    }
 first_live = live_reps[0] if live_reps else {}
 inst_ok_count = sum(1 for r in live_reps if r.get("install_executed") and r.get("install_success"))
 inst_try_count = sum(1 for r in live_reps if r.get("install_executed"))
@@ -603,6 +678,7 @@ entry = {
     "installed_boots": installed_boots,
     "warm_diag": diag_for(inst_warm_json) if inst_warm_json.is_file() else None,
     "cold_diag": diag_for(inst_cold_json) if inst_cold_json.is_file() else None,
+    "bios_install_test": bios_install_summary,
     "cinnamon_2g_virtio_diag": {
         "screenshots": diag_virtio.get("screenshots"),
         "glx_diag": ((diag_virtio.get("guest_report") or {}).get("desktop") or {}).get("glx_diag"),
@@ -653,6 +729,9 @@ for r in runs:
             bad.append(f"{ram}M:installed_boot")
         if r.get("installed_boot_attempts", 0) >= 2 and not r.get("persistence_verified"):
             bad.append(f"{ram}M:persistence")
+    bi = r.get("bios_install_test")
+    if bi and not (bi.get("install_success") and bi.get("installed_boot_ok")):
+        bad.append(f"{ram}M:bios_install")
 if bad:
     raise SystemExit(f"STRICT FAIL: {bad}")
 PY

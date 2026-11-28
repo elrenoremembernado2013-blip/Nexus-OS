@@ -163,6 +163,7 @@ def main():
     ap.add_argument("--timeout-seconds", type=int, default=900)
     ap.add_argument("--do-install", action="store_true")
     ap.add_argument("--install-mode", choices=["guided", "manual", "recovery", "dualboot", "luks"], default="guided")
+    ap.add_argument("--boot-mode", choices=["uefi", "bios"], default="uefi")
     ap.add_argument("--luks-passphrase-file", default="")
     ap.add_argument("--luks-test-wrong-pass", action="store_true")
     ap.add_argument("--serial-sock", default="")
@@ -270,6 +271,7 @@ def main():
     partial_live_report = None
     partial_install_report = None
     failure_data = None
+    agent_disconnected = False
     boot_shot_taken = False
     start_t = time.time()
     buf = ""
@@ -287,90 +289,100 @@ def main():
             if vs:
                 try:
                     chunk = vs.recv(65536)
-                    if chunk:
-                        buf += chunk.decode("utf-8", "replace")
-                        while "\n" in buf:
-                            line, buf = buf.split("\n", 1)
-                            line = line.strip()
-                            if not line:
-                                continue
-                            try:
-                                ev = json.loads(line)
-                            except json.JSONDecodeError:
-                                continue
-                            et = ev.get("event")
-                            if et == "agent_started":
-                                cfg = {
-                                    "cmd": "run_suite",
-                                    "idle_seconds": args.idle_seconds,
-                                    "do_install": args.do_install,
-                                    "install_mode": args.install_mode,
-                                    "install_browsers": args.install_browsers,
-                                    "browser_bench": args.browser_bench,
-                                    "panel_wait_sec": args.panel_wait_sec,
-                                }
-                                if luks_pass and args.do_install and args.install_mode == "luks":
-                                    cfg["luks_passphrase"] = luks_pass
-                                vs.sendall((json.dumps(cfg) + "\n").encode("utf-8"))
-                            elif et == "desktop_ready":
-                                if qmp_ok:
-                                    qmp.nudge_mouse()
-                                    time.sleep(0.5)
-                                    current_shots.append(qmp.screendump(out_dir, f"b{cycle_idx}_01_desktop_initial"))
-                                vs.sendall(b'{"cmd":"ack"}\n')
-                            elif et in ("app_file_manager", "app_terminal", "app_settings", "app_multi_apps", "ubiquity_ui", "browser_falkon_max", "browser_firefox_max"):
-                                if qmp_ok:
-                                    current_shots.append(qmp.screendump(out_dir, f"b{cycle_idx}_02_{et}"))
-                                vs.sendall(b'{"cmd":"ack"}\n')
-                            elif et == "ubiquity_step":
-                                step_tag = str((ev.get("data") or {}).get("step") or "step").replace("/", "_")
-                                if qmp_ok:
-                                    current_shots.append(qmp.screendump(out_dir, f"b{cycle_idx}_ub_{step_tag}"))
-                                vs.sendall(b'{"cmd":"ack"}\n')
-                            elif et == "qmp_send_key":
-                                keys = (ev.get("data") or {}).get("keys") or []
-                                if qmp_ok and keys:
-                                    qmp.send_keys(keys)
-                                vs.sendall(b'{"cmd":"ack"}\n')
-                            elif et == "test_alt_f4":
-                                if qmp_ok:
-                                    qmp.send_alt_f4()
-                                vs.sendall(b'{"cmd":"ack"}\n')
-                            elif et == "live_done":
-                                partial_live_report = ev.get("data")
-                            elif et == "install_done":
-                                partial_install_report = ev.get("data")
-                            elif et == "desktop_failed":
-                                failure_data = ev.get("data")
-                                if qmp_ok:
-                                    current_shots.append(qmp.screendump(out_dir, f"b{cycle_idx}_99_desktop_failed"))
-                                break
-                            elif et == "complete":
-                                if qmp_ok:
-                                    current_shots.append(qmp.screendump(out_dir, f"b{cycle_idx}_06_post_close"))
-                                boot_cycles.append({
-                                    "cycle": cycle_idx,
-                                    "screenshots": current_shots,
-                                    "guest_report": ev.get("data"),
-                                })
-                                current_shots = []
-                                if len(boot_cycles) < args.expected_boots:
-                                    vs.sendall(b'{"cmd":"reboot"}\n')
-                                    cycle_idx += 1
-                                    boot_shot_taken = False
-                                    serial_buf = ""
-                                    prompts_seen_this_boot = 0
-                                    wrong_sent_this_boot = False
-                                    correct_sent_this_boot = False
-                                    start_t = time.time()
+                    if chunk == b"":
+                        agent_disconnected = True
+                        if qmp_ok:
+                            current_shots.append(qmp.screendump(out_dir, f"b{cycle_idx}_97_disconnect_screen"))
+                        break
+                    buf += chunk.decode("utf-8", "replace")
+                    while "\n" in buf:
+                        line, buf = buf.split("\n", 1)
+                        line = line.strip()
+                        if not line:
+                            continue
+                        try:
+                            ev = json.loads(line)
+                        except json.JSONDecodeError:
+                            continue
+                        et = ev.get("event")
+                        if et == "agent_started":
+                            cfg = {
+                                "cmd": "run_suite",
+                                "idle_seconds": args.idle_seconds,
+                                "do_install": args.do_install,
+                                "install_mode": args.install_mode,
+                                "boot_mode": args.boot_mode,
+                                "install_browsers": args.install_browsers,
+                                "browser_bench": args.browser_bench,
+                                "panel_wait_sec": args.panel_wait_sec,
+                            }
+                            if luks_pass and args.do_install and args.install_mode == "luks":
+                                cfg["luks_passphrase"] = luks_pass
+                            vs.sendall((json.dumps(cfg) + "\n").encode("utf-8"))
+                        elif et == "desktop_ready":
+                            if qmp_ok:
+                                qmp.nudge_mouse()
+                                time.sleep(0.5)
+                                current_shots.append(qmp.screendump(out_dir, f"b{cycle_idx}_01_desktop_initial"))
+                            vs.sendall(b'{"cmd":"ack"}\n')
+                        elif et in ("app_file_manager", "app_terminal", "app_settings", "app_multi_apps", "ubiquity_ui", "browser_falkon_max", "browser_firefox_max"):
+                            if qmp_ok:
+                                current_shots.append(qmp.screendump(out_dir, f"b{cycle_idx}_02_{et}"))
+                            vs.sendall(b'{"cmd":"ack"}\n')
+                        elif et == "ubiquity_step":
+                            step_tag = str((ev.get("data") or {}).get("step") or "step").replace("/", "_")
+                            if qmp_ok:
+                                current_shots.append(qmp.screendump(out_dir, f"b{cycle_idx}_ub_{step_tag}"))
+                            vs.sendall(b'{"cmd":"ack"}\n')
+                        elif et == "qmp_send_key":
+                            keys = (ev.get("data") or {}).get("keys") or []
+                            if qmp_ok and keys:
+                                qmp.send_keys(keys)
+                            vs.sendall(b'{"cmd":"ack"}\n')
+                        elif et == "test_alt_f4":
+                            if qmp_ok:
+                                qmp.send_alt_f4()
+                            vs.sendall(b'{"cmd":"ack"}\n')
+                        elif et == "live_done":
+                            partial_live_report = ev.get("data")
+                        elif et == "install_done":
+                            partial_install_report = ev.get("data")
+                        elif et == "desktop_failed":
+                            failure_data = ev.get("data")
+                            if qmp_ok:
+                                current_shots.append(qmp.screendump(out_dir, f"b{cycle_idx}_99_desktop_failed"))
+                            break
+                        elif et == "complete":
+                            if qmp_ok:
+                                current_shots.append(qmp.screendump(out_dir, f"b{cycle_idx}_06_post_close"))
+                            boot_cycles.append({
+                                "cycle": cycle_idx,
+                                "screenshots": current_shots,
+                                "guest_report": ev.get("data"),
+                            })
+                            current_shots = []
+                            if len(boot_cycles) < args.expected_boots:
+                                vs.sendall(b'{"cmd":"reboot"}\n')
+                                cycle_idx += 1
+                                boot_shot_taken = False
+                                serial_buf = ""
+                                prompts_seen_this_boot = 0
+                                wrong_sent_this_boot = False
+                                correct_sent_this_boot = False
+                                start_t = time.time()
+                            else:
+                                if args.final_action == "poweroff":
+                                    vs.sendall(b'{"cmd":"poweroff"}\n')
                                 else:
-                                    if args.final_action == "poweroff":
-                                        vs.sendall(b'{"cmd":"poweroff"}\n')
-                                    else:
-                                        vs.sendall(b'{"cmd":"done"}\n')
-                                    break
+                                    vs.sendall(b'{"cmd":"done"}\n')
+                                break
                 except socket.timeout:
                     pass
+                except OSError:
+                    agent_disconnected = True
+                    if qmp_ok:
+                        current_shots.append(qmp.screendump(out_dir, f"b{cycle_idx}_97_disconnect_screen"))
+                    break
                 if failure_data or len(boot_cycles) >= args.expected_boots:
                     break
             else:
@@ -401,11 +413,26 @@ def main():
             proc.kill()
             proc.wait(timeout=5)
 
+    failure_reason = None
+    if len(boot_cycles) < args.expected_boots and not failure_data:
+        if agent_disconnected:
+            failure_reason = "guest_agent_disconnected"
+        elif proc.returncode not in (None, 0):
+            failure_reason = f"qemu_exited_rc_{proc.returncode}"
+        elif args.do_install and partial_live_report is not None and partial_install_report is None:
+            failure_reason = "install_timed_out"
+        else:
+            failure_reason = "vm_timed_out"
+
     if not boot_cycles and partial_live_report is not None:
         if partial_install_report is not None:
             partial_live_report["install_report"] = partial_install_report
         else:
-            partial_live_report["install_report"] = {"executed": True, "install_success": False, "reason": "install_timed_out"}
+            partial_live_report["install_report"] = {
+                "executed": True,
+                "install_success": False,
+                "reason": failure_reason or "install_timed_out",
+            }
         boot_cycles.append({"cycle": 1, "screenshots": current_shots, "guest_report": partial_live_report})
 
     first_report = boot_cycles[0]["guest_report"] if boot_cycles else None
@@ -413,6 +440,8 @@ def main():
     result = {
         "vm_exited_cleanly": proc.returncode == 0,
         "qmp_connected": qmp_ok,
+        "agent_disconnected": agent_disconnected,
+        "failure_reason": failure_reason,
         "screenshots": first_shots,
         "desktop_failed": failure_data,
         "guest_report": first_report,
@@ -421,7 +450,7 @@ def main():
     if args.serial_sock:
         result["luks_unlock_diag"] = luks_diag
     print(json.dumps(result, indent=2))
-    return 0 if len(boot_cycles) >= args.expected_boots and not failure_data else 1
+    return 0 if len(boot_cycles) >= args.expected_boots and not failure_data and not failure_reason else 1
 
 
 if __name__ == "__main__":

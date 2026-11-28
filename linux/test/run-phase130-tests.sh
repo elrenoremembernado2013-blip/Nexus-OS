@@ -208,6 +208,7 @@ if [[ "$RUN_DUALBOOT" == true ]]; then
     --idle-seconds 15 \
     --panel-wait-sec 90 \
     --do-install \
+    --boot-mode uefi \
     --install-mode dualboot \
     --timeout-seconds 2700 > "$dbdir/live-install.json" || true
 
@@ -252,6 +253,7 @@ JSON
       --idle-seconds 15 \
       --panel-wait-sec 90 \
       --do-install \
+      --boot-mode uefi \
       --install-mode guided \
       --timeout-seconds 2700 > "$sbdir/live-install.json" || true
 
@@ -349,7 +351,7 @@ print(json.dumps(summary, indent=2))
 PY
 
 if [[ "$STRICT" == true ]]; then
-  python3 - "$TEST_DIR/phase130-summary-${EDITION}.json" <<'PY'
+  python3 - "$SUMMARY_JSON" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8"))
 bad = []
