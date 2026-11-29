@@ -350,11 +350,13 @@ if [[ -n "$EFI_PART" ]]; then
     exit 1
   }
 
-  if lsblk -n -o MOUNTPOINT "$EFI_PART" 2>/dev/null | grep -qE '^/'; then
+  efi_mountpoints="$(lsblk -n -o MOUNTPOINT "$EFI_PART" 2>/dev/null || true)"
+  if grep -qE '^/' <<< "$efi_mountpoints"; then
     printf 'SAFETY ABORT: --efi-part (%s) is currently mounted.\n' "$EFI_PART" >&2
     exit 1
   fi
-  if lsblk -n -o MOUNTPOINT "$ROOT_PART" 2>/dev/null | grep -qE '^/'; then
+  root_mountpoints="$(lsblk -n -o MOUNTPOINT "$ROOT_PART" 2>/dev/null || true)"
+  if grep -qE '^/' <<< "$root_mountpoints"; then
     printf 'SAFETY ABORT: --root-part (%s) is currently mounted.\n' "$ROOT_PART" >&2
     exit 1
   fi
@@ -919,11 +921,13 @@ if [[ -n "$EFI_PART" ]]; then
     exit 1
   }
 
-  if lsblk -n -o MOUNTPOINT "$EFI_PART" 2>/dev/null | grep -qE '^/'; then
+  efi_mountpoints="$(lsblk -n -o MOUNTPOINT "$EFI_PART" 2>/dev/null || true)"
+  if grep -qE '^/' <<< "$efi_mountpoints"; then
     printf 'SAFETY ABORT: --efi-part (%s) is currently mounted.\n' "$EFI_PART" >&2
     exit 1
   fi
-  if lsblk -n -o MOUNTPOINT "$ROOT_PART" 2>/dev/null | grep -qE '^/'; then
+  root_mountpoints="$(lsblk -n -o MOUNTPOINT "$ROOT_PART" 2>/dev/null || true)"
+  if grep -qE '^/' <<< "$root_mountpoints"; then
     printf 'SAFETY ABORT: --root-part (%s) is currently mounted.\n' "$ROOT_PART" >&2
     exit 1
   fi
