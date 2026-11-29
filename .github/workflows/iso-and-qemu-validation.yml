@@ -461,7 +461,6 @@ jobs:
           if sb:
               print(f"::notice title=NEXUS-130-SECBOOT-{slug}::" + json.dumps(sb, separators=(",", ":")))
           bad = []
-          bad = []
           if db and not (db.get("install_success") and db.get("installed_boot_ok") and db.get("dualboot_preflight_detected") and db.get("dualboot_efi_preserved_after_boot") and db.get("dualboot_os_part_preserved_after_boot") and db.get("failed_systemd_units", 0) == 0):
               bad.append("dualboot")
           if not sb.get("tested"):
