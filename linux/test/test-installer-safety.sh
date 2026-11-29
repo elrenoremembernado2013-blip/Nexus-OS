@@ -72,16 +72,16 @@ echo "PASS [config-validation] locale, keymap, timezone, and --validate-only che
 
 # QEMU minimum & recommended profile dry-run checks + Phase 13.2A interactive safety guards
 q_min_out="$(bash "$REPO_ROOT/scripts/launch-qemu.sh" --profile minimum --edition lite-lxqt --dry-run)"
-printf '%s\n' "$q_min_out" | grep -Fq 'Disk size: 30G'
+grep -Fq 'Disk size: 30G' <<< "$q_min_out"
 q_rec_out="$(bash "$REPO_ROOT/scripts/launch-qemu.sh" --profile recommended --edition xfce --disk-only --dry-run)"
-printf '%s\n' "$q_rec_out" | grep -Fq 'Disk size: 50G'
+grep -Fq 'Disk size: 50G' <<< "$q_rec_out"
 expect_fail "launch-qemu refuses --reset-disk without --yes-reset-disk" bash "$REPO_ROOT/scripts/launch-qemu.sh" --reset-disk --dry-run
 expect_fail "launch-qemu refuses conflicting --installer-first and --disk-only" bash "$REPO_ROOT/scripts/launch-qemu.sh" --installer-first --disk-only --dry-run
 q_int_out="$(bash "$REPO_ROOT/scripts/launch-qemu.sh" --installer-first --compat-video --vnc --dry-run)"
-printf '%s\n' "$q_int_out" | grep -Fq 'usb-tablet'
-printf '%s\n' "$q_int_out" | grep -Fq 'Video: std'
-printf '%s\n' "$q_int_out" | grep -Fq 'Display: vnc=127.0.0.1:0'
-printf '%s\n' "$q_int_out" | grep -Fq 'HMP monitor socket:'
+grep -Fq 'usb-tablet' <<< "$q_int_out"
+grep -Fq 'Video: std' <<< "$q_int_out"
+grep -Fq 'Display: vnc=127.0.0.1:0' <<< "$q_int_out"
+grep -Fq 'HMP monitor socket:' <<< "$q_int_out"
 echo "PASS [vm-profiles] minimum/recommended profiles & interactive usb-tablet/VNC/monitor/reset guards verified"
 
 # QEMU disk path containment: valid disposable paths pass; outside paths and symlinks fail.
@@ -112,8 +112,8 @@ bash "$DISK_INSTALL" --disk /dev/vda --edition xfce --dry-run >/dev/null
 bash "$DISK_INSTALL" --disk /dev/vda --edition lite --luks --dry-run >/dev/null
 bash "$DISK_INSTALL" --disk /dev/vda --edition lite-lxqt --efi-part /dev/vda1 --root-part /dev/vda3 --keep-efi --dry-run >/dev/null
 bios_out="$(bash "$DISK_INSTALL" --disk /dev/vda --edition lite-lxqt --boot-mode bios --dry-run)"
-printf '%s\n' "$bios_out" | grep -Fq 'boot_mode=bios'
-printf '%s\n' "$bios_out" | grep -Fq '2 MiB bios_grub'
+grep -Fq 'boot_mode=bios' <<< "$bios_out"
+grep -Fq '2 MiB bios_grub' <<< "$bios_out"
 expect_fail "invalid --boot-mode rejected" bash "$DISK_INSTALL" --disk /dev/vda --boot-mode efi-legacy --dry-run
 expect_fail "--boot-mode bios combined with --keep-efi rejected" bash "$DISK_INSTALL" --disk /dev/vda --boot-mode bios --efi-part /dev/vda1 --root-part /dev/vda2 --keep-efi --dry-run
 echo "PASS [installer-modes] dry-run guided, manual, dual-boot (--keep-efi), Legacy BIOS (--boot-mode bios), and LUKS2 across all 4 editions"
@@ -124,12 +124,12 @@ bash "$LAUNCHER" --check >/dev/null
 bash "$LAUNCHER" --dry-run >/dev/null
 bash "$LAUNCHER" --debug --dry-run >/dev/null
 lite_lxqt_out="$(bash "$LITE_INSTALL" --edition lite-lxqt --dry-run)"
-printf '%s\n' "$lite_lxqt_out" | grep -Fq 'Edition: lite-lxqt'
+grep -Fq 'Edition: lite-lxqt' <<< "$lite_lxqt_out"
 echo "PASS [edition-consistency] nexus-lite-install preserves lite-lxqt edition"
 
 # 3b. QEMU validation plan & Phase 1 release recovery regression checks
 qemu_bios_dry="$(bash "$REPO_ROOT/linux/test/run-qemu-validation.sh" --edition lite-lxqt --bios-install-test --dry-run)"
-printf '%s\n' "$qemu_bios_dry" | grep -Fq 'BIOS install test: true'
+grep -Fq 'BIOS install test: true' <<< "$qemu_bios_dry"
 python3 "$REPO_ROOT/scripts/check-phase1-release-recovery.py" >/dev/null
 python3 "$REPO_ROOT/scripts/check-phase27-2-diagnostics.py" >/dev/null
 echo "PASS [phase1-recovery] boot-mode, BIOS install test plan, EOF runner, and diagnostic checks verified"
@@ -149,7 +149,7 @@ for topic in all backup grub fsck luks packages dualboot; do
 done
 expect_fail "recovery --fsck-dry-run refuses execution without --confirm" bash "$RECOVERY" --fsck-dry-run --partition /dev/vda2
 fsck_out="$(bash "$RECOVERY" --fsck-dry-run --partition /dev/vda2 --dry-run)"
-printf '%s\n' "$fsck_out" | grep -Fq 'fsck -n /dev/vda2'
+grep -Fq 'fsck -n /dev/vda2' <<< "$fsck_out"
 echo "PASS [recovery] guides & --fsck-dry-run confirmation guard verified"
 
 # 5. All 4 editions provisioner dry-runs include nexus-recovery + RECOVERY_AND_BOOT.md
@@ -158,7 +158,7 @@ for prov in \
   "$REPO_ROOT/linux/lite/provision-nexus-lite.sh" \
   "$REPO_ROOT/linux/lite/scripts/provision-nexus-lite-lxqt.sh"; do
   p_out="$(bash "$prov" --dry-run)"
-  printf '%s\n' "$p_out" | grep -Fq 'nexus-recovery'
-  printf '%s\n' "$p_out" | grep -Fq 'RECOVERY_AND_BOOT.md'
+  grep -Fq 'nexus-recovery' <<< "$p_out"
+  grep -Fq 'RECOVERY_AND_BOOT.md' <<< "$p_out"
 done
 echo "PASS [provisioners] nexus-recovery and RECOVERY_AND_BOOT.md staged across all edition provisioners"
