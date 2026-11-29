@@ -25,7 +25,7 @@ grep -Fqx '/build/' .gitignore
 grep -Fqx '*.qcow2' .gitignore
 grep -Fq 'VALIDSIG' scripts/download-linux-mint.sh
 grep -Fq 'sha256sum' scripts/download-linux-mint.sh
-if grep -R -n --exclude-dir=.git --exclude='*.md' 'download-ubuntu.sh' .github scripts linux >/dev/null 2>&1; then
+if grep -R -n --exclude-dir=.git --exclude='*.md' --exclude='check-foundation.sh' 'download-ubuntu.sh' .github scripts linux >/dev/null 2>&1; then
   printf 'Obsolete downloader reference found: scripts/download-ubuntu.sh was retired in favour of the verified Linux Mint downloader.\\n' >&2
   exit 1
 fi
