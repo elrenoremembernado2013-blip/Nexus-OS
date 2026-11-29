@@ -306,8 +306,8 @@
     {
       id: "shinjuku-cyber",
       mediaType: "real-photograph",
-      category: "sci-fi",
-      categoryLabel: "Space & Astronomy",
+      category: "cinematic",
+      categoryLabel: "Cinematic",
       label: "Shinjuku Neon Rain",
       aria: "Apply Shinjuku Neon Rain wallpaper",
       thumb: "https://images.unsplash.com/photo-1608874973277-a34ed4aba3f8?auto=format&fit=crop&w=520&q=75",
