@@ -1,0 +1,65 @@
+name: NEXUS Phase 27 Reliability Regression
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - arena/f18c36a4-nexus-os
+    paths:
+      - "linux/test/nexus-guest-test.py"
+      - "linux/test/run-qemu-validation.sh"
+      - "linux/test/qemu-graphical-runner.py"
+      - "linux/test/test-installer-safety.sh"
+      - "scripts/check-phase27-2-diagnostics.py"
+      - "scripts/check-foundation.sh"
+      - "package.json"
+      - ".github/workflows/phase27-regression.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexus-phase27-regression-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  reliability-regression:
+    name: Reliability regression tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out development branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run foundation and Phase 27 regression suite
+        run: npm test
+
+      - name: Run installer safety tests
+        run: bash linux/test/test-installer-safety.sh
+
+      - name: Compile reliability test modules
+        run: |
+          python3 -m py_compile \
+            linux/test/nexus-guest-test.py \
+            linux/test/qemu-graphical-runner.py \
+            scripts/check-phase27-2-diagnostics.py
+
+      - name: Validate shell syntax
+        run: |
+          find linux scripts -type f -name '*.sh' -print0 |
+            xargs -0 -r -n 1 bash -n
+
+      - name: Report tested revision
+        run: |
+          echo "Validated commit: $GITHUB_SHA"
+          echo "Branch: $GITHUB_REF_NAME"
