@@ -19,7 +19,7 @@ def main() -> None:
     for relative in SCRIPTS:
         source = (ROOT / relative).read_text(encoding="utf-8")
         match = re.search(
-            r"(?ms)^def safe_is_file\(path\):\n(?P<body>(?:    .*\n)+)",
+            r"(?m)^def safe_is_file\(path\):\n(?P<body>(?:    .*\n)+)",
             source,
         )
         assert match, f"{relative}: safe_is_file helper missing"
