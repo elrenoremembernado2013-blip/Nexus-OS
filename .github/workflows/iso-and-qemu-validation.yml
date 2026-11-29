@@ -25,6 +25,7 @@ on:
         description: "Primary-tier guest idle probe duration (seconds)"
         required: true
         default: "300"
+  # Every qualifying push runs the complete edition matrix; use workflow_dispatch for a scoped run.
   push:
     branches:
       - arena/33e911d5-nexus-os
