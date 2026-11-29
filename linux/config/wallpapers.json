@@ -35,7 +35,12 @@
       "license": "Unsplash License",
       "camera": "Canon EOS 600D",
       "recommendedTheme": "midnight",
-      "editions": ["cinnamon", "xfce", "lite-lxqt", "lite"]
+      "editions": [
+        "cinnamon",
+        "xfce",
+        "lite-lxqt",
+        "lite"
+      ]
     },
     {
       "id": "mountain-night",
@@ -52,7 +57,12 @@
       "license": "Unsplash License",
       "camera": "Canon EOS 6D",
       "recommendedTheme": "midnight",
-      "editions": ["cinnamon", "xfce", "lite-lxqt", "lite"]
+      "editions": [
+        "cinnamon",
+        "xfce",
+        "lite-lxqt",
+        "lite"
+      ]
     },
     {
       "id": "forest",
@@ -69,7 +79,12 @@
       "license": "Unsplash License",
       "camera": "Canon EOS 7D",
       "recommendedTheme": "emerald",
-      "editions": ["cinnamon", "xfce", "lite-lxqt", "lite"]
+      "editions": [
+        "cinnamon",
+        "xfce",
+        "lite-lxqt",
+        "lite"
+      ]
     },
     {
       "id": "ocean-foam",
@@ -86,7 +101,12 @@
       "license": "Unsplash License",
       "camera": "Canon EOS 7D",
       "recommendedTheme": "arctic",
-      "editions": ["cinnamon", "xfce", "lite-lxqt", "lite"]
+      "editions": [
+        "cinnamon",
+        "xfce",
+        "lite-lxqt",
+        "lite"
+      ]
     },
     {
       "id": "neon-rain-tokyo",
@@ -103,7 +123,12 @@
       "license": "Unsplash License",
       "camera": "Canon EOS R6",
       "recommendedTheme": "nebula",
-      "editions": ["cinnamon", "xfce", "lite-lxqt", "lite"]
+      "editions": [
+        "cinnamon",
+        "xfce",
+        "lite-lxqt",
+        "lite"
+      ]
     },
     {
       "id": "raindrops-copenhagen",
@@ -120,7 +145,12 @@
       "license": "Unsplash License",
       "camera": "Photograph",
       "recommendedTheme": "solar",
-      "editions": ["cinnamon", "xfce", "lite-lxqt", "lite"]
+      "editions": [
+        "cinnamon",
+        "xfce",
+        "lite-lxqt",
+        "lite"
+      ]
     },
     {
       "id": "city",
@@ -137,7 +167,12 @@
       "license": "Unsplash License",
       "camera": "Canon EOS 5D Mark IV",
       "recommendedTheme": "solar",
-      "editions": ["cinnamon", "xfce", "lite-lxqt", "lite"]
+      "editions": [
+        "cinnamon",
+        "xfce",
+        "lite-lxqt",
+        "lite"
+      ]
     },
     {
       "id": "modern",
@@ -154,7 +189,12 @@
       "license": "Unsplash License",
       "camera": "Canon EOS 6D",
       "recommendedTheme": "arctic",
-      "editions": ["cinnamon", "xfce", "lite-lxqt", "lite"]
+      "editions": [
+        "cinnamon",
+        "xfce",
+        "lite-lxqt",
+        "lite"
+      ]
     },
     {
       "id": "light-trails",
@@ -171,7 +211,12 @@
       "license": "Unsplash License",
       "camera": "Canon EOS Rebel T5i",
       "recommendedTheme": "nebula",
-      "editions": ["cinnamon", "xfce", "lite-lxqt", "lite"]
+      "editions": [
+        "cinnamon",
+        "xfce",
+        "lite-lxqt",
+        "lite"
+      ]
     },
     {
       "id": "wave-motion",
@@ -188,7 +233,12 @@
       "license": "Unsplash License",
       "camera": "Canon EOS 5D Mark IV",
       "recommendedTheme": "midnight",
-      "editions": ["cinnamon", "xfce", "lite-lxqt", "lite"]
+      "editions": [
+        "cinnamon",
+        "xfce",
+        "lite-lxqt",
+        "lite"
+      ]
     },
     {
       "id": "cosmos",
@@ -205,7 +255,12 @@
       "license": "Public Domain (NASA) / Unsplash",
       "camera": "NASA Space Telescope",
       "recommendedTheme": "nebula",
-      "editions": ["cinnamon", "xfce", "lite-lxqt", "lite"]
+      "editions": [
+        "cinnamon",
+        "xfce",
+        "lite-lxqt",
+        "lite"
+      ]
     },
     {
       "id": "carina-nebula",
@@ -222,14 +277,19 @@
       "license": "Public Domain (NASA/ESA pre-2009)",
       "camera": "Hubble Wide Field Camera 3",
       "recommendedTheme": "nebula",
-      "editions": ["cinnamon", "xfce", "lite-lxqt", "lite"]
+      "editions": [
+        "cinnamon",
+        "xfce",
+        "lite-lxqt",
+        "lite"
+      ]
     },
     {
       "id": "shinjuku-cyber",
       "mediaType": "real-photograph",
       "title": "Shinjuku Neon Rain",
       "category": "Space & Astronomy",
-      "categoryKey": "sci-fi",
+      "categoryKey": "cinematic",
       "photographer": "Marek Okon",
       "sourceName": "Unsplash",
       "sourceUrl": "https://unsplash.com/photos/text-ag0P4gITLqc",
@@ -239,7 +299,12 @@
       "license": "Unsplash License",
       "camera": "Canon EOS 5D Mark IV",
       "recommendedTheme": "nebula",
-      "editions": ["cinnamon", "xfce", "lite-lxqt", "lite"]
+      "editions": [
+        "cinnamon",
+        "xfce",
+        "lite-lxqt",
+        "lite"
+      ]
     },
     {
       "id": "minimal-monolith",
@@ -256,7 +321,12 @@
       "license": "Unsplash License",
       "camera": "Canon EOS 600D",
       "recommendedTheme": "arctic",
-      "editions": ["cinnamon", "xfce", "lite-lxqt", "lite"]
+      "editions": [
+        "cinnamon",
+        "xfce",
+        "lite-lxqt",
+        "lite"
+      ]
     },
     {
       "id": "minimal-line",
@@ -273,7 +343,12 @@
       "license": "Unsplash License",
       "camera": "Sony a6000",
       "recommendedTheme": "arctic",
-      "editions": ["cinnamon", "xfce", "lite-lxqt", "lite"]
+      "editions": [
+        "cinnamon",
+        "xfce",
+        "lite-lxqt",
+        "lite"
+      ]
     },
     {
       "id": "minimal-shadow",
@@ -290,7 +365,12 @@
       "license": "Unsplash License",
       "camera": "Canon EOS M10",
       "recommendedTheme": "arctic",
-      "editions": ["cinnamon", "xfce", "lite-lxqt", "lite"]
+      "editions": [
+        "cinnamon",
+        "xfce",
+        "lite-lxqt",
+        "lite"
+      ]
     },
     {
       "id": "gaming-desk",
@@ -307,7 +387,12 @@
       "license": "Unsplash License",
       "camera": "Canon EOS R",
       "recommendedTheme": "solar",
-      "editions": ["cinnamon", "xfce", "lite-lxqt", "lite"]
+      "editions": [
+        "cinnamon",
+        "xfce",
+        "lite-lxqt",
+        "lite"
+      ]
     },
     {
       "id": "esports-rig",
@@ -324,7 +409,12 @@
       "license": "Unsplash License",
       "camera": "Nikon Z 6",
       "recommendedTheme": "nebula",
-      "editions": ["cinnamon", "xfce", "lite-lxqt", "lite"]
+      "editions": [
+        "cinnamon",
+        "xfce",
+        "lite-lxqt",
+        "lite"
+      ]
     }
   ]
 }
