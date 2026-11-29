@@ -258,10 +258,24 @@ def build_annotations(data, slug, vq_rc=0, max_bytes=DEFAULT_MAX_BYTES):
                 })
             boot_diag_payload = {
                 "ram": ram,
+                "live": f"{r.get('live_successes')}/{r.get('live_attempts')}",
                 "iboot": f"{r.get('installed_boot_successes')}/{r.get('installed_boot_attempts')}",
                 "reasons": reasons,
                 "boots": boot_diags,
             }
+            if r.get("live_successes", 0) < r.get("live_attempts", 0):
+                boot_diag_payload["live_reps"] = [
+                    {
+                        "rep": lr.get("rep"),
+                        "login": lr.get("login_success"),
+                        "desk": lr.get("graphical_session_success"),
+                        "apps": lr.get("application_test_success"),
+                        "wm_s": lr.get("wm_ready_sec"),
+                        "pnl_s": lr.get("panel_ready_sec"),
+                        "desktop_failed": lr.get("desktop_failed"),
+                    }
+                    for lr in (r.get("live_reps") or [])
+                ]
             lines.append(
                 f"::notice title=NEXUS-124-FAIL-DIAG-{slug}-{ram}M-BOOT::"
                 + _encode_bounded_json(boot_diag_payload, max_bytes=max_bytes)

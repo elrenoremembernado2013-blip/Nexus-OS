@@ -348,7 +348,6 @@ jobs:
           print(f"::notice title=NEXUS-QEMU-META-{slug}::edition={data['edition']} accel={data['accel']} runs={len(data['runs'])} vq_rc={vq_rc}")
           PY
           python3 linux/test/format-ci-diagnostics.py "build/qemu-test/qemu-results-${{ matrix.edition }}.json" "${{ matrix.job_slug }}" "$vq_rc"
-          PY
 
       - name: Run Phase 12.5 Qualification (${{ matrix.job_slug }})
         if: matrix.mode == 'phase125'
