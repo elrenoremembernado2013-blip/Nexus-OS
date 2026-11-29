@@ -1,6 +1,6 @@
-# NEXUS OS — Desktop Prototype
+# NEXUS OS — Linux Distribution & Desktop Prototype
 
-A lightweight browser-based desktop concept with a premium glass UI. This is **not yet a bootable OS** and does not control hardware.
+NEXUS OS includes a lightweight browser-based desktop prototype and an engineering-stage Linux Mint 22.3 (Ubuntu 24.04 LTS) ISO build. The browser prototype does not control host hardware; the Linux editions are separate native builds and are not yet a publicly released beta or stable OS.
 
 ## Prototype features
 - Desktop wallpaper, top bar, dock and shortcuts
