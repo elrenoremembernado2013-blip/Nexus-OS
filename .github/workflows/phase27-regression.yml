@@ -41,6 +41,11 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+
       - name: Run foundation and Phase 27 regression suite
         run: npm test
 
