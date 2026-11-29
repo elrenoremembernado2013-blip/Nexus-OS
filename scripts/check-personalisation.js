@@ -61,6 +61,8 @@ for (const profileKey of ["default", "minimal", "gaming", "productivity", "cinem
   assert.ok(p && p.themePreset && p.effectLevel && p.dockPosition, `Incomplete profile: ${profileKey}`);
 }
 assert.deepEqual([...cat.WALLPAPER_CATEGORIES.map(c => c.key)], requiredCategories);
+assert.equal(cat.getWallpaper("shinjuku-cyber")?.category, "cinematic", "Urban neon photography belongs in Cinematic, not Space & Astronomy");
+assert.ok(cat.getWallpapersByCategory("sci-fi").every(wp => /nebula|galaxy|space|star|telescope|planet/i.test(`${wp.label} ${wp.alt}`)), "Space & Astronomy must contain genuine astronomy imagery only");
 assert.equal(cat.WALLPAPERS.length, sharedWallpapersJson.wallpapers.length);
 for (const wp of cat.WALLPAPERS) {
   const jsonWp = sharedWallpapersJson.wallpapers.find(item => item.id === wp.id);
