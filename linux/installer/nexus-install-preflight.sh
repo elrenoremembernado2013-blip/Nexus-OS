@@ -141,7 +141,7 @@ shim_present = any(safe_is_file(p) for p in (
     "/boot/efi/EFI/nexus/shimx64.efi",
     "/boot/efi/EFI/BOOT/BOOTX64.EFI",
 ))
-grub_efi_signed_present = any(Path(p).is_file() for p in (
+grub_efi_signed_present = any(safe_is_file(p) for p in (
     "/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed",
     "/boot/efi/EFI/ubuntu/grubx64.efi",
     "/boot/efi/EFI/nexus/grubx64.efi",
