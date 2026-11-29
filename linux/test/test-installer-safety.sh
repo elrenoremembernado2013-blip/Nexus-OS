@@ -45,6 +45,11 @@ print(f"PASS [preflight] edition={ed} warnings={w_cnt} blockers={b_cnt}")
 done
 
 # 2. Failure & refusal paths in nexus-disk-install.sh (zero disk mutations)
+grep -Fq 'disk_mountpoints="$(lsblk -n -o MOUNTPOINT' "$DISK_INSTALL"
+if grep -Fq 'if lsblk -n -o MOUNTPOINT' "$DISK_INSTALL"; then
+  printf 'FAIL [installer-safety]: mountpoint guard must not pipe lsblk into grep -q under pipefail\n' >&2
+  exit 1
+fi
 expect_fail "missing --disk argument" bash "$DISK_INSTALL" --dry-run
 expect_fail "invalid --edition value" bash "$DISK_INSTALL" --disk /dev/vda --edition invalid_ed --dry-run
 expect_fail "refuse destructive erase without --yes-erase-disk" bash "$DISK_INSTALL" --disk /dev/vda
