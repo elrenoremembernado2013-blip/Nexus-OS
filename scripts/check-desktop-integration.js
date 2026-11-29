@@ -575,7 +575,7 @@ function bootDesktop(initialStorage = {}, extraOptions = {}) {
     open(url, target, features) {
       openedPopups.push({ url, target, features });
       if (popupMode === "block") return null;
-      return { opener: windowObj };
+      return { opener: windowObj, location: { href: "about:blank" } };
     },
     confirm() { return confirmResult; },
     prompt() { return promptQueue.length ? promptQueue.shift() : null; },
@@ -806,7 +806,7 @@ function bootDesktop(initialStorage = {}, extraOptions = {}) {
   env.setPopupMode("block");
   bw.querySelector("#browserUrl").value = "https://example.org";
   bw.querySelector("#browserGo").click();
-  assert.ok(bw.querySelector("#browserMsg").textContent.includes("Popup blocked"));
+  assert.ok(bw.querySelector("#browserMsg").textContent.includes("did not open a new tab"));
 
   bw.querySelector("#browserUrl").value = "javascript:alert(1)";
   bw.querySelector("#browserGo").click();
@@ -934,6 +934,55 @@ function bootDesktop(initialStorage = {}, extraOptions = {}) {
 
   assert.equal(env.consoleErrors.length, 0, `Unexpected console errors: ${env.consoleErrors.join("; ")}`);
   console.log("PASS App regression suite: Browser, Calculator, Notes, Files, Terminal, Store, Settings, Quantum");
+}
+
+// 3b. Quantum native notes: empty results clear stale cache; late results cannot overwrite edits
+{
+  const notesKey = "nexus-quantum-notes-v1";
+  const staleNote = [{ id: "stale", title: "Deleted note", track: "general", body: "Should not return", updatedAt: "2026-11-29" }];
+  const emptyEnv = bootDesktop({ [notesKey]: JSON.stringify(staleNote) }, {
+    beforeAppJs(win) {
+      win.NexusNativeServices.register("quantum", {
+        loadNotes: () => Promise.resolve({ notes: [] }),
+        saveNotes: () => Promise.resolve({ ok: true })
+      });
+    }
+  });
+  emptyEnv.window.NexusDesktopShell.openApp("quantum");
+  const emptyWindow = emptyEnv.document.getElementById(emptyEnv.window.NexusWindowManager.getActive().id);
+  emptyWindow.querySelector('[data-quantum-view="notes"]').click();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(JSON.parse(emptyEnv.storage.getItem(notesKey)), [], "An empty native notes list must clear stale browser notes.");
+  assert.ok(emptyWindow.querySelector("#quantumBody").textContent.includes("No study notes yet"));
+  emptyEnv.window.NexusWindowManager.close(emptyEnv.window.NexusWindowManager.getActive().id);
+
+  let resolveNativeLoad;
+  const delayedLoad = new Promise(resolve => { resolveNativeLoad = resolve; });
+  const raceEnv = bootDesktop({ [notesKey]: JSON.stringify(staleNote) }, {
+    beforeAppJs(win) {
+      win.NexusNativeServices.register("quantum", {
+        loadNotes: () => delayedLoad,
+        saveNotes: () => Promise.resolve({ ok: true })
+      });
+    }
+  });
+  raceEnv.window.NexusDesktopShell.openApp("quantum");
+  const raceWindow = raceEnv.document.getElementById(raceEnv.window.NexusWindowManager.getActive().id);
+  raceWindow.querySelector('[data-quantum-view="notes"]').click();
+  const noteForm = raceWindow.querySelector("#quantumBody").querySelector("form");
+  assert.ok(noteForm, "Quantum Notes form should render.");
+  noteForm.children[1].value = "Fresh note";
+  noteForm.children[3].value = "Written while native notes were loading";
+  noteForm.dispatchEvent(raceEnv.makeEvent("submit"));
+  resolveNativeLoad({ notes: staleNote });
+  await Promise.resolve();
+  await Promise.resolve();
+  const finalNotes = JSON.parse(raceEnv.storage.getItem(notesKey));
+  assert.equal(finalNotes.length, 1);
+  assert.equal(finalNotes[0].title, "Fresh note", "A late native response must not overwrite a newer local edit.");
+  raceEnv.window.NexusWindowManager.close(raceEnv.window.NexusWindowManager.getActive().id);
+  console.log("PASS Quantum native notes empty-list sync and stale-load race regression tests");
 }
 
 // 4. Corrupted storage recovery across apps (non-array favourites, bad JSON calendar/store/quantum, corrupt wallpaper blob)
