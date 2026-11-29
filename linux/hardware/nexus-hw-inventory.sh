@@ -49,10 +49,18 @@ import socket
 import subprocess
 import sys
 
+
+def safe_is_file(path):
+    """Return False for missing or permission-restricted system files."""
+    try:
+        return Path(path).is_file()
+    except OSError:
+        return False
+
 fmt = sys.argv[1]
 db_path = Path(sys.argv[2])
 db = {}
-if db_path.is_file():
+if safe_is_file(db_path):
     try:
         db = json.loads(db_path.read_text(encoding="utf-8"))
     except Exception:
@@ -215,7 +223,7 @@ shim_paths = [
         "/boot/efi/EFI/ubuntu/shimx64.efi",
         "/boot/efi/EFI/nexus/shimx64.efi",
         "/usr/lib/shim/shimx64.efi.signed",
-    ) if Path(p).is_file()
+    ) if safe_is_file(p)
 ]
 grub_signed_paths = [
     p for p in (
