@@ -1536,7 +1536,7 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num):
                     text=True,
                     start_new_session=True,
                 )
-                for _ in range(60):
+                for _ in range(120):
                     time.sleep(0.5)
                     after_ub = x11_windows(sess)
                     new_ub = [w for w in after_ub if win_id_of(w) not in before_ids]
