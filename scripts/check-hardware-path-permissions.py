@@ -19,12 +19,12 @@ def main() -> None:
     for relative in SCRIPTS:
         source = (ROOT / relative).read_text(encoding="utf-8")
         match = re.search(
-            r"(?ms)^def safe_is_file\\(path\\):\\n(?P<body>(?:    .*\\n)+)",
+            r"(?ms)^def safe_is_file\(path\):\n(?P<body>(?:    .*\n)+)",
             source,
         )
         assert match, f"{relative}: safe_is_file helper missing"
         namespace = {"Path": Path}
-        exec("def safe_is_file(path):\\n" + match.group("body"), namespace)
+        exec("def safe_is_file(path):\n" + match.group("body"), namespace)
         safe_is_file = namespace["safe_is_file"]
 
         with mock.patch.object(Path, "is_file", side_effect=PermissionError("restricted EFI mount")):
@@ -34,7 +34,7 @@ def main() -> None:
 
     inventory = (ROOT / SCRIPTS[0]).read_text(encoding="utf-8")
     preflight = (ROOT / SCRIPTS[2]).read_text(encoding="utf-8")
-    assert 'safe_is_file(p)' in inventory and 'safe_is_file(p)' in preflight
+    assert "safe_is_file(p)" in inventory and "safe_is_file(p)" in preflight
     assert "Path(p).is_file()" not in inventory + preflight
     print("PASS hardware inventory, diagnostics, and installer preflight tolerate inaccessible EFI files")
 
