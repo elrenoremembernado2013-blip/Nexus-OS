@@ -46,7 +46,7 @@ done
 
 # 2. Failure & refusal paths in nexus-disk-install.sh (zero disk mutations)
 grep -Fq 'disk_mountpoints=' "$DISK_INSTALL"
-if grep -Eq 'lsblk .*\\|[[:space:]]*grep -q' "$DISK_INSTALL"; then
+if grep -Eq 'lsblk .*[|][[:space:]]*grep -q' "$DISK_INSTALL"; then
   printf 'FAIL [installer-safety]: mountpoint guards must not pipe lsblk into grep -q under pipefail\n' >&2
   exit 1
 fi
