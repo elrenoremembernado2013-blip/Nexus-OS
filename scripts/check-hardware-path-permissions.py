@@ -12,6 +12,7 @@ SCRIPTS = (
     "linux/hardware/nexus-hw-inventory.sh",
     "linux/hardware/nexus-hw-diagnostics.sh",
     "linux/installer/nexus-install-preflight.sh",
+    "linux/installer/nexus-recovery.sh",
 )
 
 
@@ -34,8 +35,9 @@ def main() -> None:
 
     inventory = (ROOT / SCRIPTS[0]).read_text(encoding="utf-8")
     preflight = (ROOT / SCRIPTS[2]).read_text(encoding="utf-8")
+    recovery = (ROOT / SCRIPTS[3]).read_text(encoding="utf-8")
     assert "safe_is_file(p)" in inventory and "safe_is_file(p)" in preflight
-    assert "Path(p).is_file()" not in inventory + preflight
+    assert "Path(p).is_file()" not in inventory + preflight + recovery
     print("PASS hardware inventory, diagnostics, and installer preflight tolerate inaccessible EFI files")
 
 
