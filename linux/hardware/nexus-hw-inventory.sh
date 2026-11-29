@@ -230,7 +230,7 @@ grub_signed_paths = [
         "/boot/efi/EFI/ubuntu/grubx64.efi",
         "/boot/efi/EFI/nexus/grubx64.efi",
         "/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed",
-    ) if Path(p).is_file()
+    ) if safe_is_file(p)
 ]
 kernel_images = sorted(str(p) for p in Path("/boot").glob("vmlinuz-*")) if Path("/boot").is_dir() else []
 
@@ -246,7 +246,7 @@ if shutil.which("dpkg-query"):
 def check_pe_sig(paths):
     if not shutil.which("sbverify"):
         return "sbverify_unavailable"
-    existing = [p for p in paths if Path(p).is_file()]
+    existing = [p for p in paths if safe_is_file(p)]
     if not existing:
         return "binary_not_present"
     for p in existing:
