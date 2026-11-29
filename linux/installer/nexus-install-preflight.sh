@@ -44,6 +44,14 @@ import shutil
 import subprocess
 import sys
 
+
+def safe_is_file(path):
+    """Return False for missing or permission-restricted system files."""
+    try:
+        return Path(path).is_file()
+    except OSError:
+        return False
+
 fmt = sys.argv[1]
 edition_override = sys.argv[2].strip().lower()
 
@@ -127,7 +135,7 @@ if secure_boot == "unavailable" and shutil.which("mokutil"):
     except Exception:
         pass
 
-shim_present = any(Path(p).is_file() for p in (
+shim_present = any(safe_is_file(p) for p in (
     "/usr/lib/shim/shimx64.efi.signed",
     "/boot/efi/EFI/ubuntu/shimx64.efi",
     "/boot/efi/EFI/nexus/shimx64.efi",
