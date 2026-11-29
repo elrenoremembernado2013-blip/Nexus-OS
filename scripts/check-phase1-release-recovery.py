@@ -34,6 +34,11 @@ runner_mod = load_module("qemu_graphical_runner", "linux/test/qemu-graphical-run
 
 
 class Phase1ReleaseRecoveryTests(unittest.TestCase):
+    def test_installer_bridge_never_bypasses_nexus_preflight(self):
+        bridge = (REPO_ROOT / "linux/mint/nexus-system-bridge.py").read_text(encoding="utf-8")
+        self.assertIn('"installer": [["nexus-installer-launcher", "--launch"]]', bridge)
+        self.assertNotIn('"installer": [["nexus-installer-launcher", "--launch"], ["ubiquity"]]', bridge)
+        self.assertIn('"installer": "install the NEXUS installer launcher; it performs preflight checks before starting Ubiquity"', bridge)
     def test_x11_window_filtering_ignores_hidden_10x10_leader(self):
         lines = [
             '0x1400003 "Install NEXUS OS": ("ubiquity" "Ubiquity")  10x10+10+10  +10+10',
