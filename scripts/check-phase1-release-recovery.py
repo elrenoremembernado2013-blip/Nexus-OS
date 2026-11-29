@@ -131,6 +131,15 @@ class Phase1ReleaseRecoveryTests(unittest.TestCase):
             (mnt / "etc/nexus-installed.json").write_text(json.dumps({"boot_mode": "bios", "edition": "lite-lxqt"}), encoding="utf-8")
             self.assertEqual(guest_mod.read_installed_metadata(mnt).get("boot_mode"), "bios")
 
+    def test_disk_installer_has_one_terminal_success_block(self):
+        src = (REPO_ROOT / "linux/installer/nexus-disk-install.sh").read_text(encoding="utf-8")
+        success = 'log_msg "NEXUS OS installation completed successfully'
+        self.assertEqual(src.count(success), 1, "installer success path must appear exactly once")
+        self.assertEqual(src.count("# Determine live source"), 1, "installer preflight must not be duplicated")
+        self.assertLess(src.index("# Determine live source"), src.index(success))
+        self.assertNotIn("# Determine live source", src[src.index(success):])
+        self.assertTrue(src.rstrip().endswith("fi"), "installer must end at its success guard")
+
     def test_disk_install_records_boot_mode_and_preserves_auto(self):
         src = (REPO_ROOT / "linux/installer/nexus-disk-install.sh").read_text(encoding="utf-8")
         self.assertIn('"boot_mode": bmode', src)
