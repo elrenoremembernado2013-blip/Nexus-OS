@@ -38,10 +38,11 @@ The File Manager uses browser file-system permissions only after the user explic
 ## Linux foundation & ISO validation status
 NEXUS OS is an engineering-stage Linux Mint 22.3 (Ubuntu 24.04 LTS "Noble") distribution build across four editions (Standard Cinnamon, XFCE, Lite LXQt, and Lite Openbox) with reproducible ISO remastering, disposable-disk installation, and QEMU CI validation. **It is not yet a publicly released beta/stable OS, and bare-metal physical hardware (GPU acceleration, Wi-Fi, Bluetooth, audio, suspend/resume) has not yet been qualified.** See [Phase 23: Bootable ISO, Installation & Real-World Validation](docs/PHASE_23_BOOTABLE_ISO_VALIDATION.md) and the [MADOO Chromebook qualification plan](docs/MADOO_CHROMEBOOK_QUALIFICATION.md) for verified results, host prerequisites, and remaining hardware checks.
 
-## Roadmap
-1. Stabilize desktop shell and accessibility.
-2. Improve window management and app state.
-3. Implement settings persistence and safe local file permissions.
-4. Build a Linux-native backend and package the desktop.
-5. Integrate system monitoring, power controls and Steam/Proton through legitimate native interfaces.
-6. Implement the native Ubuntu GNU Bash terminal through a trusted PTY-backed session service; see [Native Terminal architecture](docs/NATIVE_TERMINAL.md).
+## Next validation priorities
+1. Complete the current four-edition ISO/QEMU matrix and resolve any reproducible failures before treating an image as a beta candidate.
+2. Verify full graphical installation, first boot, persistence, updates, and recovery on disposable virtual disks; distinguish launcher visibility from a completed installation.
+3. Run Stage B/C hardware qualification on representative physical devices before making hardware compatibility claims.
+4. Review wallpaper source authenticity, licence, and attribution image by image; catalogue metadata alone is not proof that an image is a photograph.
+5. Complete release signing, checksums, provenance, and recovery documentation before public distribution.
+
+The native bridge, PTY-backed Bash terminal, app integrations, and four edition build paths already exist in the repository; their implementation and runtime coverage still require continued testing.
