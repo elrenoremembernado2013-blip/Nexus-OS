@@ -536,12 +536,41 @@ def resolve_personalisation_cmd(body: dict[str, object]) -> list[str]:
 
 
 def _resolve_display_env() -> dict[str, str] | None:
-    env = dict(os.environ)
-    if env.get("DISPLAY") or env.get("WAYLAND_DISPLAY"):
-        return env
+    """Resolve the active desktop session, including its user D-Bus for polkit.
 
+    The bridge is often started by a user systemd unit whose environment may
+    contain DISPLAY but omit DBUS_SESSION_BUS_ADDRESS. Returning early in that
+    case makes pkexec fall back to a text authentication agent and fail because
+    the service has no controlling terminal.
+    """
+    env = dict(os.environ)
+    uid = os.geteuid()
+
+    # A user service can inherit an incomplete environment. Recover the
+    # standard per-user runtime directory only when it is owned by this user.
     xdg_runtime = env.get("XDG_RUNTIME_DIR", "").strip()
-    if xdg_runtime and shutil.which("systemctl"):
+    if not xdg_runtime:
+        candidate = Path(f"/run/user/{uid}")
+        try:
+            if candidate.is_dir() and candidate.stat().st_uid == uid:
+                xdg_runtime = str(candidate)
+                env["XDG_RUNTIME_DIR"] = xdg_runtime
+        except OSError:
+            pass
+
+    if xdg_runtime:
+        rt_dir = Path(xdg_runtime)
+        try:
+            if rt_dir.is_dir() and rt_dir.stat().st_uid == uid:
+                bus_socket = rt_dir / "bus"
+                if not env.get("DBUS_SESSION_BUS_ADDRESS") and stat.S_ISSOCK(bus_socket.stat().st_mode):
+                    env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={bus_socket}"
+        except OSError:
+            pass
+
+    # Ask the user's systemd manager for session variables even when DISPLAY
+    # is already present: the D-Bus address is independently required by polkit.
+    if shutil.which("systemctl") and (not env.get("DISPLAY") or not env.get("WAYLAND_DISPLAY") or not env.get("DBUS_SESSION_BUS_ADDRESS")):
         try:
             proc = subprocess.run(
                 ["systemctl", "--user", "show-environment"],
@@ -550,8 +579,9 @@ def _resolve_display_env() -> dict[str, str] | None:
                 timeout=2.0,
             )
             if proc.returncode == 0:
+                allowed = ("DISPLAY=", "WAYLAND_DISPLAY=", "XAUTHORITY=", "DBUS_SESSION_BUS_ADDRESS=")
                 for line in proc.stdout.splitlines():
-                    if line.startswith(("DISPLAY=", "WAYLAND_DISPLAY=", "XAUTHORITY=")):
+                    if line.startswith(allowed):
                         key, val = line.split("=", 1)
                         if val:
                             env[key] = val
@@ -561,7 +591,6 @@ def _resolve_display_env() -> dict[str, str] | None:
     if env.get("DISPLAY") or env.get("WAYLAND_DISPLAY"):
         return env
 
-    uid = os.geteuid()
     if xdg_runtime:
         rt_dir = Path(xdg_runtime)
         try:
