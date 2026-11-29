@@ -262,7 +262,7 @@ import sys
 def safe_is_file(path):
     """Treat inaccessible diagnostic paths as unavailable, not fatal."""
     try:
-        return safe_is_file(path)
+        return Path(path).is_file()
     except OSError:
         return False
 
