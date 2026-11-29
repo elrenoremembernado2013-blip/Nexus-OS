@@ -59,7 +59,7 @@ ALLOWLISTED_TOOLS: dict[str, list[list[str]]] = {
     "updates": [["mintupdate"]],
     "wallpaper": [["cinnamon-settings", "backgrounds"], ["xfdesktop-settings"], ["pcmanfm-qt", "--desktop-pref"], ["nitrogen"]],
     "gaming": [["steam"]],
-    "installer": [["nexus-installer-launcher", "--launch"], ["ubiquity"]],
+    "installer": [["nexus-installer-launcher", "--launch"]],
 }
 
 TOOL_INSTALL_HINTS: dict[str, str] = {
@@ -79,7 +79,7 @@ TOOL_INSTALL_HINTS: dict[str, str] = {
     "updates": "install mintupdate or run apt-get upgrade in terminal",
     "wallpaper": "install xfdesktop4, pcmanfm-qt, or nitrogen",
     "gaming": "install steam-installer via NEXUS Store",
-    "installer": "install ubiquity or run nexus-installer-launcher",
+    "installer": "install the NEXUS installer launcher; it performs preflight checks before starting Ubiquity",
 }
 
 
