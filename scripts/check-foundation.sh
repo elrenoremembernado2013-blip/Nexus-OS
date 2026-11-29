@@ -272,10 +272,11 @@ for desktop_file in linux/branding/applications/*.desktop; do
   grep -Fq '[Desktop Entry]' "$desktop_file"
 done
 
-python3 -m py_compile linux/mint/nexus-system-bridge.py scripts/check-linux-bridge.py scripts/check-native-services-reliability.py scripts/check-phase1-release-recovery.py linux/test/nexus-guest-test.py linux/test/qemu-graphical-runner.py linux/test/nexus-browser-bench.py linux/lite/scripts/nexus-lite-compare.py
+python3 -m py_compile linux/mint/nexus-system-bridge.py scripts/check-linux-bridge.py scripts/check-native-services-reliability.py scripts/check-phase1-release-recovery.py scripts/check-phase27-2-diagnostics.py linux/test/format-ci-diagnostics.py linux/test/nexus-guest-test.py linux/test/qemu-graphical-runner.py linux/test/nexus-browser-bench.py linux/lite/scripts/nexus-lite-compare.py
 python3 scripts/check-linux-bridge.py
 python3 scripts/check-native-services-reliability.py
 python3 scripts/check-phase1-release-recovery.py
+python3 scripts/check-phase27-2-diagnostics.py
 node scripts/check-phase24-1-iso-pipeline.js
 node scripts/check-phase24-reliability.js
 node scripts/check-audit-reliability.js

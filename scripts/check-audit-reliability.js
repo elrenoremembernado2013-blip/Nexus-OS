@@ -76,7 +76,8 @@ assert(bridge.includes('["nexus-installer-launcher", "--launch"]'), 'nexus-syste
 
 // 6. Strict CI & QEMU runner gates (no partial-boot or missing-Secure-Boot masking)
 const wf = read('.github/workflows/iso-and-qemu-validation.yml');
-assert(wf.includes('installed_boot_successes", 0) < r.get("installed_boot_attempts", 0)'), 'CI workflow must fail on partial installed boot failures (e.g. 2/3)');
+const ciDiag = read('linux/test/format-ci-diagnostics.py');
+assert((wf + '\n' + ciDiag).includes('installed_boot_successes", 0) < r.get("installed_boot_attempts", 0)'), 'CI workflow must fail on partial installed boot failures (e.g. 2/3)');
 assert(wf.includes('if not sb.get("tested"):'), 'CI workflow must fail if Secure Boot test was skipped');
 const runner = read('linux/test/run-qemu-validation.sh');
 assert(runner.includes('--strict'), 'run-qemu-validation.sh must support --strict mode');

@@ -94,6 +94,16 @@ def find_session_proc(targets):
                     k, v = item.split(b"=", 1)
                     env[k.decode("utf-8", "replace")] = v.decode("utf-8", "replace")
             if uid is not None and uid >= 1000 and env.get("DISPLAY"):
+                safe_keys = (
+                    "LANG",
+                    "LC_ALL",
+                    "XDG_DATA_DIRS",
+                    "XDG_CONFIG_DIRS",
+                    "XDG_CURRENT_DESKTOP",
+                    "XDG_SESSION_TYPE",
+                    "QT_QPA_PLATFORMTHEME",
+                    "PATH",
+                )
                 return {
                     "pid": int(proc_dir.name),
                     "comm": comm,
@@ -103,6 +113,7 @@ def find_session_proc(targets):
                     "display": env["DISPLAY"],
                     "xauthority": env.get("XAUTHORITY", f"/home/{pwd.getpwuid(uid).pw_name}/.Xauthority"),
                     "dbus": env.get("DBUS_SESSION_BUS_ADDRESS", ""),
+                    "session_env": {k: env[k] for k in safe_keys if env.get(k)},
                 }
         except Exception:
             continue
@@ -164,9 +175,9 @@ def parse_xwininfo_tree_line(line):
     return {"id": wid, "line": line, "width": width, "height": height}
 
 
-def is_window_viewable(sess, wid):
+def get_window_map_state(sess, wid):
     if not wid or not shutil.which("xwininfo"):
-        return False
+        return "unknown"
     try:
         res = subprocess.run(
             ["xwininfo", "-id", wid],
@@ -175,9 +186,25 @@ def is_window_viewable(sess, wid):
             text=True,
             timeout=5,
         )
-        return res.returncode == 0 and "Map State: IsViewable" in res.stdout
+        if res.returncode != 0:
+            return "unknown"
+        m = re.search(r"Map State:\s*(\S+)", res.stdout)
+        return m.group(1) if m else "unknown"
     except Exception:
-        return False
+        return "unknown"
+
+
+def is_window_viewable(sess, wid):
+    return get_window_map_state(sess, wid) == "IsViewable"
+
+
+DEFAULT_WINDOW_EXCLUDE_KEYWORDS = (
+    "installer crashed",
+    "bootloader install failed",
+    "quit the installation",
+    "abort the installation",
+    "error",
+)
 
 
 def find_viewable_windows(
@@ -187,12 +214,15 @@ def find_viewable_windows(
     min_width=400,
     min_height=300,
     check_viewable_fn=None,
+    exclude_keywords=DEFAULT_WINDOW_EXCLUDE_KEYWORDS,
 ):
     checker = check_viewable_fn or is_window_viewable
     matched = []
     for line in lines:
         low = line.lower()
         if keywords and not any(k in low for k in keywords):
+            continue
+        if exclude_keywords and any(ek in low for ek in exclude_keywords):
             continue
         info = parse_xwininfo_tree_line(line)
         if not info["id"] or info["width"] < min_width or info["height"] < min_height:
@@ -272,6 +302,193 @@ def capture_log_tail(log_path, max_lines=60):
         return redact_log_lines(lines[-max_lines:])
     except OSError:
         return []
+
+
+def parse_failed_systemd_units(stdout_text, max_units=15):
+    lines = [ln.strip() for ln in (stdout_text or "").splitlines() if ln.strip()]
+    names = []
+    for ln in lines:
+        cleaned = ln.lstrip("●*• ").strip()
+        if not cleaned:
+            continue
+        unit = cleaned.split()[0]
+        if unit and unit not in names:
+            names.append(unit)
+    return {
+        "count": len(lines),
+        "names": names[:max_units],
+        "sample": redact_log_lines(lines[:max_units]),
+    }
+
+
+def build_ubiquity_env(sess, runtime_dir="/tmp/nexus-ub-runtime"):
+    env = dict(x_env(sess))
+    for k, v in (sess.get("session_env") or {}).items():
+        if k not in env and v:
+            env[k] = v
+    for drop_key in ("DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "XDG_SESSION_ID"):
+        env.pop(drop_key, None)
+    rt = Path(runtime_dir)
+    rt.mkdir(parents=True, exist_ok=True)
+    os.chmod(rt, 0o700)
+    env["HOME"] = "/root"
+    env["USER"] = "root"
+    env["LOGNAME"] = "root"
+    env["XDG_RUNTIME_DIR"] = str(rt)
+    env["NO_AT_BRIDGE"] = "1"
+    env["UBIQUITY_FRONTEND"] = "gtk_ui"
+    return env
+
+
+def collect_process_tree_diagnostics(root_pid=None, proc_root="/proc", max_procs=25):
+    proc_path = Path(proc_root)
+    if not proc_path.is_dir():
+        return []
+    table = {}
+    children = {}
+    interest_tokens = ("ubiquity", "debconf", "parted", "os-prober", "dbus-run-session", "pkexec")
+    for pdir in proc_path.iterdir():
+        if not pdir.name.isdigit():
+            continue
+        pid = int(pdir.name)
+        try:
+            comm = (pdir / "comm").read_text(encoding="utf-8", errors="replace").strip()
+            status = (pdir / "status").read_text(encoding="utf-8", errors="replace")
+            ppid = 0
+            state = ""
+            for ln in status.splitlines():
+                if ln.startswith("PPid:"):
+                    ppid = int(ln.split()[1])
+                elif ln.startswith("State:"):
+                    state = ln.split(":", 1)[1].strip()
+            wchan = ""
+            try:
+                wchan = (pdir / "wchan").read_text(encoding="utf-8", errors="replace").strip()
+            except OSError:
+                pass
+            cmdline_raw = (pdir / "cmdline").read_bytes()
+            argv = [a.decode("utf-8", "replace") for a in cmdline_raw.split(b"\x00") if a]
+            cmd_str = " ".join(argv) if argv else comm
+            cmd_redacted = redact_log_lines([cmd_str])[0][:200]
+            table[pid] = {
+                "pid": pid,
+                "ppid": ppid,
+                "comm": comm,
+                "state": state,
+                "wchan": wchan,
+                "cmdline": cmd_redacted,
+            }
+            children.setdefault(ppid, []).append(pid)
+        except Exception:
+            continue
+
+    selected = []
+    seen = set()
+    if root_pid is not None and root_pid in table:
+        queue = [root_pid]
+        while queue and len(selected) < max_procs:
+            cur = queue.pop(0)
+            if cur in seen or cur not in table:
+                continue
+            seen.add(cur)
+            selected.append(table[cur])
+            queue.extend(sorted(children.get(cur, [])))
+
+    for pid in sorted(table):
+        if len(selected) >= max_procs:
+            break
+        if pid in seen:
+            continue
+        info = table[pid]
+        hay = f"{info['comm']} {info['cmdline']}".lower()
+        if any(tok in hay for tok in interest_tokens):
+            seen.add(pid)
+            selected.append(info)
+    return selected
+
+
+def detect_polkit_agent(sess, proc_root="/proc"):
+    uid = sess.get("uid")
+    proc_path = Path(proc_root)
+    if not proc_path.is_dir():
+        return False
+    for pdir in proc_path.iterdir():
+        if not pdir.name.isdigit():
+            continue
+        try:
+            status = (pdir / "status").read_text(encoding="utf-8", errors="replace")
+            proc_uid = None
+            for ln in status.splitlines():
+                if ln.startswith("Uid:"):
+                    proc_uid = int(ln.split()[1])
+                    break
+            if uid is not None and proc_uid != uid:
+                continue
+            comm = (pdir / "comm").read_text(encoding="utf-8", errors="replace").strip().lower()
+            cmd_raw = (pdir / "cmdline").read_bytes()
+            cmd = cmd_raw.replace(b"\x00", b" ").decode("utf-8", "replace").lower()
+            if "polkit" in comm or "policykit" in comm or "polkit" in cmd or "policykit" in cmd:
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def collect_ubiquity_diagnostics(
+    sess,
+    before_ub,
+    ub_proc,
+    ub_stderr_path,
+    proc_root="/proc",
+    x11_windows_fn=None,
+    map_state_fn=None,
+):
+    win_fn = x11_windows_fn or x11_windows
+    state_fn = map_state_fn or get_window_map_state
+    before_ids = {win_id_of(w) for w in before_ub}
+    new_wins = [w for w in win_fn(sess) if win_id_of(w) not in before_ids]
+    detailed_wins = []
+    for w in new_wins[:15]:
+        info = parse_xwininfo_tree_line(w)
+        detailed_wins.append({
+            "id": info["id"],
+            "width": info["width"],
+            "height": info["height"],
+            "map_state": state_fn(sess, info["id"]),
+            "line": w[:180],
+        })
+
+    rc = ub_proc.poll() if ub_proc is not None else None
+    ub_pid = ub_proc.pid if ub_proc is not None else None
+    ps_sample = []
+    if proc_root == "/proc" and shutil.which("ps"):
+        try:
+            pres = subprocess.run(
+                ["ps", "-eo", "pid,ppid,stat,wchan:24,pcpu,pmem,etime,comm,args"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            for ln in pres.stdout.splitlines():
+                low = ln.lower()
+                if any(tok in low for tok in ("ubiquity", "debconf", "parted", "dbus-run-session", "pkexec")):
+                    ps_sample.append(redact_log_lines([ln])[0][:200])
+        except Exception:
+            pass
+
+    return {
+        "ub_pid": ub_pid,
+        "ub_alive": bool(ub_proc is not None and rc is None),
+        "ub_returncode": rc,
+        "process_tree": collect_process_tree_diagnostics(ub_pid, proc_root=proc_root),
+        "ps_sample": ps_sample[:15],
+        "x11_windows_detailed": detailed_wins,
+        "x11_windows_sample": new_wins[:10],
+        "ub_stderr_tail": capture_log_tail(ub_stderr_path, max_lines=40),
+        "installer_debug_tail": capture_log_tail("/var/log/installer/debug", max_lines=40),
+        "installer_syslog_tail": capture_log_tail("/var/log/installer/syslog", max_lines=30),
+        "launcher_log_tail": capture_log_tail(Path(sess["home"]) / ".local/state/nexus-os/installer.log", max_lines=20),
+    }
 
 
 def read_installed_metadata(mnt_path):
@@ -1430,9 +1647,13 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num):
         except Exception as exc:
             native_services = {"error": str(exc)}
 
-    # Live-mode Ubiquity UI check (launch + multi-screen navigation) & actual disk installation
+    # Live-mode Ubiquity UI check (separated unprivileged launcher check + privileged CI GUI launch & navigation)
     ubiquity_ui = {
         "checked": False,
+        "launcher_verified": False,
+        "installer_process_started": False,
+        "real_window_mapped": False,
+        "installer_screens_navigated": False,
         "installer_launch_verified": False,
         "individual_screens_verified": False,
         "complete_gui_install_verified": False,
@@ -1452,97 +1673,84 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num):
 
             launcher_bin = shutil.which("nexus-installer-launcher") or "/usr/local/bin/nexus-installer-launcher"
             launcher_check_ok = False
+            launcher_dry_run_ok = False
             launcher_stderr = ""
-            launch_method = "ubiquity_direct"
-            ub_proc = None
-            ub_wins = []
+            desktop_entry_candidates = (
+                Path(sess["home"]) / "Desktop/nexus-installer.desktop",
+                Path("/etc/skel/Desktop/nexus-installer.desktop"),
+                Path("/usr/share/applications/nexus-installer.desktop"),
+            )
+            desktop_entry_ok = any(
+                p.is_file() and "nexus-installer-launcher" in p.read_text(encoding="utf-8", errors="replace")
+                for p in desktop_entry_candidates
+            )
+            polkit_agent_running = detect_polkit_agent(sess)
 
             if Path(launcher_bin).is_file():
                 try:
                     chk = run_as_user_capture(sess, [launcher_bin, "--check"], timeout=20)
                     launcher_check_ok = (chk.returncode == 0)
+                    if not launcher_check_ok:
+                        launcher_stderr = redact_log_lines([(chk.stderr or chk.stdout or "").strip()[-300:]])[0]
                 except Exception as exc:
                     launcher_stderr = f"check_error: {exc}"
+                try:
+                    dry = run_as_user_capture(sess, [launcher_bin, "--dry-run"], timeout=20)
+                    launcher_dry_run_ok = (dry.returncode == 0 and "pkexec ubiquity" in (dry.stdout or ""))
+                except Exception as exc:
+                    if not launcher_stderr:
+                        launcher_stderr = f"dry_run_error: {exc}"
 
-            if Path(launcher_bin).is_file() and launcher_check_ok:
-                def _user_preexec():
-                    pw = pwd.getpwuid(sess["uid"])
-                    os.setgid(pw.pw_gid)
-                    os.setuid(pw.pw_uid)
+            launcher_verified = bool(
+                Path(launcher_bin).is_file()
+                and launcher_check_ok
+                and launcher_dry_run_ok
+                and desktop_entry_ok
+            )
 
-                launch_method = "nexus-installer-launcher"
-                ub_proc = subprocess.Popen(
-                    [launcher_bin, "--launch", "--debug"],
-                    env=user_systemd_env(sess),
-                    preexec_fn=_user_preexec,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.PIPE,
-                    text=True,
-                    start_new_session=True,
-                )
-                for _ in range(30):
-                    time.sleep(0.5)
-                    after_ub = x11_windows(sess)
-                    new_ub = [w for w in after_ub if win_id_of(w) not in before_ids]
-                    ub_wins = find_viewable_windows(sess, new_ub, keywords=("ubiquity", "install"), min_width=400, min_height=300)
-                    if ub_wins:
-                        break
-                    if ub_proc.poll() is not None:
-                        try:
-                            launcher_stderr = (ub_proc.stderr.read() or "").strip()[-400:]
-                        except Exception:
-                            pass
-                        break
+            # Privileged CI execution: run Ubiquity directly as root with graphical session env
+            # and an isolated D-Bus session (never weakening Polkit / nexus-installer-launcher auth).
+            terminate_user_cmd(0, "ubiquity")
+            launch_method = "ubiquity_ci_direct"
+            ub_env = build_ubiquity_env(sess)
+            ub_cmd = ["ubiquity", "--debug", "gtk_ui"]
+            if shutil.which("dbus-run-session"):
+                ub_cmd = ["dbus-run-session", "--"] + ub_cmd
 
-            # Fallback to direct root launch (isolated D-Bus session) if launcher exited OR timed out (e.g. pkexec prompt) without mapping
-            if not ub_wins:
-                if ub_proc is not None:
-                    if ub_proc.poll() is None:
-                        launcher_stderr = (launcher_stderr + " launcher_timeout_15s_no_viewable_window").strip()
-                        try:
-                            os.killpg(os.getpgid(ub_proc.pid), signal.SIGTERM)
-                            ub_proc.wait(timeout=3)
-                        except Exception:
-                            try:
-                                os.killpg(os.getpgid(ub_proc.pid), signal.SIGKILL)
-                            except Exception:
-                                pass
-                    elif ub_proc.stderr is not None and not launcher_stderr:
-                        try:
-                            launcher_stderr = (ub_proc.stderr.read() or "").strip()[-400:]
-                        except Exception:
-                            pass
-                terminate_user_cmd(sess["uid"], "nexus-installer-launcher")
-                terminate_user_cmd(0, "ubiquity")
-                launch_method = "ubiquity_direct_fallback" if Path(launcher_bin).is_file() else "ubiquity_direct"
-                ub_env = {
-                    k: v for k, v in x_env(sess).items()
-                    if k not in ("DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR")
-                }
-                ub_rt = Path("/tmp/nexus-ub-runtime")
-                ub_rt.mkdir(parents=True, exist_ok=True)
-                os.chmod(ub_rt, 0o700)
-                ub_env["HOME"] = "/root"
-                ub_env["XDG_RUNTIME_DIR"] = str(ub_rt)
-                ub_env["NO_AT_BRIDGE"] = "1"
-                ub_cmd = ["ubiquity", "--debug", "gtk_ui"]
-                if shutil.which("dbus-run-session"):
-                    ub_cmd = ["dbus-run-session", "--"] + ub_cmd
+            ub_stderr_path = Path("/tmp/nexus-ub-stderr.log")
+            try:
+                ub_stderr_path.unlink(missing_ok=True)
+            except Exception:
+                pass
+            ub_stderr_fd = os.open(str(ub_stderr_path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            ub_stderr_f = os.fdopen(ub_stderr_fd, "w", encoding="utf-8")
+
+            ub_proc = None
+            ub_wins = []
+            try:
                 ub_proc = subprocess.Popen(
                     ub_cmd,
                     env=ub_env,
+                    stdin=subprocess.DEVNULL,
                     stdout=subprocess.DEVNULL,
-                    stderr=subprocess.PIPE,
-                    text=True,
+                    stderr=ub_stderr_f,
                     start_new_session=True,
                 )
-                for _ in range(120):
-                    time.sleep(0.5)
-                    after_ub = x11_windows(sess)
-                    new_ub = [w for w in after_ub if win_id_of(w) not in before_ids]
-                    ub_wins = find_viewable_windows(sess, new_ub, keywords=("ubiquity", "install"), min_width=400, min_height=300)
-                    if ub_wins or ub_proc.poll() is not None:
-                        break
+            finally:
+                try:
+                    ub_stderr_f.close()
+                except Exception:
+                    pass
+
+            installer_process_started = (ub_proc is not None)
+            # Poll every 2.0s for up to 150s (75 iterations) to minimize xwininfo fork overhead under TCG
+            for _ in range(75):
+                time.sleep(2.0)
+                after_ub = x11_windows(sess)
+                new_ub = [w for w in after_ub if win_id_of(w) not in before_ids]
+                ub_wins = find_viewable_windows(sess, new_ub, keywords=("ubiquity", "install"), min_width=400, min_height=300)
+                if ub_wins or (ub_proc is not None and ub_proc.poll() is not None):
+                    break
 
             def read_ub_steps():
                 if not dbg_path.is_file():
@@ -1561,7 +1769,8 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num):
                 return found
 
             screens_observed = []
-            launch_ok = ub_proc is not None and ub_proc.poll() is None and len(ub_wins) > 0
+            real_window_mapped = len(ub_wins) > 0
+            launch_ok = ub_proc is not None and ub_proc.poll() is None and real_window_mapped
             if launch_ok:
                 try:
                     time.sleep(1.5)
@@ -1599,35 +1808,42 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num):
                 except Exception:
                     pass
 
+            # Collect live-process diagnostics BEFORE terminating ub_proc
             ub_diag = {}
             if not launch_ok:
-                ub_stderr_tail = ""
-                if ub_proc is not None and ub_proc.poll() is not None and ub_proc.stderr is not None:
-                    try:
-                        ub_stderr_tail = (ub_proc.stderr.read() or "").strip()[-600:]
-                    except Exception:
-                        pass
-                ub_diag = {
-                    "installer_debug_tail": capture_log_tail("/var/log/installer/debug", max_lines=30),
-                    "installer_syslog_tail": capture_log_tail("/var/log/installer/syslog", max_lines=20),
-                    "launcher_log_tail": capture_log_tail(Path(sess["home"]) / ".local/state/nexus-os/installer.log", max_lines=20),
-                    "x11_windows_sample": [w for w in x11_windows(sess) if w not in before_ub][:10],
-                    "ub_stderr_tail": ub_stderr_tail,
-                }
+                ub_diag = collect_ubiquity_diagnostics(
+                    sess,
+                    before_ub,
+                    ub_proc,
+                    ub_stderr_path,
+                )
 
             screens_verified = launch_ok and len(screens_observed) >= 2
+            qual_tier = (
+                "screens_navigated" if screens_verified
+                else "window_mapped" if launch_ok
+                else "process_started_unmapped" if (ub_proc is not None and ub_proc.poll() is None)
+                else "failed"
+            )
             ubiquity_ui = {
                 "checked": True,
                 "launch_method": launch_method,
+                "launcher_verified": launcher_verified,
                 "launcher_check_ok": launcher_check_ok,
+                "launcher_dry_run_ok": launcher_dry_run_ok,
+                "desktop_entry_ok": desktop_entry_ok,
+                "polkit_agent_running": polkit_agent_running,
                 "launcher_stderr": launcher_stderr[:300] if launcher_stderr else "",
+                "installer_process_started": installer_process_started,
+                "real_window_mapped": real_window_mapped,
+                "installer_screens_navigated": screens_verified,
                 "launched": ub_proc is not None and ub_proc.poll() is None,
-                "window_verified": len(ub_wins) > 0,
+                "window_verified": real_window_mapped,
                 "installer_launch_verified": launch_ok,
                 "individual_screens_verified": screens_verified,
                 "complete_gui_install_verified": False,
                 "installed_boot_verified": False,
-                "qualification_tier": "screens_navigated" if screens_verified else ("launch_only" if launch_ok else "failed"),
+                "qualification_tier": qual_tier,
                 "screens_observed": screens_observed[:10],
                 "windows": ub_wins[:3],
                 **({"diagnostics": ub_diag} if ub_diag else {}),
@@ -1644,6 +1860,10 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num):
                     except Exception:
                         pass
             terminate_user_cmd(0, "ubiquity")
+            try:
+                ub_stderr_path.unlink(missing_ok=True)
+            except Exception:
+                pass
 
         if do_install:
             send_event(port_fd, "live_done", {
@@ -1688,8 +1908,13 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num):
     browser_bench_result = {}
     if mode == "installed":
         root_src = subprocess.run(["findmnt", "-n", "-o", "SOURCE", "/"], capture_output=True, text=True).stdout.strip()
-        failed_units = subprocess.run(["systemctl", "--failed", "--no-legend"], capture_output=True, text=True).stdout.strip().splitlines()
-        err_lines = subprocess.run(["journalctl", "-p", "err", "-b", "--no-pager", "-q"], capture_output=True, text=True).stdout.strip().splitlines()
+        failed_raw = subprocess.run(["systemctl", "--failed", "--plain", "--no-legend"], capture_output=True, text=True).stdout
+        sysd_diag = parse_failed_systemd_units(failed_raw, max_units=15)
+        systemd_state = subprocess.run(["systemctl", "is-system-running"], capture_output=True, text=True).stdout.strip() or "unknown"
+        err_lines = [
+            ln for ln in subprocess.run(["journalctl", "-p", "err", "-b", "--no-pager", "-q"], capture_output=True, text=True).stdout.splitlines()
+            if ln.strip()
+        ]
         luks_active = root_src.startswith("/dev/mapper/nexus_crypt")
         luks_guide = Path("/usr/local/share/nexus-os/luks-recovery-guide.txt").is_file()
         crypttab_ok = Path("/etc/crypttab").is_file()
@@ -1734,11 +1959,14 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num):
             "nexus_firstboot_autostart": Path("/etc/xdg/autostart/nexus-firstboot.desktop").is_file(),
             "hw_summary": hw_summary,
             "sec_summary": sec_summary,
-            "failed_systemd_units": len(failed_units),
+            "systemd_state": systemd_state,
+            "failed_systemd_units": sysd_diag["count"],
+            "failed_systemd_units_names": sysd_diag["names"],
+            "failed_systemd_units_sample": sysd_diag["sample"],
             "systemd_user_failed_units": len(user_failed_units),
-            "systemd_user_failed_sample": user_failed_units[:5],
+            "systemd_user_failed_sample": redact_log_lines(user_failed_units[:8]),
             "journal_err_count": len(err_lines),
-            "journal_err_sample": err_lines[:8],
+            "journal_err_sample": redact_log_lines(err_lines[:15]),
         }
         persistence = verify_persistence(sess, boot_num, edition)
 

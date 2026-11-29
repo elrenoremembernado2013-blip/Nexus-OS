@@ -131,7 +131,8 @@ echo "PASS [edition-consistency] nexus-lite-install preserves lite-lxqt edition"
 qemu_bios_dry="$(bash "$REPO_ROOT/linux/test/run-qemu-validation.sh" --edition lite-lxqt --bios-install-test --dry-run)"
 printf '%s\n' "$qemu_bios_dry" | grep -Fq 'BIOS install test: true'
 python3 "$REPO_ROOT/scripts/check-phase1-release-recovery.py" >/dev/null
-echo "PASS [phase1-recovery] boot-mode, BIOS install test plan, EOF runner, and guest-agent checks verified"
+python3 "$REPO_ROOT/scripts/check-phase27-2-diagnostics.py" >/dev/null
+echo "PASS [phase1-recovery] boot-mode, BIOS install test plan, EOF runner, and diagnostic checks verified"
 
 # 4. Recovery tool read-only & confirmation safety checks
 bash "$RECOVERY" --diagnose --json --redacted | python3 -c '

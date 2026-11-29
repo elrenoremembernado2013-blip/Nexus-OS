@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import socket
 import struct
 import subprocess
@@ -152,6 +153,72 @@ class QmpClient:
                 pass
 
 
+def classify_failure_reason(
+    boot_cycles,
+    expected_boots,
+    failure_data,
+    agent_disconnected,
+    proc_returncode,
+    do_install,
+    partial_live_report,
+    partial_install_report,
+    serial_tail=None,
+):
+    serial_low = "\n".join(serial_tail or []).lower()
+    kernel_markers = (
+        "kernel panic",
+        "end kernel panic",
+        "vfs: cannot open root device",
+        "unable to mount root fs",
+        "(initramfs)",
+        "grub rescue>",
+        "no bootable device",
+    )
+    has_kernel_fail = any(m in serial_low for m in kernel_markers)
+
+    if failure_data:
+        fd_reason = str(failure_data.get("reason") or "").lower()
+        if "panel" in fd_reason:
+            return "panel_timeout", "panel_timeout"
+        if failure_data.get("lightdm_active") is False or not failure_data.get("wm"):
+            return "desktop_session_failure", "desktop_session_failure"
+        return "desktop_failed", "desktop_session_failure"
+
+    if len(boot_cycles) < expected_boots:
+        if agent_disconnected:
+            if has_kernel_fail:
+                return "guest_agent_disconnected", "guest_kernel_failure"
+            return "guest_agent_disconnected", "agent_disconnected"
+        if proc_returncode not in (None, 0):
+            if has_kernel_fail:
+                return f"qemu_exited_rc_{proc_returncode}", "guest_kernel_failure"
+            return f"qemu_exited_rc_{proc_returncode}", "qemu_process_exit"
+        if do_install and partial_live_report is not None and partial_install_report is None:
+            return "install_timed_out", "install_timeout"
+        if has_kernel_fail:
+            return "guest_kernel_failure", "guest_kernel_failure"
+        return "vm_timed_out", "qemu_timeout"
+
+    return None, None
+
+
+def read_serial_tail(serial_log_path, max_lines=25):
+    if not serial_log_path:
+        return []
+    p = Path(serial_log_path)
+    if not p.is_file():
+        return []
+    try:
+        lines = p.read_text(encoding="utf-8", errors="replace").splitlines()[-max_lines:]
+    except OSError:
+        return []
+    redacted = []
+    for ln in lines:
+        s = re.sub(r"(?i)(password|passphrase|token|secret)(\s*[:=]\s*)\S+", r"\1\2[REDACTED]", ln)
+        redacted.append(s)
+    return redacted
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--qemu-cmd-json", required=True)
@@ -167,6 +234,7 @@ def main():
     ap.add_argument("--luks-passphrase-file", default="")
     ap.add_argument("--luks-test-wrong-pass", action="store_true")
     ap.add_argument("--serial-sock", default="")
+    ap.add_argument("--serial-log", default="")
     ap.add_argument("--install-browsers", action="store_true")
     ap.add_argument("--browser-bench", action="store_true")
     ap.add_argument("--expected-boots", type=int, default=1)
@@ -413,16 +481,18 @@ def main():
             proc.kill()
             proc.wait(timeout=5)
 
-    failure_reason = None
-    if len(boot_cycles) < args.expected_boots and not failure_data:
-        if agent_disconnected:
-            failure_reason = "guest_agent_disconnected"
-        elif proc.returncode not in (None, 0):
-            failure_reason = f"qemu_exited_rc_{proc.returncode}"
-        elif args.do_install and partial_live_report is not None and partial_install_report is None:
-            failure_reason = "install_timed_out"
-        else:
-            failure_reason = "vm_timed_out"
+    serial_tail = read_serial_tail(args.serial_log)
+    failure_reason, failure_category = classify_failure_reason(
+        boot_cycles=boot_cycles,
+        expected_boots=args.expected_boots,
+        failure_data=failure_data,
+        agent_disconnected=agent_disconnected,
+        proc_returncode=proc.returncode,
+        do_install=args.do_install,
+        partial_live_report=partial_live_report,
+        partial_install_report=partial_install_report,
+        serial_tail=serial_tail,
+    )
 
     if not boot_cycles and partial_live_report is not None:
         if partial_install_report is not None:
@@ -442,11 +512,14 @@ def main():
         "qmp_connected": qmp_ok,
         "agent_disconnected": agent_disconnected,
         "failure_reason": failure_reason,
+        "failure_category": failure_category,
         "screenshots": first_shots,
         "desktop_failed": failure_data,
         "guest_report": first_report,
         "boot_cycles": boot_cycles,
     }
+    if serial_tail:
+        result["serial_tail"] = serial_tail
     if args.serial_sock:
         result["luks_unlock_diag"] = luks_diag
     print(json.dumps(result, indent=2))

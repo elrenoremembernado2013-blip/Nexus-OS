@@ -402,6 +402,7 @@ PY
       --qemu-cmd-json "$cmd_json" \
       --qmp-sock "$gqmp_sock" \
       --vserial-sock "$vserial_sock" \
+      --serial-log "$gserial_log" \
       --out-dir "$rep_dir" \
       --idle-seconds "$rep_idle" \
       --panel-wait-sec 120 \
@@ -452,18 +453,21 @@ except Exception: print("0")' "$rep_json")"
     cp -f -- "$OVMF_VARS" "$inst_dir/warm/OVMF_VARS.fd"
     cp -f -- "$OVMF_VARS" "$inst_dir/cold/OVMF_VARS.fd"
 
-    # Boots 1 & 2 (warm reboot cycle via OVMF + /dev/vda only)
+    # Boots 1 & 2 (warm reboot cycle via OVMF + /dev/vda only).
+    # Runtime evidence (run 46213013509): 2048M TCG runs >2x slower than 73f6900 (install 1700.9s vs 802.5s, live pnl_s=86.1s);
+    # budget 900s/boot (1800s total) and --panel-wait-sec 120 matching inst_cold and live.
     cmd_warm="$(run_installed_cmd_json "$ram_mb" "$disk" "$inst_dir/warm/OVMF_VARS.fd" "$inst_dir/warm/serial.log" "$inst_dir/warm/qmp.sock" "$inst_dir/warm/vs.sock" "$VGA_MODE")"
     python3 "$SCRIPT_DIR/qemu-graphical-runner.py" \
       --qemu-cmd-json "$cmd_warm" \
       --qmp-sock "$inst_dir/warm/qmp.sock" \
       --vserial-sock "$inst_dir/warm/vs.sock" \
+      --serial-log "$inst_dir/warm/serial.log" \
       --out-dir "$inst_dir/warm" \
       --idle-seconds 30 \
-      --panel-wait-sec 90 \
+      --panel-wait-sec 120 \
       --expected-boots 2 \
       --final-action poweroff \
-      --timeout-seconds 1200 > "$inst_warm_json" || true
+      --timeout-seconds 1800 > "$inst_warm_json" || true
 
     # Boot 3 (cold power-on after clean shutdown, still NO ISO)
     cmd_cold="$(run_installed_cmd_json "$ram_mb" "$disk" "$inst_dir/cold/OVMF_VARS.fd" "$inst_dir/cold/serial.log" "$inst_dir/cold/qmp.sock" "$inst_dir/cold/vs.sock" "$VGA_MODE")"
@@ -471,9 +475,10 @@ except Exception: print("0")' "$rep_json")"
       --qemu-cmd-json "$cmd_cold" \
       --qmp-sock "$inst_dir/cold/qmp.sock" \
       --vserial-sock "$inst_dir/cold/vs.sock" \
+      --serial-log "$inst_dir/cold/serial.log" \
       --out-dir "$inst_dir/cold" \
       --idle-seconds "$idle_sec" \
-      --panel-wait-sec 90 \
+      --panel-wait-sec 120 \
       --expected-boots 1 \
       --final-action poweroff \
       --timeout-seconds $(( idle_sec + 900 )) > "$inst_cold_json" || true
@@ -492,6 +497,7 @@ except Exception: print("0")' "$rep_json")"
       --qemu-cmd-json "$cmd_bios_live" \
       --qmp-sock "$bios_inst_dir/live/qmp.sock" \
       --vserial-sock "$bios_inst_dir/live/vs.sock" \
+      --serial-log "$bios_inst_dir/live/serial.log" \
       --out-dir "$bios_inst_dir/live" \
       --idle-seconds 15 \
       --panel-wait-sec 120 \
@@ -504,9 +510,10 @@ except Exception: print("0")' "$rep_json")"
       --qemu-cmd-json "$cmd_bios_inst" \
       --qmp-sock "$bios_inst_dir/installed/qmp.sock" \
       --vserial-sock "$bios_inst_dir/installed/vs.sock" \
+      --serial-log "$bios_inst_dir/installed/serial.log" \
       --out-dir "$bios_inst_dir/installed" \
       --idle-seconds 20 \
-      --panel-wait-sec 90 \
+      --panel-wait-sec 120 \
       --expected-boots 1 \
       --final-action poweroff \
       --timeout-seconds 900 > "$bios_inst_boot_json" || true
@@ -600,6 +607,13 @@ for src_name, src_path in (("warm_cycle", inst_warm_json), ("cold_boot", inst_co
         per = gr.get("persistence") or {}
         zp = gr.get("zram_pressure") or {}
         stages = gr.get("stages") or {}
+        boot_fail_cat = None
+        if not (ic.get("booted_from_vda") and ic.get("live_iso_absent")):
+            boot_fail_cat = "installed_boot_failure"
+        elif not (desk.get("lightdm_active") and desk.get("user")) or not desk.get("wm"):
+            boot_fail_cat = "desktop_session_failure"
+        elif not desk.get("panel_running") or desk.get("panel_win_mapped") is False:
+            boot_fail_cat = "panel_timeout"
         installed_boots.append({
             "source": src_name,
             "boot_num": gr.get("boot_num"),
@@ -612,6 +626,7 @@ for src_name, src_path in (("warm_cycle", inst_warm_json), ("cold_boot", inst_co
             "panel_win_mapped": desk.get("panel_win_mapped"),
             "wm_ready_sec": desk.get("wm_ready_sec"),
             "panel_ready_sec": desk.get("panel_ready_sec"),
+            "failure_category": boot_fail_cat,
             "application_test_success": bool(apps.get("file_manager", {}).get("window_verified") and apps.get("terminal", {}).get("window_verified")),
             "windows_closed_cleanup": apps.get("windows_closed_cleanup"),
             "persistence": per,
@@ -646,17 +661,42 @@ inst_ok_count = sum(1 for r in live_reps if r.get("install_executed") and r.get(
 inst_try_count = sum(1 for r in live_reps if r.get("install_executed"))
 boot_ok_count = sum(1 for b in installed_boots if b.get("booted_from_vda") and b.get("live_iso_absent") and b.get("graphical_session_success"))
 
-def diag_for(src_path):
+def diag_for(src_path, expected_boots=1):
+    import re
     idata = load_json(src_path)
     slog = src_path.parent / "installed-boots" / ("warm" if "warm" in src_path.name else "cold") / "serial.log"
-    stail = []
-    if slog.is_file():
-        stail = slog.read_text(encoding="utf-8", errors="replace").splitlines()[-20:]
+    stail = idata.get("serial_tail") or []
+    if not stail and slog.is_file():
+        stail = slog.read_text(encoding="utf-8", errors="replace").splitlines()[-25:]
+    stail = [
+        re.sub(r"(?i)(password|passphrase|token|secret)(\s*[:=]\s*)\S+", r"\1\2[REDACTED]", ln)
+        for ln in stail[-25:]
+    ]
+    cycles_count = len(idata.get("boot_cycles") or [])
+    failure_reason = idata.get("failure_reason")
+    failure_category = idata.get("failure_category")
+    if not failure_category and (failure_reason or idata.get("desktop_failed") or cycles_count < expected_boots):
+        _, failure_category = runner.classify_failure_reason(
+            boot_cycles=idata.get("boot_cycles") or [],
+            expected_boots=expected_boots,
+            failure_data=idata.get("desktop_failed"),
+            agent_disconnected=bool(idata.get("agent_disconnected")),
+            proc_returncode=0 if idata.get("vm_exited_cleanly") else 1,
+            do_install=False,
+            partial_live_report=None,
+            partial_install_report=None,
+            serial_tail=stail,
+        )
     return {
         "vm_exited_cleanly": idata.get("vm_exited_cleanly"),
+        "qmp_connected": idata.get("qmp_connected"),
+        "agent_disconnected": idata.get("agent_disconnected"),
+        "failure_reason": failure_reason,
+        "failure_category": failure_category,
         "desktop_failed": idata.get("desktop_failed"),
         "screenshots": idata.get("screenshots", []),
-        "cycles_count": len(idata.get("boot_cycles") or []),
+        "cycles_count": cycles_count,
+        "expected_boots": expected_boots,
         "serial_tail": stail,
     }
 
@@ -676,8 +716,8 @@ entry = {
     "persistence_verified": any((b.get("persistence") or {}).get("persistence_verified") for b in installed_boots),
     "live_reps": live_reps,
     "installed_boots": installed_boots,
-    "warm_diag": diag_for(inst_warm_json) if inst_warm_json.is_file() else None,
-    "cold_diag": diag_for(inst_cold_json) if inst_cold_json.is_file() else None,
+    "warm_diag": diag_for(inst_warm_json, expected_boots=2) if inst_warm_json.is_file() else None,
+    "cold_diag": diag_for(inst_cold_json, expected_boots=1) if inst_cold_json.is_file() else None,
     "bios_install_test": bios_install_summary,
     "cinnamon_2g_virtio_diag": {
         "screenshots": diag_virtio.get("screenshots"),

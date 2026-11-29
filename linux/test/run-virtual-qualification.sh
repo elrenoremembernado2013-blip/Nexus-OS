@@ -243,7 +243,8 @@ def eval_vm_checks():
             return ("PASS" if cond else "FAIL", [detail] if detail else [])
 
         ub_ui = l0.get("ubiquity_ui") or {}
-        ub_ok = bool(ub_ui.get("window_verified")) if ub_ui.get("checked") else None
+        ub_mapped = ub_ui.get("real_window_mapped") if "real_window_mapped" in ub_ui else ub_ui.get("window_verified")
+        ub_ok = bool(ub_mapped) if ub_ui.get("checked") else None
         term_ok = bool((apps_src.get("terminal") or {}).get("window_verified"))
         fm_ok = bool((apps_src.get("file_manager") or {}).get("window_verified"))
         nm_state = str(net_src.get("nmcli_state") or "")
@@ -259,9 +260,9 @@ def eval_vm_checks():
             ),
             "vm_bootloader": pf(bool(ic0.get("grub_cfg_ok") and ic0.get("efi_boot_ok")), f"grub_cfg_ok={ic0.get('grub_cfg_ok')}"),
             "vm_installer_launch": (
-                ("PASS", [f"ubiquity_tier={ub_ui.get('qualification_tier')}"]) if ub_ok
+                ("PASS", [f"ubiquity_tier={ub_ui.get('qualification_tier')}, launcher_verified={ub_ui.get('launcher_verified')}, real_window_mapped={ub_mapped}"]) if ub_ok
                 else ("NOT TESTED", ["Ubiquity GUI check skipped (low RAM or disabled)"]) if ub_ok is None
-                else ("FAIL", ["Ubiquity window failed to map"])
+                else ("FAIL", [f"Ubiquity window failed to map (launcher_verified={ub_ui.get('launcher_verified')}, process_started={ub_ui.get('installer_process_started')})"])
             ),
             "vm_installation": pf(run0.get("install_successes", 0) > 0, f"install_successes={run0.get('install_successes')}/{run0.get('install_attempts')}"),
             "vm_installed_boot": pf(run0.get("installed_boot_successes", 0) > 0, f"installed_boot_successes={run0.get('installed_boot_successes')}/{run0.get('installed_boot_attempts')}"),

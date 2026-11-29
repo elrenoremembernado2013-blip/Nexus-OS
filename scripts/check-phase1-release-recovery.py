@@ -235,8 +235,10 @@ qs.close()
         self.assertIn("--boot-mode bios", rq)
 
         wf = (REPO_ROOT / ".github/workflows/iso-and-qemu-validation.yml").read_text(encoding="utf-8")
+        fmt_diag = (REPO_ROOT / "linux/test/format-ci-diagnostics.py").read_text(encoding="utf-8")
         self.assertIn("vq_rc=$?", wf)
-        self.assertIn("NEXUS-124-", wf)
+        self.assertIn("format-ci-diagnostics.py", wf)
+        self.assertIn("NEXUS-124-", fmt_diag)
         self.assertIn("--bios-install-test", wf)
 
         gt = (REPO_ROOT / "linux/test/nexus-guest-test.py").read_text(encoding="utf-8")
