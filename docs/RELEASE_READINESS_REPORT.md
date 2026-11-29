@@ -1,4 +1,6 @@
-# NEXUS OS — Release Readiness Report (Phase 18)
+# NEXUS OS — Historical Release Readiness Snapshot (Phase 18)
+
+> Historical snapshot from Phase 18, dated 2026-11-28. This is not the current release-readiness verdict. Later phases added more functionality and testing requirements; consult the live GitHub Actions runs and newer phase reports before relying on any status below.
 
 Date: 2026-11-28  
 Branch: `arena/f18c36a4-nexus-os` (`main` untouched)  
@@ -8,9 +10,9 @@ Base Linux Foundation: Linux Mint 22.3 (`linuxmint`) / Ubuntu 24.04 Noble (`ubun
 
 ## 1. Executive Assessment
 
-**Status: Beta / Release-Candidate Ready for Guided Testing — Not Yet Hardware-Certified for Broad Public GA.**
+**Historical Phase 18 status only: Beta / Release-Candidate Ready for Guided Testing was the assessment at that phase. It must not be interpreted as the current status or as proof that later ISO/QEMU qualification has passed.**
 
-The full software architecture across the web/host shell (`app.js`, `apps/*`), authenticated loopback system bridge (`linux/mint/nexus-system-bridge.py`), per-edition desktop configurators (`cinnamon`, `xfce`, `lite-lxqt`, `lite`), installer safety & recovery tooling (`linux/installer/*`), and CI validation (`check-foundation.sh`, `check-prototype.sh`, `nexus-security-audit.sh`) is integrated, reproducible, and verified in repository/sandbox checks.
+The Phase 18 software architecture across the web/host shell (`app.js`, `apps/*`), authenticated loopback system bridge (`linux/mint/nexus-system-bridge.py`), per-edition desktop configurators (`cinnamon`, `xfce`, `lite-lxqt`, `lite`), installer safety & recovery tooling (`linux/installer/*`), and CI validation (`check-foundation.sh`, `check-prototype.sh`, `nexus-security-audit.sh`) is integrated, reproducible, and verified in repository/sandbox checks.
 
 True bare-metal hardware qualification, live ISO booting across physical UEFI/Secure Boot firmware, and multi-GPU/Bluetooth/audio/Wayland/X11 integration require a real Linux Mint / QEMU KVM host and are explicitly separated from static repository checks below.
 
