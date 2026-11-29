@@ -94,15 +94,19 @@
       }
       let opened = null;
       try {
-        opened = window.open(validUrl, "_blank", "noopener,noreferrer");
+        // Open a blank context first, sever its opener synchronously, then navigate.
+        // Passing "noopener" directly can make window.open() return null even when
+        // the browser successfully opened the tab, which caused a false blocked-popup error.
+        opened = window.open("about:blank", "_blank");
+        if (opened) {
+          opened.opener = null;
+          opened.location.href = validUrl;
+          msg.textContent = `Opened ${validUrl} in a new tab.`;
+        } else {
+          msg.textContent = `The browser did not open a new tab for ${validUrl}. Check its popup permissions and try again.`;
+        }
       } catch {
-        opened = null;
-      }
-      if (opened) {
-        opened.opener = null;
-        msg.textContent = `Opened ${validUrl} in your system browser.`;
-      } else {
-        msg.textContent = `Popup blocked by your browser. Allow popups to open ${validUrl}.`;
+        msg.textContent = `Could not open ${validUrl}. Check your browser's popup permissions and try again.`;
       }
     };
 
