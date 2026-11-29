@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Reproducible Linux Mint 22.3 live-ISO builder for NEXUS OS (Standard Cinnamon,
-# MADOO Xfce, and Lite Openbox editions kept strictly isolated).
+# MADOO Xfce, Lite Openbox, and Lite LXQt editions kept strictly isolated).
 set -eEuo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
