@@ -7,6 +7,8 @@ on:
       - arena/f18c36a4-nexus-os
     paths:
       - "linux/test/nexus-guest-test.py"
+      - "linux/mint/nexus-system-bridge.py"
+      - "scripts/check-phase27-3-polkit-env.py"
       - "linux/test/run-qemu-validation.sh"
       - "linux/test/qemu-graphical-runner.py"
       - "linux/test/test-installer-safety.sh"
