@@ -24,6 +24,8 @@ def main() -> None:
             source,
         )
         assert match, f"{relative}: safe_is_file helper missing"
+        assert "return Path(path).is_file()" in match.group("body"), relative
+        assert "except OSError:" in match.group("body"), relative
         namespace = {"Path": Path}
         exec("def safe_is_file(path):\n" + match.group("body"), namespace)
         safe_is_file = namespace["safe_is_file"]
