@@ -115,6 +115,7 @@ if bash linux/hardware/nexus-browser-qualify.sh >/dev/null 2>&1; then
   exit 1
 fi
 python3 linux/test/nexus-browser-bench.py >/dev/null
+python3 scripts/check-app-window-verification.py >/dev/null
 bash linux/installer/nexus-install-preflight.sh --summary >/dev/null
 bash linux/security/nexus-security-audit.sh --json >/dev/null
 bash linux/security/nexus-security-audit.sh --repo-only --repo . --strict >/dev/null

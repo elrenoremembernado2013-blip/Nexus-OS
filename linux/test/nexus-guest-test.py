@@ -175,6 +175,38 @@ def parse_xwininfo_tree_line(line):
     return {"id": wid, "line": line, "width": width, "height": height}
 
 
+def app_window_candidate(line, metadata, keywords):
+    """Return true only for a substantial window whose title/class identifies the requested app."""
+    details = parse_xwininfo_tree_line(line)
+    if details["width"] < 240 or details["height"] < 120:
+        return False
+    identity = (str(line) + "\n" + str(metadata or "")).lower()
+    if "selection owner" in identity:
+        return False
+    return any(str(keyword).lower() in identity for keyword in keywords)
+
+
+def is_real_app_window(sess, line, keywords):
+    wid = win_id_of(line)
+    if not wid or not is_window_viewable(sess, wid):
+        return False
+    metadata = ""
+    if shutil.which("xprop"):
+        try:
+            result = subprocess.run(
+                ["xprop", "-id", wid, "WM_CLASS", "WM_NAME", "_NET_WM_PID"],
+                env=x_env(sess),
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            if result.returncode == 0:
+                metadata = result.stdout
+        except Exception:
+            pass
+    return app_window_candidate(line, metadata, keywords)
+
+
 def get_window_map_state(sess, wid):
     if not wid or not shutil.which("xwininfo"):
         return "unknown"
@@ -1485,10 +1517,8 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num):
             time.sleep(0.5)
             after = x11_windows(sess)
             new_wins = [w for w in after if w not in before]
-            matched = [w for w in new_wins if any(k in w.lower() for k in keywords)]
-            if matched or (p.poll() is None and new_wins):
-                if not matched:
-                    matched = new_wins
+            matched = [w for w in new_wins if is_real_app_window(sess, w, keywords)]
+            if matched:
                 break
         for w in matched:
             wid = win_id_of(w)
@@ -1496,9 +1526,10 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num):
                 tracked_win_ids.append(wid)
         app_results[key] = {
             "cmd": cmd[0],
-            "launched": p.poll() is None,
+            "launched": bool(matched) or p.poll() is None,
             "window_verified": len(matched) > 0,
             "windows": matched[:4],
+            "reason": None if matched else "no_matching_visible_application_window",
         }
         send_event(port_fd, capture_event, app_results[key])
         wait_for_cmd(port_file, "ack", timeout=15)

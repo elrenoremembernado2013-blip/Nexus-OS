@@ -115,18 +115,34 @@ class QmpClient:
     def screendump(self, out_dir: Path, name: str):
         ppm = out_dir / f"{name}.ppm"
         png = out_dir / f"{name}.png"
-        self.cmd({"execute": "screendump", "arguments": {"filename": str(ppm)}})
-        time.sleep(0.4)
-        if ppm.is_file():
+        # Never convert a stale image if QMP fails to create this capture.
+        for stale in (ppm, png):
+            try:
+                stale.unlink()
+            except FileNotFoundError:
+                pass
+        response = self.cmd({"execute": "screendump", "arguments": {"filename": str(ppm)}})
+        if response.get("error"):
+            return {"name": name, "png": None, "non_black_pct": 0.0, "error": response["error"]}
+        deadline = time.monotonic() + 5.0
+        while not ppm.is_file() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        if ppm.is_file() and ppm.stat().st_size > 0:
             stats = ppm_to_png_and_stats(ppm, png)
             stats["name"] = name
             return stats
-        return {"name": name, "png": None, "non_black_pct": 0.0}
+        return {"name": name, "png": None, "non_black_pct": 0.0, "error": "QMP screenshot file was not created"}
 
     def send_alt_f4(self):
         return self.cmd({
             "execute": "send-key",
             "arguments": {"keys": [{"type": "qcode", "data": "alt"}, {"type": "qcode", "data": "f4"}]},
+        })
+
+    def send_alt_tab(self):
+        return self.cmd({
+            "execute": "send-key",
+            "arguments": {"keys": [{"type": "qcode", "data": "alt"}, {"type": "qcode", "data": "tab"}]},
         })
 
     def send_keys(self, keys):
@@ -395,6 +411,10 @@ def main():
                             vs.sendall(b'{"cmd":"ack"}\n')
                         elif et in ("app_file_manager", "app_terminal", "app_settings", "app_multi_apps", "ubiquity_ui", "browser_falkon_max", "browser_firefox_max"):
                             if qmp_ok:
+                                if et.startswith("app_"):
+                                    # New windows can be mapped behind the previous app in click-to-focus sessions.
+                                    qmp.send_alt_tab()
+                                    time.sleep(0.7)
                                 current_shots.append(qmp.screendump(out_dir, f"b{cycle_idx}_02_{et}"))
                             vs.sendall(b'{"cmd":"ack"}\n')
                         elif et == "ubiquity_step":

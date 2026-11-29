@@ -247,6 +247,7 @@ def eval_vm_checks():
         ub_ok = bool(ub_mapped) if ub_ui.get("checked") else None
         term_ok = bool((apps_src.get("terminal") or {}).get("window_verified"))
         fm_ok = bool((apps_src.get("file_manager") or {}).get("window_verified"))
+        settings_ok = bool((apps_src.get("settings") or {}).get("window_verified"))
         nm_state = str(net_src.get("nmcli_state") or "")
         net_ok = ("connected" in nm_state.lower()) or bool(net_src.get("ipv4"))
 
@@ -268,8 +269,9 @@ def eval_vm_checks():
             "vm_installed_boot": pf(run0.get("installed_boot_successes", 0) > 0, f"installed_boot_successes={run0.get('installed_boot_successes')}/{run0.get('installed_boot_attempts')}"),
             "vm_desktop_launch": pf(bool(b0.get("graphical_session_success") or l0.get("graphical_session_success")), "graphical_session_success"),
             "vm_terminal": pf(term_ok, f"terminal_verified={term_ok}"),
+            "vm_settings": pf(settings_ok, f"settings_verified={settings_ok}"),
             "vm_network": pf(net_ok, f"nmcli_state={nm_state or 'unknown'}"),
-            "vm_app_launch": pf(fm_ok and term_ok, f"file_manager={fm_ok}, terminal={term_ok}"),
+            "vm_app_launch": pf(fm_ok and term_ok and settings_ok, f"file_manager={fm_ok}, terminal={term_ok}, settings={settings_ok}"),
             "vm_update_status": (
                 ("PASS", [f"dpkg_audit_ok={upd_src.get('dpkg_audit_ok')}, apt_check_ok={upd_src.get('apt_check_ok')}"])
                 if ("dpkg_audit_ok" in upd_src or "apt_check_ok" in upd_src)
