@@ -259,6 +259,14 @@ import shutil
 import subprocess
 import sys
 
+def safe_is_file(path):
+    """Treat inaccessible diagnostic paths as unavailable, not fatal."""
+    try:
+        return safe_is_file(path)
+    except OSError:
+        return False
+
+
 fmt = sys.argv[1]
 redacted = sys.argv[2] == "true"
 
@@ -277,7 +285,7 @@ def redact_line(text: str) -> str:
 
 
 uefi_active = Path("/sys/firmware/efi").is_dir()
-live_session = Path("/rofs").is_dir() or Path("/cdrom/casper/filesystem.squashfs").is_file()
+live_session = Path("/rofs").is_dir() or safe_is_file("/cdrom/casper/filesystem.squashfs")
 
 edition = "unknown"
 rel = read_text(Path("/etc/nexus-os-release"))
@@ -298,12 +306,12 @@ if uefi_active and Path("/sys/firmware/efi/efivars").is_dir():
             pass
 
 efi_paths = {
-    "boot_x64": Path("/boot/efi/EFI/BOOT/BOOTX64.EFI").is_file(),
-    "ubuntu_shim": Path("/boot/efi/EFI/ubuntu/shimx64.efi").is_file(),
-    "ubuntu_grub": Path("/boot/efi/EFI/ubuntu/grubx64.efi").is_file(),
-    "ubuntu_grub_cfg": Path("/boot/efi/EFI/ubuntu/grub.cfg").is_file(),
-    "nexus_grub": Path("/boot/efi/EFI/nexus/grubx64.efi").is_file(),
-    "nexus_grub_cfg": Path("/boot/efi/EFI/nexus/grub.cfg").is_file(),
+    "boot_x64": safe_is_file("/boot/efi/EFI/BOOT/BOOTX64.EFI"),
+    "ubuntu_shim": safe_is_file("/boot/efi/EFI/ubuntu/shimx64.efi"),
+    "ubuntu_grub": safe_is_file("/boot/efi/EFI/ubuntu/grubx64.efi"),
+    "ubuntu_grub_cfg": safe_is_file("/boot/efi/EFI/ubuntu/grub.cfg"),
+    "nexus_grub": safe_is_file("/boot/efi/EFI/nexus/grubx64.efi"),
+    "nexus_grub_cfg": safe_is_file("/boot/efi/EFI/nexus/grub.cfg"),
 }
 
 fstab_issues = []
@@ -368,7 +376,7 @@ installer_logs = [
         "/var/log/nexus-install.log",
         "/var/log/installer/syslog",
         "/var/log/installer/debug",
-    ) if Path(p).is_file()
+    ) if safe_is_file(p)
 ]
 
 root_storage = None
