@@ -975,12 +975,15 @@ function bootDesktop(initialStorage = {}, extraOptions = {}) {
   noteForm.children[1].value = "Fresh note";
   noteForm.children[3].value = "Written while native notes were loading";
   noteForm.dispatchEvent(raceEnv.makeEvent("submit"));
-  resolveNativeLoad({ notes: staleNote });
+  const staleNativeResponse = [{ id: "native-stale", title: "Stale native response", track: "general", body: "Outdated server snapshot", updatedAt: "2026-11-28" }];
+  resolveNativeLoad({ notes: staleNativeResponse });
   await Promise.resolve();
   await Promise.resolve();
   const finalNotes = JSON.parse(raceEnv.storage.getItem(notesKey));
-  assert.equal(finalNotes.length, 1);
+  assert.equal(finalNotes.length, 2, "The new note and pre-existing local note should both be preserved.");
   assert.equal(finalNotes[0].title, "Fresh note", "A late native response must not overwrite a newer local edit.");
+  assert.ok(finalNotes.some(note => note.title === "Deleted note"), "Existing local notes must remain available while native loading is pending.");
+  assert.ok(!finalNotes.some(note => note.title === "Stale native response"), "The late native snapshot must be ignored after a local edit.");
   raceEnv.window.NexusWindowManager.close(raceEnv.window.NexusWindowManager.getActive().id);
   console.log("PASS Quantum native notes empty-list sync and stale-load race regression tests");
 }
