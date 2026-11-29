@@ -52,6 +52,14 @@ import socket
 import subprocess
 import sys
 
+
+def safe_is_file(path):
+    """Return False for missing or permission-restricted system files."""
+    try:
+        return Path(path).is_file()
+    except OSError:
+        return False
+
 mode = sys.argv[1]
 export_dir = sys.argv[2]
 inv_sh = sys.argv[3]
@@ -85,7 +93,7 @@ def redact_obj(obj):
 
 
 inv = {}
-if Path(inv_sh).is_file():
+if safe_is_file(inv_sh):
     try:
         res = subprocess.run(["bash", inv_sh, "--json"], capture_output=True, text=True, timeout=15)
         if res.returncode == 0 and res.stdout.strip():
@@ -169,7 +177,7 @@ for dev in inv.get("storage", []):
     bname = Path(dev["device"]).name
     stat_file = Path(f"/sys/block/{bname}/stat")
     in_flight = None
-    if stat_file.is_file():
+    if safe_is_file(stat_file):
         try:
             cols = stat_file.read_text(encoding="utf-8", errors="replace").split()
             if len(cols) >= 9:
@@ -180,7 +188,7 @@ for dev in inv.get("storage", []):
 
 edition = "unknown"
 rel = Path("/etc/nexus-os-release")
-if rel.is_file():
+if safe_is_file(rel):
     for line in rel.read_text(encoding="utf-8", errors="replace").splitlines():
         if line.startswith("NEXUS_EDITION=") or line.startswith("NEXUS_DESKTOP="):
             val = line.split("=", 1)[1].strip().strip('"')
@@ -274,9 +282,9 @@ if shutil.which("apt"):
 boot_recovery = {
     "uefi_active": Path("/sys/firmware/efi").is_dir(),
     "secure_boot_state": (inv.get("secure_boot_chain") or {}).get("secure_boot_state", "unavailable"),
-    "efi_grub_present": any(Path(p).is_file() for p in ("/boot/efi/EFI/ubuntu/grubx64.efi", "/boot/efi/EFI/nexus/grubx64.efi", "/boot/efi/EFI/BOOT/BOOTX64.EFI")),
-    "fstab_readable": Path("/etc/fstab").is_file(),
-    "recovery_tool_available": Path("/usr/local/bin/nexus-recovery").is_file() or Path("linux/installer/nexus-recovery.sh").is_file(),
+    "efi_grub_present": any(safe_is_file(p) for p in ("/boot/efi/EFI/ubuntu/grubx64.efi", "/boot/efi/EFI/nexus/grubx64.efi", "/boot/efi/EFI/BOOT/BOOTX64.EFI")),
+    "fstab_readable": safe_is_file("/etc/fstab"),
+    "recovery_tool_available": safe_is_file("/usr/local/bin/nexus-recovery") or safe_is_file("linux/installer/nexus-recovery.sh"),
 }
 
 report = redact_obj({
