@@ -74,6 +74,8 @@
     let guideResult = content.queryGuide("", activeLessonId);
     let lastGuideQuery = "";
     const lessonFeedback = new Map();
+    let notesRevision = 0;
+    let disposed = false;
 
     let progress = content.createEmptyProgress();
     let storageWritable = true;
@@ -93,18 +95,22 @@
         studyNotes = [];
       }
       if (quantumNativeAvailable()) {
+        const revisionAtLoad = notesRevision;
+        const applyNativeNotes = data => {
+          if (disposed || notesRevision !== revisionAtLoad) return;
+          // An empty array is authoritative too: it must clear stale browser cache
+          // after the user deletes their final note on the native desktop.
+          if (Array.isArray(data?.notes)) {
+            studyNotes = data.notes;
+            try { window.localStorage.setItem(notesStorageKey, JSON.stringify(studyNotes)); } catch {}
+          }
+          if (data?.path) notesStorageBanner = `Synced locally to ${data.path} (no external cloud).`;
+          if (activeView === "notes") renderActiveView();
+        };
         try {
           const res = window.NexusNativeServices.call("quantum", "loadNotes");
-          if (res && typeof res.then === "function") {
-            res.then(data => {
-              if (Array.isArray(data?.notes) && data.notes.length) {
-                studyNotes = data.notes;
-                try { window.localStorage.setItem(notesStorageKey, JSON.stringify(studyNotes)); } catch {}
-              }
-              if (data?.path) notesStorageBanner = `Synced locally to ${data.path} (no external cloud).`;
-              if (activeView === "notes") renderActiveView();
-            }).catch(() => {});
-          }
+          if (res && typeof res.then === "function") res.then(applyNativeNotes).catch(() => {});
+          else applyNativeNotes(res);
         } catch {
           // Ignore native notes error and stay local
         }
@@ -112,6 +118,7 @@
     }
 
     function saveStudyNotes(nextNotes) {
+      notesRevision += 1;
       studyNotes = nextNotes;
       try {
         window.localStorage.setItem(notesStorageKey, JSON.stringify(studyNotes));
@@ -573,6 +580,7 @@
     renderActiveView();
 
     return () => {
+      disposed = true;
       viewHandlers.forEach(([button, handler]) => button.removeEventListener("click", handler));
     };
   }
