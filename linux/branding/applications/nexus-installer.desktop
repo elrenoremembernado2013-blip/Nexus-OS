@@ -6,5 +6,5 @@ Comment=Launch hardware preflight and the Linux Mint Ubiquity installer for NEXU
 Exec=/usr/local/bin/nexus-installer-launcher --launch
 Icon=/usr/local/share/nexus-os/branding/nexus-logo.svg
 Terminal=false
-Categories=System;Settings;
+Categories=Settings;
 StartupNotify=true
