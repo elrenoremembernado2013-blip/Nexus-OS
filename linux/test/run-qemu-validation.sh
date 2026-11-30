@@ -628,6 +628,7 @@ for src_name, src_path in (("warm_cycle", inst_warm_json), ("cold_boot", inst_co
             "panel_ready_sec": desk.get("panel_ready_sec"),
             "failure_category": boot_fail_cat,
             "application_test_success": bool(apps.get("file_manager", {}).get("window_verified") and apps.get("terminal", {}).get("window_verified") and apps.get("settings", {}).get("window_verified")),
+            "apps": apps,
             "windows_closed_cleanup": apps.get("windows_closed_cleanup"),
             "persistence": per,
             "network": gr.get("network"),

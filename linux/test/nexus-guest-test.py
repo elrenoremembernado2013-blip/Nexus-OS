@@ -129,15 +129,27 @@ def x_env(sess):
     return env
 
 
-def run_as_user(sess, cmd_list):
+def run_as_user(sess, cmd_list, stderr_path=None):
     def preexec():
         pw = pwd.getpwuid(sess["uid"])
         os.setgid(pw.pw_gid)
         os.setuid(pw.pw_uid)
 
+    env = user_systemd_env(sess)
+    if stderr_path:
+        with open(stderr_path, "w", encoding="utf-8") as err_fh:
+            return subprocess.Popen(
+                cmd_list,
+                env=env,
+                preexec_fn=preexec,
+                stdout=subprocess.DEVNULL,
+                stderr=err_fh,
+                start_new_session=True,
+            )
+
     return subprocess.Popen(
         cmd_list,
-        env=x_env(sess),
+        env=env,
         preexec_fn=preexec,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -187,8 +199,13 @@ def app_window_candidate(line, metadata, keywords):
 
 
 def is_real_app_window(sess, line, keywords):
-    wid = win_id_of(line)
-    if not wid or not is_window_viewable(sess, wid):
+    details = parse_xwininfo_tree_line(line)
+    wid = details["id"]
+    if not wid or details["width"] < 240 or details["height"] < 120:
+        return False
+    if "selection owner" in str(line).lower():
+        return False
+    if not is_window_viewable(sess, wid):
         return False
     metadata = ""
     if shutil.which("xprop"):
@@ -205,6 +222,14 @@ def is_real_app_window(sess, line, keywords):
         except Exception:
             pass
     return app_window_candidate(line, metadata, keywords)
+
+
+def compute_app_wait_seconds(mode, ram_total_mib, override_sec=None):
+    if override_sec is not None:
+        return max(10, int(override_sec))
+    if mode == "live" or (ram_total_mib and int(ram_total_mib) <= 2200):
+        return 60
+    return 45
 
 
 def get_window_map_state(sess, wid):
@@ -577,6 +602,17 @@ def run_probe(stage):
 
 def user_systemd_env(sess):
     env = x_env(sess)
+    for k, v in (sess.get("session_env") or {}).items():
+        if v:
+            if k == "PATH":
+                existing = env.get("PATH", "")
+                merged = v
+                for base_dir in ("/usr/local/bin", "/usr/bin", "/bin"):
+                    if base_dir not in merged.split(":") and base_dir in existing.split(":"):
+                        merged = f"{merged}:{base_dir}"
+                env["PATH"] = merged
+            else:
+                env[k] = v
     uid = sess["uid"]
     rt = f"/run/user/{uid}"
     env["HOME"] = sess["home"]
@@ -1498,6 +1534,11 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num):
     opened_procs = []
     tracked_win_ids = []
     app_results = {}
+    app_wait_sec = compute_app_wait_seconds(
+        mode,
+        stages["1_post_login"].get("ram_total_mib", 0),
+        cfg.get("app_wait_sec"),
+    )
 
     def open_and_verify(key, stage_name, capture_event):
         candidates, keywords = app_map[key]
@@ -1510,27 +1551,55 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num):
             return
         cmd = [chosen]
         before = set(x11_windows(sess))
-        p = run_as_user(sess, cmd)
+        stderr_path = Path(f"/tmp/nexus-app-{key}-{os.getpid()}.stderr.log")
+        t_launch = time.monotonic()
+        p = run_as_user(sess, cmd, stderr_path=stderr_path)
         opened_procs.append(p)
         matched = []
-        for _ in range(28):
-            time.sleep(0.5)
-            after = x11_windows(sess)
-            new_wins = [w for w in after if w not in before]
-            matched = [w for w in new_wins if is_real_app_window(sess, w, keywords)]
-            if matched:
-                break
-        for w in matched:
-            wid = win_id_of(w)
-            if wid:
-                tracked_win_ids.append(wid)
-        app_results[key] = {
-            "cmd": cmd[0],
-            "launched": bool(matched) or p.poll() is None,
-            "window_verified": len(matched) > 0,
-            "windows": matched[:4],
-            "reason": None if matched else "no_matching_visible_application_window",
-        }
+        last_new_wins = []
+        nonzero_exit_since = None
+        fail_reason = "no_matching_visible_application_window"
+        deadline = t_launch + app_wait_sec
+        try:
+            while time.monotonic() < deadline:
+                time.sleep(0.5)
+                after = x11_windows(sess)
+                new_wins = [w for w in after if w not in before]
+                last_new_wins = new_wins
+                matched = [w for w in new_wins if is_real_app_window(sess, w, keywords)]
+                if matched:
+                    break
+                rc_now = p.poll()
+                if rc_now not in (None, 0):
+                    if nonzero_exit_since is None:
+                        nonzero_exit_since = time.monotonic()
+                    elif time.monotonic() - nonzero_exit_since >= 3.0:
+                        fail_reason = f"process_exited_nonzero_{rc_now}"
+                        break
+            elapsed_sec = round(time.monotonic() - t_launch, 2)
+            for w in matched:
+                wid = win_id_of(w)
+                if wid:
+                    tracked_win_ids.append(wid)
+            rc_final = p.poll()
+            app_entry = {
+                "cmd": cmd[0],
+                "launched": bool(matched) or rc_final in (None, 0),
+                "window_verified": len(matched) > 0,
+                "windows": matched[:4],
+                "elapsed_sec": elapsed_sec,
+                "returncode": rc_final,
+                "reason": None if matched else fail_reason,
+            }
+            if not matched:
+                app_entry["stderr_tail"] = capture_log_tail(stderr_path, max_lines=15)
+                app_entry["new_windows_sample"] = last_new_wins[:5]
+            app_results[key] = app_entry
+        finally:
+            try:
+                stderr_path.unlink()
+            except FileNotFoundError:
+                pass
         send_event(port_fd, capture_event, app_results[key])
         wait_for_cmd(port_file, "ack", timeout=15)
         if stage_name:

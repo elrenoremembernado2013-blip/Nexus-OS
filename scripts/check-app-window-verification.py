@@ -4,7 +4,11 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import os
 from pathlib import Path
+import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULE_PATH = ROOT / "linux" / "test" / "nexus-guest-test.py"
@@ -12,6 +16,12 @@ SPEC = importlib.util.spec_from_file_location("nexus_guest_test", MODULE_PATH)
 assert SPEC and SPEC.loader
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
+
+DIAG_PATH = ROOT / "linux" / "test" / "format-ci-diagnostics.py"
+DIAG_SPEC = importlib.util.spec_from_file_location("format_ci_diagnostics", DIAG_PATH)
+assert DIAG_SPEC and DIAG_SPEC.loader
+DIAG_MOD = importlib.util.module_from_spec(DIAG_SPEC)
+DIAG_SPEC.loader.exec_module(DIAG_MOD)
 
 candidate = MODULE.app_window_candidate
 
@@ -46,4 +56,129 @@ assert not candidate(
     ("lxqt-config", "configuration center"),
 )
 
-print("PASS QEMU app-window identity, visibility-size threshold, and Qt helper-window rejection")
+# Desktop app launch environment must carry user HOME/XDG_RUNTIME_DIR/D-Bus and session_env.
+sess = {
+    "uid": 1000,
+    "user": "nexus",
+    "home": "/home/nexus",
+    "display": ":0",
+    "xauthority": "/home/nexus/.Xauthority",
+    "dbus": "",
+    "session_env": {
+        "LANG": "en_US.UTF-8",
+        "XDG_CURRENT_DESKTOP": "LXQt",
+        "QT_QPA_PLATFORMTHEME": "lxqt",
+        "XDG_DATA_DIRS": "/usr/local/share:/usr/share",
+        "PATH": "/home/nexus/.local/bin:/usr/bin",
+    },
+}
+env = MODULE.user_systemd_env(sess)
+assert env["HOME"] == "/home/nexus"
+assert env["USER"] == "nexus"
+assert env["LOGNAME"] == "nexus"
+assert env["XDG_RUNTIME_DIR"] == "/run/user/1000"
+assert env["DBUS_SESSION_BUS_ADDRESS"] == "unix:path=/run/user/1000/bus"
+assert env["XDG_CURRENT_DESKTOP"] == "LXQt"
+assert env["QT_QPA_PLATFORMTHEME"] == "lxqt"
+assert env["LANG"] == "en_US.UTF-8"
+assert "/usr/bin" in env["PATH"].split(":")
+
+# run_as_user must use user_systemd_env (not bare x_env with HOME=/root) and support stderr capture.
+guest_src = MODULE_PATH.read_text(encoding="utf-8")
+assert "env = user_systemd_env(sess)" in guest_src
+with tempfile.TemporaryDirectory() as td:
+    err_log = Path(td) / "app.stderr.log"
+    cur_sess = {
+        "uid": os.getuid(),
+        "user": os.environ.get("USER", "user"),
+        "home": td,
+        "display": ":0",
+        "xauthority": str(Path(td) / ".Xauthority"),
+        "dbus": "unix:path=/tmp/dbus-test",
+        "session_env": {"XDG_CURRENT_DESKTOP": "X-Cinnamon", "LANG": "C.UTF-8"},
+    }
+    proc = MODULE.run_as_user(
+        cur_sess,
+        [
+            sys.executable,
+            "-c",
+            "import os, sys; sys.stderr.write(os.environ['HOME'] + '|' + os.environ['XDG_RUNTIME_DIR'] + '|' + os.environ['XDG_CURRENT_DESKTOP'] + '\\n')",
+        ],
+        stderr_path=err_log,
+    )
+    assert proc.wait(timeout=10) == 0
+    err_text = err_log.read_text(encoding="utf-8").strip()
+    assert err_text == f"{td}|/run/user/{os.getuid()}|X-Cinnamon", f"Unexpected run_as_user env output: {err_text!r}"
+
+# is_real_app_window must skip tiny/selection-owner windows before spawning xwininfo -id/xprop.
+orig_viewable = MODULE.is_window_viewable
+viewable_calls = []
+try:
+    MODULE.is_window_viewable = lambda _s, wid: viewable_calls.append(wid) or True
+    assert not MODULE.is_real_app_window(
+        sess,
+        '0x2000004 "Qt Selection Owner for pcmanfm-qt": () 3x3+0+0 +0+0',
+        ("pcmanfm-qt",),
+    )
+    assert not MODULE.is_real_app_window(
+        sess,
+        '0x2000005 "helper": ("pcmanfm-qt" "Pcmanfm-qt") 120x80+0+0 +0+0',
+        ("pcmanfm-qt",),
+    )
+    assert viewable_calls == [], f"Expected no xwininfo -id calls on helper windows, got {viewable_calls}"
+finally:
+    MODULE.is_window_viewable = orig_viewable
+
+# TCG app-map timeouts must allow realistic cold-start windows without weakening verification.
+assert MODULE.compute_app_wait_seconds("live", 512) == 60
+assert MODULE.compute_app_wait_seconds("installed", 2048) == 60
+assert MODULE.compute_app_wait_seconds("installed", 4096) == 45
+
+# CI failure formatter must propagate compact per-app failure diagnostics under the 3500-byte cap.
+diag_data = {
+    "runs": [
+        {
+            "ram_mib": 2048,
+            "uefi_boot_success": True,
+            "live_attempts": 1,
+            "live_successes": 0,
+            "install_attempts": 1,
+            "install_successes": 1,
+            "installed_boot_attempts": 3,
+            "installed_boot_successes": 3,
+            "persistence_verified": True,
+            "live_reps": [
+                {
+                    "rep": "rep-1",
+                    "login_success": True,
+                    "graphical_session_success": True,
+                    "application_test_success": False,
+                    "wm_ready_sec": 31.3,
+                    "panel_ready_sec": 78.3,
+                    "apps": {
+                        "file_manager": {"cmd": "nemo", "window_verified": True, "elapsed_sec": 4.2, "returncode": None},
+                        "terminal": {"cmd": "gnome-terminal", "window_verified": True, "elapsed_sec": 2.1, "returncode": 0},
+                        "settings": {
+                            "cmd": "cinnamon-settings",
+                            "window_verified": False,
+                            "elapsed_sec": 60.0,
+                            "returncode": 1,
+                            "reason": "process_exited_nonzero_1",
+                            "stderr_tail": ["Gtk-WARNING: test password=topsecret"],
+                        },
+                    },
+                }
+            ],
+            "installed_boots": [],
+        }
+    ]
+}
+lines, rc = DIAG_MOD.build_annotations(diag_data, "cinnamon-2048", vq_rc=1)
+assert rc == 1
+boot_diag_lines = [ln for ln in lines if "NEXUS-124-FAIL-DIAG-cinnamon-2048-2048M-BOOT::" in ln]
+assert len(boot_diag_lines) == 1
+boot_payload = json.loads(boot_diag_lines[0].split("::", 2)[2])
+assert boot_payload["live_reps"][0]["apps_diag"]["settings"]["cmd"] == "cinnamon-settings"
+assert "topsecret" not in boot_diag_lines[0]
+
+print("PASS QEMU app-window identity, session env propagation, helper-window fast-reject, and diagnostics")

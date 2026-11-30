@@ -52,6 +52,26 @@ def _trim_lines(lines, max_lines=12, max_chars=220):
     return out
 
 
+def _compact_failed_apps(apps_dict):
+    if not isinstance(apps_dict, dict):
+        return {}
+    out = {}
+    for k in ("file_manager", "terminal", "settings", "extra"):
+        v = apps_dict.get(k)
+        if not isinstance(v, dict):
+            continue
+        if not v.get("window_verified"):
+            out[k] = {
+                "cmd": v.get("cmd"),
+                "win": v.get("window_verified"),
+                "rc": v.get("returncode"),
+                "sec": v.get("elapsed_sec"),
+                "reason": v.get("reason"),
+                "stderr": _trim_lines(v.get("stderr_tail") or [], max_lines=4, max_chars=120),
+            }
+    return out
+
+
 def _encode_bounded_json(payload, max_bytes=DEFAULT_MAX_BYTES):
     clean = redact_obj(payload)
     encoded = json.dumps(clean, separators=(",", ":"))
@@ -242,12 +262,13 @@ def build_annotations(data, slug, vq_rc=0, max_bytes=DEFAULT_MAX_BYTES):
             boot_diags = []
             for b in iboot:
                 ic = b.get("installed_checks") or {}
-                boot_diags.append({
+                b_entry = {
                     "b": b.get("boot_num"),
                     "source": b.get("source"),
                     "vda": b.get("booted_from_vda"),
                     "no_iso": b.get("live_iso_absent"),
                     "desk": b.get("graphical_session_success"),
+                    "apps": b.get("application_test_success"),
                     "fail_u": ic.get("failed_systemd_units"),
                     "failed_systemd_units_names": (ic.get("failed_systemd_units_names") or [])[:15],
                     "failed_systemd_units_sample": _trim_lines(ic.get("failed_systemd_units_sample") or [], max_lines=10, max_chars=180),
@@ -255,7 +276,11 @@ def build_annotations(data, slug, vq_rc=0, max_bytes=DEFAULT_MAX_BYTES):
                     "systemd_user_failed_sample": _trim_lines(ic.get("systemd_user_failed_sample") or [], max_lines=6, max_chars=180),
                     "err": ic.get("journal_err_count"),
                     "journal_err_sample": _trim_lines(ic.get("journal_err_sample") or [], max_lines=12, max_chars=200),
-                })
+                }
+                failed_apps = _compact_failed_apps(b.get("apps"))
+                if failed_apps and not b.get("application_test_success"):
+                    b_entry["apps_diag"] = failed_apps
+                boot_diags.append(b_entry)
             boot_diag_payload = {
                 "ram": ram,
                 "live": f"{r.get('live_successes')}/{r.get('live_attempts')}",
@@ -264,8 +289,9 @@ def build_annotations(data, slug, vq_rc=0, max_bytes=DEFAULT_MAX_BYTES):
                 "boots": boot_diags,
             }
             if r.get("live_successes", 0) < r.get("live_attempts", 0):
-                boot_diag_payload["live_reps"] = [
-                    {
+                live_diag_list = []
+                for lr in (r.get("live_reps") or []):
+                    lr_entry = {
                         "rep": lr.get("rep"),
                         "login": lr.get("login_success"),
                         "desk": lr.get("graphical_session_success"),
@@ -274,8 +300,11 @@ def build_annotations(data, slug, vq_rc=0, max_bytes=DEFAULT_MAX_BYTES):
                         "pnl_s": lr.get("panel_ready_sec"),
                         "desktop_failed": lr.get("desktop_failed"),
                     }
-                    for lr in (r.get("live_reps") or [])
-                ]
+                    failed_apps = _compact_failed_apps(lr.get("apps"))
+                    if failed_apps and not lr.get("application_test_success"):
+                        lr_entry["apps_diag"] = failed_apps
+                    live_diag_list.append(lr_entry)
+                boot_diag_payload["live_reps"] = live_diag_list
             lines.append(
                 f"::notice title=NEXUS-124-FAIL-DIAG-{slug}-{ram}M-BOOT::"
                 + _encode_bounded_json(boot_diag_payload, max_bytes=max_bytes)
