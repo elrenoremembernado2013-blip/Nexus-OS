@@ -6,5 +6,5 @@ Comment=Learning studio, single-qubit lab, study notes, and offline technology g
 Exec=/usr/local/bin/nexus-launch-app quantum
 Icon=/usr/local/share/nexus-os/branding/nexus-logo.svg
 Terminal=false
-Categories=Education;Science;
+Categories=Education;
 StartupNotify=true
