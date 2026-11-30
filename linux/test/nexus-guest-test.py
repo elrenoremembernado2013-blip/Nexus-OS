@@ -124,8 +124,17 @@ def x_env(sess):
     env = dict(os.environ)
     env["DISPLAY"] = sess["display"]
     env["XAUTHORITY"] = sess["xauthority"]
+    uid = sess.get("uid")
+    if uid is not None:
+        # Never inherit the test agent/root runtime directory into the desktop user's GUI.
+        env["XDG_RUNTIME_DIR"] = f"/run/user/{uid}"
     if sess.get("dbus"):
         env["DBUS_SESSION_BUS_ADDRESS"] = sess["dbus"]
+    else:
+        # The guest test agent may itself have a root D-Bus address. Leaving it
+        # in place makes desktop applications (notably GNOME Terminal) try to
+        # activate their services on the wrong user's bus.
+        env.pop("DBUS_SESSION_BUS_ADDRESS", None)
     return env
 
 
