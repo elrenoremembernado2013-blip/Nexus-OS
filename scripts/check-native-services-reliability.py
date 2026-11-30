@@ -578,6 +578,43 @@ def test_phase15_four_edition_service_parity(bridge) -> None:
     print("PASS Phase 15 4-edition bridge packaging, systemd unit, runtime token, Gaming Hub, and tool parity tests")
 
 
+
+def test_root_disk_encryption_detection() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        bin_dir = Path(td)
+        make_stub(
+            bin_dir,
+            "findmnt",
+            'printf "%s\\n" "${NEXUS_TEST_ROOT_SOURCE:-/dev/mapper/nexus_crypt}"',
+        )
+        make_stub(
+            bin_dir,
+            "lsblk",
+            'printf "%s\\n" "${NEXUS_TEST_LSBLK_TYPES:-crypt\\npart\\ndisk}"',
+        )
+        env = dict(os.environ)
+        env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
+
+        def detect(source: str, types: str = "crypt\\npart\\ndisk") -> str:
+            env["NEXUS_TEST_ROOT_SOURCE"] = source
+            env["NEXUS_TEST_LSBLK_TYPES"] = types
+            res = subprocess.run(
+                ["bash", str(SECURITY_CLI), "status"],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=20,
+                check=True,
+            )
+            return json.loads(res.stdout)["disk_encryption"]["status"]
+
+        assert detect("/dev/mapper/nexus_crypt") == "enabled"
+        # A separate encrypted drive must not make an unencrypted root appear protected.
+        assert detect("/dev/vda2", "part\\ndisk") == "disabled"
+        # Container/overlay roots cannot be qualified as encrypted or unencrypted.
+        assert detect("overlay") == "unavailable"
+    print("PASS disk-encryption status follows the active root device ancestry")
+
 def main() -> None:
     bridge = load_bridge_module()
     test_telemetry_missing_and_restricted_permissions(bridge)
@@ -585,6 +622,7 @@ def main() -> None:
     test_pty_disconnect_exit_and_http_error_handling(bridge)
     test_store_cli_boundaries()
     test_gaming_and_security_cli_boundaries()
+    test_root_disk_encryption_detection()
     test_phase15_four_edition_service_parity(bridge)
 
 
