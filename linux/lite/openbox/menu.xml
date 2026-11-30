@@ -22,10 +22,22 @@
     <item label="Text Editor (Mousepad)">
       <action name="Execute"><command>mousepad</command></action>
     </item>
+    <item label="Image Viewer (GPicView)">
+      <action name="Execute"><command>gpicview</command></action>
+    </item>
+    <item label="NEXUS Quantum">
+      <action name="Execute"><command>/usr/local/bin/nexus-launch-app quantum</command></action>
+    </item>
     <separator/>
     <menu id="nexus-tools-menu" label="System &amp; Readiness">
       <item label="Control Centre Summary">
         <action name="Execute"><command>lxterminal -e sh -c 'nexus-control-centre --plain; printf "\nPress Enter to close..."; read -r _'</command></action>
+      </item>
+      <item label="NEXUS Performance Centre">
+        <action name="Execute"><command>/usr/local/bin/nexus-launch-app performance</command></action>
+      </item>
+      <item label="NEXUS Compatibility Centre">
+        <action name="Execute"><command>/usr/local/bin/nexus-launch-app compatibility</command></action>
       </item>
       <item label="NEXUS Gaming Hub">
         <action name="Execute"><command>lxterminal -e sh -c 'nexus-gaming-cli status; printf "\nPress Enter to close..."; read -r _'</command></action>

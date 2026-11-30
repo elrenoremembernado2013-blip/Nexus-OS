@@ -53,7 +53,8 @@ run_case "qps " monitor
 make_stub lxqt-config
 run_case "lxqt-config " settings
 make_stub nexus-store-cli
-run_case "qterminal -e $STUB_DIR/nexus-store-cli --help" store
+run_case "qterminal -e sh -c" store
+run_case "nexus-store-cli --help" store
 make_stub nexus-firstboot
 run_case "qterminal -e $STUB_DIR/nexus-firstboot" firstboot
 clear_stubs
@@ -68,7 +69,8 @@ run_case "lxtask " monitor
 make_stub obconf
 run_case "obconf " settings
 make_stub nexus-store-cli
-run_case "lxterminal -e $STUB_DIR/nexus-store-cli --help" store
+run_case "lxterminal -e sh -c" store
+run_case "nexus-store-cli --help" store
 clear_stubs
 
 # 3. Xfce edition utilities
@@ -81,7 +83,8 @@ run_case "xfce4-taskmanager " monitor
 make_stub xfce4-settings-manager
 run_case "xfce4-settings-manager " settings
 make_stub nexus-store-cli
-run_case "xfce4-terminal -x $STUB_DIR/nexus-store-cli --help" store
+run_case "xfce4-terminal -x sh -c" store
+run_case "nexus-store-cli --help" store
 clear_stubs
 
 # 4. Cinnamon edition utilities
@@ -99,9 +102,14 @@ make_stub firefox
 run_case "firefox https://example.org" browser https://example.org
 clear_stubs
 
-# 4b. Lightweight browser fallback (falkon)
+# 4b. Lightweight browser fallback (falkon) & --dry-run check
 make_stub falkon
 run_case "falkon https://example.org" browser https://example.org
+dry_out="$(PATH="$STUB_DIR" /bin/bash "$LAUNCHER" --dry-run browser https://example.org)"
+printf '%s\n' "$dry_out" | grep -Fq "Would exec: falkon" || {
+  echo "Expected --dry-run output for falkon, got: $dry_out" >&2
+  exit 1
+}
 clear_stubs
 
 # 5. Missing utility & missing Store CLI failure paths

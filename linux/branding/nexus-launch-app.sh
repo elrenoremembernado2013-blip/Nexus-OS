@@ -12,6 +12,12 @@ COMPAT_CLI="${NEXUS_COMPAT_CLI:-/usr/local/bin/nexus-compat-cli}"
 SECURITY_CLI="${NEXUS_SECURITY_CLI:-/usr/local/bin/nexus-security-cli}"
 WALLPAPER_CLI="${NEXUS_WALLPAPER_CLI:-/usr/local/bin/nexus-wallpaper}"
 
+DRY_RUN=false
+if [[ "${1:-}" == "--dry-run" ]]; then
+  DRY_RUN=true
+  shift
+fi
+
 fail() {
   printf 'NEXUS launcher: %s\n' "$1" >&2
   exit 127
@@ -21,15 +27,25 @@ has() {
   command -v "$1" >/dev/null 2>&1
 }
 
+launch_app() {
+  if [[ "$DRY_RUN" == true ]]; then
+    printf 'Would exec:'
+    printf ' %q' "$@"
+    printf '\n'
+    exit 0
+  fi
+  exec "$@"
+}
+
 run_in_terminal() {
   local target="$1"
   shift
   for app in qterminal lxterminal; do
-    if has "$app"; then exec "$app" -e "$target" "$@"; fi
+    if has "$app"; then launch_app "$app" -e "$target" "$@"; fi
   done
-  if has gnome-terminal; then exec gnome-terminal -- "$target" "$@"; fi
-  if has xfce4-terminal; then exec xfce4-terminal -x "$target" "$@"; fi
-  if has x-terminal-emulator; then exec x-terminal-emulator -e "$target" "$@"; fi
+  if has gnome-terminal; then launch_app gnome-terminal -- "$target" "$@"; fi
+  if has xfce4-terminal; then launch_app xfce4-terminal -x "$target" "$@"; fi
+  if has x-terminal-emulator; then launch_app x-terminal-emulator -e "$target" "$@"; fi
   return 1
 }
 
@@ -40,55 +56,77 @@ run_in_terminal_wait() {
   printf -v cmd_str '%q ' "$target" "$@"
   shell_cmd="${cmd_str}; printf '\\nPress Enter to close...'; read -r _"
   for app in qterminal lxterminal; do
-    if has "$app"; then exec "$app" -e sh -c "$shell_cmd"; fi
+    if has "$app"; then launch_app "$app" -e sh -c "$shell_cmd"; fi
   done
-  if has gnome-terminal; then exec gnome-terminal -- sh -c "$shell_cmd"; fi
-  if has xfce4-terminal; then exec xfce4-terminal -x sh -c "$shell_cmd"; fi
-  if has x-terminal-emulator; then exec x-terminal-emulator -e sh -c "$shell_cmd"; fi
+  if has gnome-terminal; then launch_app gnome-terminal -- sh -c "$shell_cmd"; fi
+  if has xfce4-terminal; then launch_app xfce4-terminal -x sh -c "$shell_cmd"; fi
+  if has x-terminal-emulator; then launch_app x-terminal-emulator -e sh -c "$shell_cmd"; fi
   return 1
+}
+
+notify_missing_browser() {
+  local context="$1"
+  local detail="no supported web browser is installed — NEXUS Lite omits a preinstalled web browser to stay lightweight. Install Falkon (lightweight) or Firefox via NEXUS Store: nexus-store-cli install apt falkon"
+  if [[ "$context" == "quantum" ]]; then
+    detail="${detail} (Offline Quantum UI bundle: ${NEXUS_OFFLINE_UI:-/usr/local/share/nexus-os/ui/index.html}#quantum)"
+  fi
+  if [[ "$DRY_RUN" == true || -n "${NEXUS_LAUNCHER_HEADLESS:-}" || -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+    fail "$detail"
+  fi
+  local quoted_detail msg_cmd
+  printf -v quoted_detail '%q' "$detail"
+  msg_cmd="printf '%s\\n\\nPress Enter to close...' ${quoted_detail}; read -r _"
+  for app in qterminal lxterminal; do
+    if has "$app"; then exec "$app" -e sh -c "$msg_cmd"; fi
+  done
+  if has gnome-terminal; then exec gnome-terminal -- sh -c "$msg_cmd"; fi
+  if has xfce4-terminal; then exec xfce4-terminal -x sh -c "$msg_cmd"; fi
+  if has zenity; then exec zenity --info --title="NEXUS OS" --text="$detail"; fi
+  if has xmessage; then exec xmessage "$detail"; fi
+  fail "$detail"
 }
 
 case "${1:-}" in
   files)
     shift
     for app in nemo pcmanfm-qt pcmanfm thunar; do
-      if has "$app"; then exec "$app" "$@"; fi
+      if has "$app"; then launch_app "$app" "$@"; fi
     done
     fail "no supported file manager is installed"
     ;;
   browser)
     shift
     for app in firefox chromium chromium-browser falkon x-www-browser; do
-      if has "$app"; then exec "$app" "$@"; fi
+      if has "$app"; then launch_app "$app" "$@"; fi
     done
-    fail "no supported web browser is installed (install firefox or falkon via NEXUS Store)"
+    notify_missing_browser browser
     ;;
   terminal)
     shift
     for app in qterminal lxterminal gnome-terminal xfce4-terminal x-terminal-emulator; do
-      if has "$app"; then exec "$app" "$@"; fi
+      if has "$app"; then launch_app "$app" "$@"; fi
     done
     fail "no supported terminal emulator is installed"
     ;;
   monitor)
     shift
     for app in gnome-system-monitor qps lxtask xfce4-taskmanager; do
-      if has "$app"; then exec "$app" "$@"; fi
+      if has "$app"; then launch_app "$app" "$@"; fi
     done
     fail "no supported system monitor is installed"
     ;;
   settings)
     shift
     for app in cinnamon-settings xfce4-settings-manager lxqt-config obconf-qt obconf; do
-      if has "$app"; then exec "$app" "$@"; fi
+      if has "$app"; then launch_app "$app" "$@"; fi
     done
     fail "no supported settings manager is installed"
     ;;
   store)
     shift
-    if has mintinstall; then exec mintinstall "$@"; fi
+    if has mintinstall; then launch_app mintinstall "$@"; fi
     [[ -x "$STORE_CLI" ]] || fail "NEXUS Store CLI is not installed at $STORE_CLI"
-    run_in_terminal "$STORE_CLI" --help || fail "no supported terminal emulator is available for NEXUS Store CLI"
+    run_in_terminal_wait "$STORE_CLI" --help || fail "no supported terminal emulator is available for NEXUS Store CLI"
     ;;
   firstboot)
     shift
@@ -127,16 +165,16 @@ case "${1:-}" in
     for app in firefox chromium chromium-browser falkon x-www-browser; do
       if has "$app"; then
         [[ -r "$local_ui" ]] || printf 'NEXUS launcher: warning: offline UI bundle not found at %s\n' "$local_ui" >&2
-        exec "$app" "$target_url"
+        launch_app "$app" "$target_url"
       fi
     done
-    if has notify-send; then
+    if [[ "$DRY_RUN" != true && -z "${NEXUS_LAUNCHER_HEADLESS:-}" ]] && has notify-send; then
       notify-send "NEXUS Quantum" "No web browser is installed. Install Firefox or Falkon via NEXUS Store." >/dev/null 2>&1 || true
     fi
-    fail "no supported web browser is installed to open NEXUS Quantum (install firefox or falkon via NEXUS Store)"
+    notify_missing_browser quantum
     ;;
   *)
-    printf 'Usage: %s {files|browser|terminal|monitor|settings|store|firstboot|gaming|security|wallpaper|performance|compatibility|quantum}\n' "$0" >&2
+    printf 'Usage: %s [--dry-run] {files|browser|terminal|monitor|settings|store|firstboot|gaming|security|wallpaper|performance|compatibility|quantum}\n' "$0" >&2
     exit 2
     ;;
 esac

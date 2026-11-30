@@ -719,7 +719,179 @@ def check_port_loopback_only(port):
     return loopback_found and not wildcard_found, loopback_found, wildcard_found
 
 
-def check_native_services(sess, edition):
+PREINSTALLED_EDITION_APPS = {
+    "cinnamon": {
+        "required_bins": [
+            ("nemo",),
+            ("gnome-terminal",),
+            ("cinnamon-settings",),
+            ("xed",),
+            ("gnome-system-monitor",),
+            ("gnome-calculator", "galculator"),
+            ("firefox",),
+            ("mintinstall",),
+        ],
+        "extra_gui": [
+            ("system_monitor", ["gnome-system-monitor"], ("system monitor", "gnome-system-monitor")),
+            ("calculator", ["gnome-calculator", "galculator"], ("calculator", "gnome-calculator", "galculator")),
+            ("browser", ["firefox", "--new-instance", "about:blank"], ("firefox", "mozilla")),
+        ],
+    },
+    "xfce": {
+        "required_bins": [
+            ("thunar",),
+            ("xfce4-terminal",),
+            ("xfce4-settings-manager",),
+            ("xed", "mousepad"),
+            ("xfce4-taskmanager", "gnome-system-monitor"),
+            ("gnome-calculator", "galculator"),
+            ("ristretto", "pix"),
+            ("firefox",),
+            ("mintinstall",),
+        ],
+        "extra_gui": [
+            ("system_monitor", ["xfce4-taskmanager", "gnome-system-monitor"], ("task manager", "xfce4-taskmanager", "system monitor")),
+            ("calculator", ["gnome-calculator", "galculator"], ("calculator", "gnome-calculator", "galculator")),
+            ("image_viewer", ["ristretto", "pix"], ("ristretto", "pix", "image")),
+            ("browser", ["firefox", "--new-instance", "about:blank"], ("firefox", "mozilla")),
+        ],
+    },
+    "lite-lxqt": {
+        "required_bins": [
+            ("pcmanfm-qt",),
+            ("qterminal",),
+            ("lxqt-config",),
+            ("featherpad",),
+            ("qps",),
+            ("lximage-qt",),
+            ("lxqt-archiver",),
+            ("pavucontrol-qt",),
+            ("nm-connection-editor",),
+        ],
+        "extra_gui": [
+            ("system_monitor", ["qps"], ("qps", "process")),
+            ("image_viewer", ["lximage-qt"], ("lximage", "image")),
+            ("archiver", ["lxqt-archiver"], ("archiver", "lxqt-archiver")),
+            ("audio_mixer", ["pavucontrol-qt"], ("volume control", "pavucontrol")),
+        ],
+    },
+    "lite": {
+        "required_bins": [
+            ("pcmanfm",),
+            ("lxterminal",),
+            ("obconf",),
+            ("mousepad",),
+            ("lxtask",),
+            ("gpicview",),
+            ("nm-connection-editor",),
+        ],
+        "extra_gui": [
+            ("system_monitor", ["lxtask"], ("task manager", "lxtask")),
+            ("image_viewer", ["gpicview"], ("gpicview", "image")),
+        ],
+    },
+}
+
+
+def verify_preinstalled_apps_and_launchers(sess, edition, ram_mib=0, boot_num=1, verify_windows=True):
+    spec = PREINSTALLED_EDITION_APPS.get(edition, PREINSTALLED_EDITION_APPS["xfce"])
+    required_bins = spec["required_bins"]
+    missing_bins = [
+        "/".join(cands)
+        for cands in required_bins
+        if not any(shutil.which(c) for c in (cands if isinstance(cands, (tuple, list)) else (cands,)))
+    ]
+
+    # 1. Verify all NEXUS .desktop entries in /usr/local/share/applications/
+    desktop_dir = Path("/usr/local/share/applications")
+    desktop_files = sorted(desktop_dir.glob("nexus-*.desktop")) if desktop_dir.is_dir() else []
+    broken_desktops = []
+    for df in desktop_files:
+        exec_val = ""
+        icon_val = ""
+        for ln in df.read_text(encoding="utf-8", errors="replace").splitlines():
+            if ln.startswith("Exec="):
+                exec_val = ln.split("=", 1)[1].strip()
+            elif ln.startswith("Icon="):
+                icon_val = ln.split("=", 1)[1].strip()
+        exec_bin = exec_val.split()[0] if exec_val else ""
+        if not exec_bin or not (shutil.which(exec_bin) or Path(exec_bin).is_file()):
+            broken_desktops.append(f"{df.name}:exec={exec_bin}")
+        if icon_val.startswith("/") and not Path(icon_val).is_file():
+            broken_desktops.append(f"{df.name}:icon={icon_val}")
+
+    # 2. Verify nexus-launch-app --dry-run across all core edition categories
+    launcher_bin = shutil.which("nexus-launch-app") or "/usr/local/bin/nexus-launch-app"
+    core_cats = ["files", "terminal", "monitor", "settings", "store", "firstboot", "gaming", "security", "wallpaper", "performance", "compatibility"]
+    if edition in ("cinnamon", "xfce") or shutil.which("firefox") or shutil.which("falkon"):
+        core_cats.extend(["browser", "quantum"])
+    launcher_failures = []
+    if Path(launcher_bin).is_file():
+        for cat in core_cats:
+            try:
+                lres = run_as_user_capture(sess, [launcher_bin, "--dry-run", cat], timeout=10)
+                if lres.returncode != 0:
+                    launcher_failures.append(f"{cat}:rc={lres.returncode}")
+            except Exception as exc:
+                launcher_failures.append(f"{cat}:err={exc}")
+    else:
+        launcher_failures.append("nexus-launch-app_missing")
+
+    # 3. Launch & verify real X11 windows for additional preinstalled apps on boot 1 (>=900 MiB)
+    extra_gui_results = {}
+    if verify_windows and boot_num <= 1 and (ram_mib == 0 or ram_mib >= 900):
+        for label, cmd_spec, keywords in spec["extra_gui"]:
+            if label == "browser" and cmd_spec[0] == "firefox":
+                if not shutil.which("firefox"):
+                    extra_gui_results[label] = {"ok": False, "reason": "firefox_missing"}
+                    continue
+                cmd = list(cmd_spec)
+            else:
+                chosen = next((c for c in cmd_spec if shutil.which(c)), None)
+                if not chosen:
+                    extra_gui_results[label] = {"ok": False, "reason": f"{cmd_spec[0]}_missing"}
+                    continue
+                cmd = [chosen]
+            before = set(x11_windows(sess))
+            proc = run_as_user(sess, cmd)
+            matched = []
+            deadline = time.monotonic() + (35.0 if label == "browser" else 20.0)
+            try:
+                while time.monotonic() < deadline:
+                    time.sleep(0.5)
+                    new_wins = [w for w in x11_windows(sess) if w not in before]
+                    matched = [w for w in new_wins if is_real_app_window(sess, w, keywords)]
+                    if matched:
+                        break
+                    if proc.poll() not in (None, 0):
+                        break
+            finally:
+                if proc.poll() is None:
+                    try:
+                        os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+                        proc.wait(timeout=3)
+                    except Exception:
+                        try:
+                            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                        except Exception:
+                            pass
+            extra_gui_results[label] = {"ok": len(matched) > 0, "cmd": cmd[0]}
+
+    desktop_launchers_ok = (len(desktop_files) >= 15 and not broken_desktops and not launcher_failures)
+    gui_all_ok = all(v.get("ok") for v in extra_gui_results.values()) if extra_gui_results else True
+    preinstalled_apps_ok = (not missing_bins and gui_all_ok)
+    return {
+        "desktop_launchers_ok": desktop_launchers_ok,
+        "desktop_files_count": len(desktop_files),
+        "broken_desktops": broken_desktops,
+        "launcher_failures": launcher_failures,
+        "preinstalled_apps_ok": preinstalled_apps_ok,
+        "missing_bins": missing_bins,
+        "extra_gui": extra_gui_results,
+    }
+
+
+def check_native_services(sess, edition, ram_mib=0, boot_num=1):
     uid = sess["uid"]
     svc_result = {
         "unit_file_present": Path("/etc/systemd/user/nexus-system-bridge.service").is_file(),
@@ -1014,6 +1186,21 @@ def check_native_services(sess, edition):
         "nexus-firstboot",
     ]
     svc_result["nexus_cli_tools_ok"] = all(bool(shutil.which(name)) for name in required_clis)
+
+    # 12. Full preinstalled edition apps & XDG .desktop launcher parity
+    try:
+        app_parity = verify_preinstalled_apps_and_launchers(
+            sess,
+            edition,
+            ram_mib=ram_mib,
+            boot_num=boot_num,
+            verify_windows=(ram_mib == 0 or ram_mib >= 900),
+        )
+        svc_result["desktop_launchers_ok"] = app_parity["desktop_launchers_ok"]
+        svc_result["preinstalled_apps_ok"] = app_parity["preinstalled_apps_ok"]
+        svc_result["preinstalled_apps"] = app_parity
+    except Exception as exc:
+        svc_result["preinstalled_apps_error"] = str(exc)
 
     return svc_result
 
@@ -1835,7 +2022,12 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num, agent_ctx=None):
     native_services = {}
     if not browser_bench:
         try:
-            native_services = check_native_services(sess, edition)
+            native_services = check_native_services(
+                sess,
+                edition,
+                ram_mib=stages.get("1_post_login", {}).get("ram_total_mib", 0),
+                boot_num=int(os.environ.get("NEXUS_BOOT_NUM", "1") or 1),
+            )
         except Exception as exc:
             native_services = {"error": str(exc)}
 

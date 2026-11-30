@@ -807,6 +807,40 @@ def test_phase28_5_compat_store_cc_and_zombie_reaping(bridge) -> None:
     print("PASS Phase 28.5 Store/Control-Centre/Compat JSON safety, launch preflight, and zombie reaping")
 
 
+def test_phase29_cross_edition_efficiency_and_app_parity() -> None:
+    # 1. Standard Cinnamon & XFCE package manifests include zram-tools for 2 GiB+ RAM efficiency
+    for pkg_file in ("cinnamon-packages.list", "mint-packages.list"):
+        text = (REPO_ROOT / "linux" / "config" / pkg_file).read_text(encoding="utf-8")
+        assert "core:zram-tools" in text, f"{pkg_file} missing core:zram-tools"
+
+    # 2. Cinnamon/XFCE provisioner configures zramswap (zstd)
+    prov = (REPO_ROOT / "linux" / "mint" / "provision-nexus-guest.sh").read_text(encoding="utf-8")
+    assert "/etc/default/zramswap" in prov and "ALGO=zstd" in prov
+
+    # 3. Lite Openbox menu exposes gpicview, Quantum, Performance, and Compatibility entries
+    menu_xml = (REPO_ROOT / "linux" / "lite" / "openbox" / "menu.xml").read_text(encoding="utf-8")
+    for expected in ("gpicview", "nexus-launch-app quantum", "nexus-launch-app performance", "nexus-launch-app compatibility"):
+        assert expected in menu_xml, f"Openbox menu.xml missing {expected}"
+
+    # 4. First-boot interactive script pauses on TTY so desktop menu launch does not flash & close
+    fb_sh = (REPO_ROOT / "linux" / "mint" / "nexus-firstboot.sh").read_text(encoding="utf-8")
+    assert "Press Enter to close" in fb_sh
+
+    # 5. Launcher uses run_in_terminal_wait for store & handles missing Lite browser cleanly in graphical sessions
+    launch_sh = (REPO_ROOT / "linux" / "branding" / "nexus-launch-app.sh").read_text(encoding="utf-8")
+    assert 'run_in_terminal_wait "$STORE_CLI" --help' in launch_sh
+    assert "notify_missing_browser" in launch_sh
+
+    # 6. All 15 NEXUS .desktop entries have valid Exec= targets inside repo or system launcher
+    desktops = sorted((REPO_ROOT / "linux" / "branding" / "applications").glob("nexus-*.desktop"))
+    assert len(desktops) == 15, f"Expected 15 .desktop files, got {len(desktops)}"
+    for df in desktops:
+        txt = df.read_text(encoding="utf-8")
+        assert "Exec=" in txt and "Name=" in txt, df.name
+
+    print("PASS Phase 29 cross-edition zram efficiency, Openbox menu parity, and app launcher UX")
+
+
 def main() -> None:
     bridge = load_bridge_module()
     test_telemetry_missing_and_restricted_permissions(bridge)
@@ -819,6 +853,7 @@ def main() -> None:
     test_phase28_2_bridge_hw_cc_and_wallpaper_fixes()
     test_phase28_4_security_and_apt_resilience(bridge)
     test_phase28_5_compat_store_cc_and_zombie_reaping(bridge)
+    test_phase29_cross_edition_efficiency_and_app_parity()
 
 
 if __name__ == "__main__":

@@ -158,7 +158,7 @@ apt_retry install -y --no-install-recommends "${packages[@]}"
 
 if [[ "$UFW_OFFLINE" == true ]]; then
   if [[ "$DRY_RUN" == true ]]; then
-    echo '[dry-run] Configure offline UFW (/etc/ufw/ufw.conf ENABLED=yes, /etc/default/ufw DROP incoming, enable ufw.service)'
+    echo '[dry-run] Configure offline UFW (/etc/ufw/ufw.conf ENABLED=yes, /etc/default/ufw DROP incoming, enable ufw.service) and zram-tools (zstd)'
   else
     if [[ -f /etc/ufw/ufw.conf ]]; then
       sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf
@@ -169,11 +169,31 @@ if [[ "$UFW_OFFLINE" == true ]]; then
     if command -v systemctl >/dev/null 2>&1; then
       systemctl enable ufw.service >/dev/null 2>&1 || true
     fi
+    if [[ -d /etc/default ]]; then
+      cat > /etc/default/zramswap <<'CFG'
+ALGO=zstd
+PERCENT=50
+PRIORITY=100
+CFG
+      if command -v systemctl >/dev/null 2>&1; then
+        systemctl enable zramswap.service >/dev/null 2>&1 || true
+      fi
+    fi
   fi
 elif [[ "$SKIP_UFW" == false ]]; then
   run_cmd ufw default deny incoming
   run_cmd ufw default allow outgoing
   run_cmd ufw --force enable
+  if [[ "$DRY_RUN" == false && -d /etc/default ]]; then
+    cat > /etc/default/zramswap <<'CFG'
+ALGO=zstd
+PERCENT=50
+PRIORITY=100
+CFG
+    if command -v systemctl >/dev/null 2>&1; then
+      systemctl enable --now zramswap.service >/dev/null 2>&1 || true
+    fi
+  fi
 fi
 
 share_dir="$PREFIX_DIR/share/nexus-os"

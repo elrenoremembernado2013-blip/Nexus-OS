@@ -228,3 +228,8 @@ if [[ "$MARK_DONE" == true ]]; then
     printf 'Recorded first-boot preference in %s\n' "$MARKER_FILE"
   fi
 fi
+
+if [[ "$NON_INTERACTIVE" == false && "$AUTOSTART" == false && "$DRY_RUN" == false && -t 0 ]]; then
+  printf '\nPress Enter to close...'
+  read -r _ || true
+fi

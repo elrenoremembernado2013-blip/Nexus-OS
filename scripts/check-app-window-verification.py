@@ -223,4 +223,10 @@ prov_src = (ROOT / "linux" / "mint" / "provision-nexus-guest.sh").read_text(enco
 assert "fwupd-refresh.service.d/10-nexus-vm-skip.conf" in prov_src
 assert "ConditionVirtualization=no" in prov_src
 
+# Full preinstalled app parity map covers all 4 editions & checks candidate binaries cleanly
+assert set(MODULE.PREINSTALLED_EDITION_APPS.keys()) == {"cinnamon", "xfce", "lite-lxqt", "lite"}
+for ed, spec in MODULE.PREINSTALLED_EDITION_APPS.items():
+    assert len(spec["required_bins"]) >= 6, f"{ed} missing required_bins"
+    assert len(spec["extra_gui"]) >= 2, f"{ed} missing extra_gui"
+
 print("PASS QEMU app-window identity, session env propagation, helper-window fast-reject, and diagnostics")

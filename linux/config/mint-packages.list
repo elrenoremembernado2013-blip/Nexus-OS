@@ -16,6 +16,7 @@ core:unattended-upgrades
 core:ca-certificates
 core:gnupg
 core:curl
+core:zram-tools
 core:grub2-common
 core:grub-pc-bin
 core:grub-efi-amd64-bin
