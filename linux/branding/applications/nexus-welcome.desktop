@@ -6,5 +6,5 @@ Comment=Configure NEXUS OS theme, wallpaper, updates, gaming, and security overv
 Exec=/usr/local/bin/nexus-firstboot
 Icon=/usr/local/share/nexus-os/branding/nexus-logo.svg
 Terminal=true
-Categories=System;Settings;
+Categories=Settings;
 StartupNotify=true
