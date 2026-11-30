@@ -236,4 +236,15 @@ if [[ "$AUTOSTART_FIRSTBOOT" == true ]]; then
   run_cmd install -m 0644 "$REPO_ROOT/linux/branding/nexus-firstboot.desktop" /etc/xdg/autostart/nexus-firstboot.desktop
 fi
 
+if [[ "$DRY_RUN" == true ]]; then
+  printf '[dry-run] Configure fwupd-refresh.service drop-in (ConditionVirtualization=no) for VM boots\n'
+elif [[ -d /etc/systemd/system ]]; then
+  install -d -m 0755 /etc/systemd/system/fwupd-refresh.service.d
+  cat > /etc/systemd/system/fwupd-refresh.service.d/10-nexus-vm-skip.conf <<'DROPIN'
+[Unit]
+ConditionVirtualization=no
+DROPIN
+  chmod 0644 /etc/systemd/system/fwupd-refresh.service.d/10-nexus-vm-skip.conf
+fi
+
 echo 'NEXUS guest provisioning complete. Run nexus-firstboot as your regular desktop user.'

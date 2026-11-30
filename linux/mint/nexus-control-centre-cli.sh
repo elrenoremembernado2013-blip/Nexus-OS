@@ -57,6 +57,7 @@ done
 
 collect_status_json() {
   python3 - "$SECURITY_CLI" "$GAMING_CLI" "$DND_FILE" <<'PY'
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import re
@@ -73,6 +74,11 @@ def run(cmd, timeout=3.0):
         return res.returncode, res.stdout.strip(), res.stderr.strip()
     except Exception as exc:
         return 1, "", str(exc)
+
+# Start slower external status probes concurrently so they overlap with fast sysfs/nmcli/wpctl queries
+_bg_executor = ThreadPoolExecutor(max_workers=2)
+sec_future = _bg_executor.submit(run, ["bash", security_cli, "status"], 12.0) if Path(security_cli).is_file() else None
+gam_future = _bg_executor.submit(run, ["bash", gaming_cli, "status"], 8.0) if Path(gaming_cli).is_file() else None
 
 desktop = (os.environ.get("XDG_CURRENT_DESKTOP") or os.environ.get("DESKTOP_SESSION") or "").lower()
 if "cinnamon" in desktop:
@@ -203,7 +209,7 @@ sound_backend = None
 vol_pct = None
 muted = None
 if shutil.which("wpctl"):
-    rc, out, _ = run(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"])
+    rc, out, _ = run(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], timeout=2.0)
     m = re.search(r"Volume:\s+([0-9.]+)", out)
     if rc == 0 and m:
         sound_supported = True
@@ -211,17 +217,17 @@ if shutil.which("wpctl"):
         vol_pct = max(0, min(150, round(float(m.group(1)) * 100)))
         muted = "[MUTED]" in out
 if not sound_supported and shutil.which("pactl"):
-    rc, out, _ = run(["pactl", "get-sink-volume", "@DEFAULT_SINK@"])
+    rc, out, _ = run(["pactl", "get-sink-volume", "@DEFAULT_SINK@"], timeout=2.0)
     m = re.search(r"(\d+)%", out)
     if rc == 0 and m:
         sound_supported = True
         sound_backend = "pactl"
         vol_pct = int(m.group(1))
-        rc_m, out_m, _ = run(["pactl", "get-sink-mute", "@DEFAULT_SINK@"])
+        rc_m, out_m, _ = run(["pactl", "get-sink-mute", "@DEFAULT_SINK@"], timeout=2.0)
         if rc_m == 0:
             muted = "yes" in out_m.lower()
 if not sound_supported and shutil.which("amixer"):
-    rc, out, _ = run(["amixer", "get", "Master"])
+    rc, out, _ = run(["amixer", "get", "Master"], timeout=2.0)
     m = re.search(r"\[(\d+)%\]", out)
     if rc == 0 and m:
         sound_supported = True
@@ -312,10 +318,10 @@ notifications = {
     "status_text": ("No notification daemon (minimal Openbox)" if not (notif_daemon or shutil.which("notify-send")) else ("Do Not Disturb" if dnd else "Active")),
 }
 
-# 7. Security & Updates summary
+# 7. Security & Updates summary (harvest parallel future)
 sec_data = {}
-if Path(security_cli).is_file():
-    rc, out, _ = run(["bash", security_cli, "status"], timeout=8.0)
+if sec_future is not None:
+    rc, out, _ = sec_future.result()
     if rc == 0 and out:
         try:
             sec_data = json.loads(out)
@@ -325,13 +331,13 @@ if Path(security_cli).is_file():
 sec_upd = sec_data.get("security_updates") or {}
 apt_avail = bool(shutil.which("apt-get") and shutil.which("dpkg-query"))
 upgradable_count = sec_upd.get("apt_upgradable")
-if upgradable_count is None and apt_avail:
+if upgradable_count is None and apt_avail and not sec_data:
     rc, out, _ = run(["apt-get", "-s", "-q", "upgrade"], timeout=5.0)
     if rc == 0:
         upgradable_count = sum(1 for line in out.splitlines() if line.startswith("Inst "))
 
 flatpak_updates_count = sec_upd.get("flatpak_updates")
-if flatpak_updates_count is None and shutil.which("flatpak"):
+if flatpak_updates_count is None and shutil.which("flatpak") and not sec_data:
     rc_fp, out_fp, _ = run(["flatpak", "list", "--app", "--columns=application"], timeout=3.0)
     if rc_fp == 0 and not [l for l in out_fp.splitlines() if l.strip()]:
         flatpak_updates_count = 0
@@ -360,14 +366,15 @@ security = {
 }
 
 gaming_mode = "disabled"
-if Path(gaming_cli).is_file():
-    rc, out, _ = run(["bash", gaming_cli, "status"], timeout=5.0)
+if gam_future is not None:
+    rc, out, _ = gam_future.result()
     if rc == 0 and out:
         try:
             gdata = json.loads(out)
             gaming_mode = (gdata.get("performance") or {}).get("gaming_mode", "disabled")
         except Exception:
             pass
+_bg_executor.shutdown(wait=False)
 
 print(json.dumps({
     "edition": edition,

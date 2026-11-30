@@ -282,7 +282,16 @@ PY
         fi
         ;;
     esac
-    printf '{"ok":true,"edition":"%s","id":"%s","path":"%s","fit":"%s"}\n' "$EDITION" "${WP_ID:-custom}" "$target_path" "$WP_FIT"
+    python3 - "$EDITION" "${WP_ID:-custom}" "$target_path" "$WP_FIT" <<'PY'
+import json, sys
+print(json.dumps({
+    "ok": True,
+    "edition": sys.argv[1],
+    "id": sys.argv[2],
+    "path": sys.argv[3],
+    "fit": sys.argv[4],
+}))
+PY
     ;;
   *)
     usage >&2

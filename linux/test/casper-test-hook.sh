@@ -1,6 +1,7 @@
 #!/bin/sh
 # Ephemeral casper-bottom initramfs hook injected ONLY into test-initrd.img in RAM
 # during QEMU validation. Never packaged into released NEXUS ISO images.
+set -eu
 
 PREREQ=""
 prereqs() {

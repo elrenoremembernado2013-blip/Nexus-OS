@@ -182,4 +182,33 @@ boot_payload = json.loads(boot_diag_lines[0].split("::", 2)[2])
 assert boot_payload["live_reps"][0]["apps_diag"]["settings"]["cmd"] == "cinnamon-settings"
 assert "topsecret" not in boot_diag_lines[0]
 
+# Transient D-Bus StartServiceByName errors must be recognized for a single bounded retry
+assert MODULE.is_transient_dbus_activation_error(
+    1,
+    ["# Error constructing proxy for org.gnome.Terminal:/org/gnome/Terminal/Factory0: Error calling StartServiceByName for org.gnome.Terminal: Timeout was reached"],
+)
+assert not MODULE.is_transient_dbus_activation_error(0, ["StartServiceByName"])
+assert not MODULE.is_transient_dbus_activation_error(1, ["Gtk-CRITICAL: something else"])
+
+# Guest agent exception fallback must NEVER claim install_report.executed=True when do_install=False
+rep_no_inst = MODULE.build_agent_exception_report("lite-lxqt", "live", 0, RuntimeError("xwininfo timed out"), do_install=False)
+assert rep_no_inst["install_report"]["executed"] is False
+assert rep_no_inst["install_report"]["reason"] == "guest_agent_exception"
+assert "xwininfo timed out" in rep_no_inst["agent_error"]
+rep_with_inst = MODULE.build_agent_exception_report("lite-lxqt", "live", 0, RuntimeError("disk err"), do_install=True)
+assert rep_with_inst["install_report"]["executed"] is True
+
+# Live-rep agent_error must surface in NEXUS-124-FAIL-DIAG-*-BOOT annotations
+diag_data["runs"][0]["live_reps"][0]["agent_error"] = "xwininfo timed out password=secretvalue"
+lines2, _ = DIAG_MOD.build_annotations(diag_data, "lite-lxqt-512", vq_rc=1)
+boot_diag_lines2 = [ln for ln in lines2 if "NEXUS-124-FAIL-DIAG-lite-lxqt-512-2048M-BOOT::" in ln]
+boot_payload2 = json.loads(boot_diag_lines2[0].split("::", 2)[2])
+assert "xwininfo timed out" in boot_payload2["live_reps"][0]["agent_error"]
+assert "secretvalue" not in boot_diag_lines2[0]
+
+# Cinnamon/XFCE provisioning must skip fwupd-refresh.service in virtual machines cleanly
+prov_src = (ROOT / "linux" / "mint" / "provision-nexus-guest.sh").read_text(encoding="utf-8")
+assert "fwupd-refresh.service.d/10-nexus-vm-skip.conf" in prov_src
+assert "ConditionVirtualization=no" in prov_src
+
 print("PASS QEMU app-window identity, session env propagation, helper-window fast-reject, and diagnostics")

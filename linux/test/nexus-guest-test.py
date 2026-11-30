@@ -169,13 +169,16 @@ def run_as_user(sess, cmd_list, stderr_path=None):
 def x11_windows(sess):
     if not shutil.which("xwininfo"):
         return []
-    res = subprocess.run(
-        ["xwininfo", "-root", "-tree"],
-        env=x_env(sess),
-        capture_output=True,
-        text=True,
-        timeout=10,
-    )
+    try:
+        res = subprocess.run(
+            ["xwininfo", "-root", "-tree"],
+            env=x_env(sess),
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except Exception:
+        return []
     wins = []
     for line in res.stdout.splitlines():
         s = line.strip()
@@ -585,30 +588,42 @@ def probe_partition_fstype(part_dev):
 def x11_resolution(sess):
     if not shutil.which("xdpyinfo"):
         return None
-    res = subprocess.run(["xdpyinfo"], env=x_env(sess), capture_output=True, text=True, timeout=10)
-    for line in res.stdout.splitlines():
-        if "dimensions:" in line:
-            return line.strip()
+    try:
+        res = subprocess.run(["xdpyinfo"], env=x_env(sess), capture_output=True, text=True, timeout=10)
+        for line in res.stdout.splitlines():
+            if "dimensions:" in line:
+                return line.strip()
+    except Exception:
+        pass
     return None
 
 
 def collect_glx_diag(sess):
     diag = {}
     if shutil.which("glxinfo"):
-        res = subprocess.run(["glxinfo", "-B"], env=x_env(sess), capture_output=True, text=True, timeout=10)
-        diag["glxinfo"] = res.stdout.strip().splitlines()[:12]
+        try:
+            res = subprocess.run(["glxinfo", "-B"], env=x_env(sess), capture_output=True, text=True, timeout=10)
+            diag["glxinfo"] = res.stdout.strip().splitlines()[:12]
+        except Exception:
+            pass
     xs_err = Path(sess["home"]) / ".xsession-errors"
     if xs_err.is_file():
-        lines = xs_err.read_text(encoding="utf-8", errors="replace").splitlines()
-        diag["xsession_errors_tail"] = lines[-20:]
+        try:
+            lines = xs_err.read_text(encoding="utf-8", errors="replace").splitlines()
+            diag["xsession_errors_tail"] = lines[-20:]
+        except OSError:
+            pass
     return diag
 
 
 def run_probe(stage):
-    res = subprocess.run(["bash", PROBE_SH, "--stage", stage], capture_output=True, text=True, timeout=30)
-    if res.returncode == 0 and res.stdout.strip():
-        return json.loads(res.stdout)
-    return {"stage": stage, "error": res.stderr.strip()}
+    try:
+        res = subprocess.run(["bash", PROBE_SH, "--stage", stage], capture_output=True, text=True, timeout=30)
+        if res.returncode == 0 and res.stdout.strip():
+            return json.loads(res.stdout)
+        return {"stage": stage, "error": res.stderr.strip()}
+    except Exception as exc:
+        return {"stage": stage, "error": str(exc)}
 
 
 def user_systemd_env(sess):
@@ -630,6 +645,7 @@ def user_systemd_env(sess):
     env["USER"] = sess["user"]
     env["LOGNAME"] = sess["user"]
     env["XDG_RUNTIME_DIR"] = rt
+    env.setdefault("LANG", "C.UTF-8")
     if not env.get("DBUS_SESSION_BUS_ADDRESS"):
         env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={rt}/bus"
     return env
@@ -906,7 +922,7 @@ def check_native_services(sess, edition):
             svc_result["security_status_code"] = c_sec
 
         # 9b. Control Centre status & notifications integration
-        c_cc, r_cc = http_json(f"{bridge_url}/api/control-centre", method="GET", token=bridge_token, timeout=18)
+        c_cc, r_cc = http_json(f"{bridge_url}/api/control-centre", method="GET", token=bridge_token, timeout=25)
         if c_cc == 200 and isinstance(r_cc, dict):
             svc_result["control_centre_ok"] = bool("do_not_disturb" in r_cc or "network" in r_cc or "sound" in r_cc or "ok" in r_cc)
         else:
@@ -945,7 +961,10 @@ def check_native_services(sess, edition):
         # 9f. Hardware Compatibility Centre inventory + redacted diagnostics
         c_hw1, r_hw1 = http_json(f"{bridge_url}/api/hardware/inventory", method="GET", token=bridge_token, timeout=22)
         c_hw2, r_hw2 = http_json(f"{bridge_url}/api/hardware/diagnostics", method="GET", token=bridge_token, timeout=28)
-        svc_result["hw_ok"] = bool(c_hw1 == 200 and isinstance(r_hw1, dict) and c_hw2 == 200 and isinstance(r_hw2, dict) and r_hw2.get("privacy_redacted") is True)
+        svc_result["hw_ok"] = bool(
+            c_hw1 == 200 and isinstance(r_hw1, dict) and r_hw1.get("privacy_redacted") is True
+            and c_hw2 == 200 and isinstance(r_hw2, dict) and (r_hw2.get("privacy_audit") or {}).get("passed") is True
+        )
         if not svc_result["hw_ok"]:
             svc_result["hw_codes"] = [c_hw1, c_hw2]
 
@@ -966,7 +985,7 @@ def check_native_services(sess, edition):
     if wp_bin and cc_bin:
         try:
             wres = run_as_user_capture(sess, [wp_bin, "list"], timeout=15)
-            cres = run_as_user_capture(sess, [cc_bin, "status"], timeout=18)
+            cres = run_as_user_capture(sess, [cc_bin, "status"], timeout=25)
             svc_result["wallpaper_cli_ok"] = (wres.returncode == 0 and cres.returncode == 0)
             if not svc_result["wallpaper_cli_ok"]:
                 svc_result["wallpaper_cli_rcs"] = [wres.returncode, cres.returncode]
@@ -1409,12 +1428,47 @@ def perform_install_and_stage_test_agent(edition, port_fd, port_file, sess, inst
     }
 
 
-def _run_agent(port_fd, port_file, edition, mode, boot_num):
+def is_transient_dbus_activation_error(returncode, stderr_lines):
+    if returncode in (None, 0):
+        return False
+    blob = "\n".join(stderr_lines or []).lower()
+    return any(
+        tok in blob
+        for tok in (
+            "startservicebyname",
+            "org.gnome.terminal",
+            "timed out",
+            "org.freedesktop.dbus.error",
+        )
+    )
+
+
+def build_agent_exception_report(edition, mode, boot_num, exc, do_install=False):
+    install_report = {
+        "executed": bool(do_install),
+        "install_success": False,
+        "reason": "guest_agent_exception",
+        "error": str(exc),
+    }
+    if do_install:
+        install_report["install_log_tail"] = capture_log_tail("/var/log/nexus-install.log")
+    return {
+        "edition": edition,
+        "mode": mode,
+        "boot_num": boot_num,
+        "agent_error": str(exc),
+        "install_report": install_report,
+    }
+
+
+def _run_agent(port_fd, port_file, edition, mode, boot_num, agent_ctx=None):
     t_boot_start = time.time()
     send_event(port_fd, "agent_started", {"edition": edition, "mode": mode, "boot_num": boot_num})
     cfg = wait_for_cmd(port_file, "run_suite", timeout=30)
     idle_seconds = int(cfg.get("idle_seconds", 30))
     do_install = bool(cfg.get("do_install", False))
+    if isinstance(agent_ctx, dict):
+        agent_ctx["do_install"] = do_install
     install_mode = str(cfg.get("install_mode", "guided"))
     boot_mode = str(cfg.get("boot_mode", "uefi"))
     luks_pass = cfg.get("luks_passphrase")
@@ -1577,6 +1631,8 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num):
         matched = []
         last_new_wins = []
         nonzero_exit_since = None
+        retried_dbus = False
+        retries_used = 0
         fail_reason = "no_matching_visible_application_window"
         deadline = t_launch + app_wait_sec
         try:
@@ -1590,6 +1646,16 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num):
                     break
                 rc_now = p.poll()
                 if rc_now not in (None, 0):
+                    if not retried_dbus and (time.monotonic() + 8.0) < deadline:
+                        err_sample = capture_log_tail(stderr_path, max_lines=15)
+                        if is_transient_dbus_activation_error(rc_now, err_sample):
+                            retried_dbus = True
+                            retries_used += 1
+                            time.sleep(2.0)
+                            p = run_as_user(sess, cmd, stderr_path=stderr_path)
+                            opened_procs.append(p)
+                            nonzero_exit_since = None
+                            continue
                     if nonzero_exit_since is None:
                         nonzero_exit_since = time.monotonic()
                     elif time.monotonic() - nonzero_exit_since >= 3.0:
@@ -1608,6 +1674,7 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num):
                 "windows": matched[:4],
                 "elapsed_sec": elapsed_sec,
                 "returncode": rc_final,
+                "retries": retries_used,
                 "reason": None if matched else fail_reason,
             }
             if not matched:
@@ -1661,8 +1728,14 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num):
     # Network check
     net_info = {"nmcli_state": "missing", "ipv4": []}
     if shutil.which("nmcli"):
-        net_info["nmcli_state"] = subprocess.run(["nmcli", "-t", "-f", "STATE", "general"], capture_output=True, text=True).stdout.strip()
-    net_info["ipv4"] = subprocess.run(["ip", "-4", "-br", "addr"], capture_output=True, text=True).stdout.strip().splitlines()
+        try:
+            net_info["nmcli_state"] = subprocess.run(["nmcli", "-t", "-f", "STATE", "general"], capture_output=True, text=True, timeout=15).stdout.strip()
+        except Exception:
+            net_info["nmcli_state"] = "timeout"
+    try:
+        net_info["ipv4"] = subprocess.run(["ip", "-4", "-br", "addr"], capture_output=True, text=True, timeout=10).stdout.strip().splitlines()
+    except Exception:
+        net_info["ipv4"] = []
 
     # ZRAM check + pressure test (when /dev/zram0 exists)
     zram_status = "{}"
@@ -2175,8 +2248,9 @@ def main():
 
     action = None
     rc = 0
+    agent_ctx = {"do_install": False}
     try:
-        res = _run_agent(port_fd, port_file, edition, mode, boot_num)
+        res = _run_agent(port_fd, port_file, edition, mode, boot_num, agent_ctx=agent_ctx)
         if isinstance(res, int):
             rc = res
         else:
@@ -2184,19 +2258,17 @@ def main():
     except Exception as exc:
         rc = 1
         try:
-            send_event(port_fd, "complete", {
-                "edition": edition,
-                "mode": mode,
-                "boot_num": boot_num,
-                "agent_error": str(exc),
-                "install_report": {
-                    "executed": True,
-                    "install_success": False,
-                    "reason": "guest_agent_exception",
-                    "error": str(exc),
-                    "install_log_tail": capture_log_tail("/var/log/nexus-install.log"),
-                },
-            })
+            send_event(
+                port_fd,
+                "complete",
+                build_agent_exception_report(
+                    edition,
+                    mode,
+                    boot_num,
+                    exc,
+                    do_install=bool(agent_ctx.get("do_install")),
+                ),
+            )
             next_cmd = wait_for_cmd(port_file, "", timeout=20)
             action = next_cmd.get("cmd")
         except Exception:

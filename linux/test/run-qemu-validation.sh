@@ -394,7 +394,11 @@ PY
       fi
     fi
     install_flag=()
-    timeout_sec=$(( rep_idle + 720 ))
+    if (( ram_mb <= 768 )); then
+      timeout_sec=$(( rep_idle + 1080 ))
+    else
+      timeout_sec=$(( rep_idle + 840 ))
+    fi
     rep_disk="$run_dir/rep-${rep}-disk.qcow2"
     qemu-img create -f qcow2 "$rep_disk" 20G >/dev/null
     if [[ "$do_install_tier" == true && "$rep" -le "$install_repeats" ]]; then
@@ -598,6 +602,8 @@ for rep_file in sorted(live_runs_dir.glob("rep-*/live-result.json")):
         "native_services": gr.get("native_services"),
         "screenshots": ld.get("screenshots", []),
         "desktop_failed": ld.get("desktop_failed"),
+        "agent_error": gr.get("agent_error"),
+        "failure_reason": ld.get("failure_reason"),
     })
 
 installed_boots = []

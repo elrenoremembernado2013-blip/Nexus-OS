@@ -6,10 +6,19 @@ on:
     branches:
       - arena/f18c36a4-nexus-os
     paths:
+      - "app.js"
       - "linux/test/nexus-guest-test.py"
+      - "linux/test/format-ci-diagnostics.py"
       - "linux/mint/nexus-system-bridge.py"
+      - "linux/mint/nexus-security-cli.sh"
+      - "linux/mint/nexus-control-centre-cli.sh"
+      - "linux/mint/nexus-store-cli.sh"
+      - "linux/mint/nexus-wallpaper-cli.sh"
+      - "linux/installer/nexus-disk-install.sh"
       - "scripts/check-phase27-3-polkit-env.py"
       - "scripts/check-hardware-path-permissions.py"
+      - "scripts/check-native-services-reliability.py"
+      - "scripts/check-app-window-verification.py"
       - "linux/hardware/nexus-hw-inventory.sh"
       - "linux/hardware/nexus-hw-diagnostics.sh"
       - "linux/installer/nexus-install-preflight.sh"
@@ -56,20 +65,34 @@ jobs:
       - name: Run foundation and Phase 27 regression suite
         run: npm test
 
-      - name: Run installer safety tests
-        run: bash linux/test/test-installer-safety.sh
+      - name: Run Python reliability and app-window verification suites
+        run: |
+          python3 scripts/check-app-window-verification.py
+          python3 scripts/check-native-services-reliability.py
+          python3 scripts/check-phase27-2-diagnostics.py
+
+      - name: Run installer safety and security audit checks
+        run: |
+          bash linux/test/test-installer-safety.sh
+          bash linux/security/nexus-security-audit.sh --repo-only --repo . --strict
 
       - name: Compile reliability test modules
         run: |
           python3 -m py_compile \
             linux/test/nexus-guest-test.py \
             linux/test/qemu-graphical-runner.py \
-            scripts/check-phase27-2-diagnostics.py
+            linux/test/format-ci-diagnostics.py \
+            linux/mint/nexus-system-bridge.py \
+            scripts/check-phase27-2-diagnostics.py \
+            scripts/check-native-services-reliability.py \
+            scripts/check-app-window-verification.py
 
-      - name: Validate shell syntax
+      - name: Validate shell syntax and ShellCheck
         run: |
           find linux scripts -type f -name '*.sh' -print0 |
             xargs -0 -r -n 1 bash -n
+          find linux scripts -type f -name '*.sh' -print0 |
+            xargs -0 -r shellcheck -S warning
 
       - name: Report tested revision
         run: |

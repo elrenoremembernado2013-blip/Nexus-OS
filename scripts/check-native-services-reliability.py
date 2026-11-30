@@ -615,6 +615,61 @@ def test_root_disk_encryption_detection() -> None:
         assert detect("overlay", encrypted_chain) == "unavailable"
     print("PASS disk-encryption status follows the active root device ancestry")
 
+def test_phase28_2_bridge_hw_cc_and_wallpaper_fixes() -> None:
+    # 1. Verify hardware inventory & diagnostics schemas match nexus-guest-test.py hw_ok predicate
+    hw_inv = json.loads(
+        subprocess.run(
+            ["bash", str(REPO_ROOT / "linux" / "hardware" / "nexus-hw-inventory.sh"), "--json"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+    )
+    hw_diag = json.loads(
+        subprocess.run(
+            ["bash", str(REPO_ROOT / "linux" / "hardware" / "nexus-hw-diagnostics.sh"), "--json"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+    )
+    assert hw_inv.get("privacy_redacted") is True, "nexus-hw-inventory must emit privacy_redacted=True"
+    assert (hw_diag.get("privacy_audit") or {}).get("passed") is True, "nexus-hw-diagnostics must emit privacy_audit.passed=True"
+    guest_test_src = (REPO_ROOT / "linux" / "test" / "nexus-guest-test.py").read_text(encoding="utf-8")
+    assert 'r_hw1.get("privacy_redacted") is True' in guest_test_src
+    assert '(r_hw2.get("privacy_audit") or {}).get("passed") is True' in guest_test_src
+
+    # 2. Verify control-centre-cli runs security_cli + gaming_cli concurrently and skips redundant apt-get fallback
+    cc_src = (REPO_ROOT / "linux" / "mint" / "nexus-control-centre-cli.sh").read_text(encoding="utf-8")
+    assert "ThreadPoolExecutor" in cc_src, "nexus-control-centre-cli.sh must parallelize slow status probes"
+    assert "if upgradable_count is None and apt_avail and not sec_data:" in cc_src
+
+    # 3. Verify bridge forwards resolved GUI/DBus environment to mutating/polkit/control-centre endpoints
+    bridge_src = BRIDGE_PATH.read_text(encoding="utf-8")
+    assert bridge_src.count("gui_env = _resolve_display_env() or dict(os.environ)") >= 10
+    assert 'self._run_cli_json(cmd, timeout=25.0, env=gui_env)' in bridge_src
+
+    # 4. Verify nexus-wallpaper-cli.sh safely JSON-encodes paths containing quotes or spaces
+    with tempfile.TemporaryDirectory() as wp_tmp:
+        img_path = Path(wp_tmp) / 'wall "test" & special.png'
+        img_path.write_bytes(b"\x89PNG\r\n\x1a\n")
+        wp_env = dict(os.environ)
+        wp_env["XDG_CONFIG_HOME"] = wp_tmp
+        wp_env.pop("DISPLAY", None)
+        wp_res = subprocess.run(
+            ["bash", str(REPO_ROOT / "linux" / "mint" / "nexus-wallpaper-cli.sh"), "apply", "--edition", "lite", "--file", str(img_path)],
+            env=wp_env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        wp_payload = json.loads(wp_res.stdout)
+        assert wp_payload["ok"] is True
+        assert wp_payload["path"] == str(img_path)
+
+    print("PASS Phase 28.2 bridge GUI env, hardware privacy predicate, Control Centre concurrency, and wallpaper JSON tests")
+
+
 def main() -> None:
     bridge = load_bridge_module()
     test_telemetry_missing_and_restricted_permissions(bridge)
@@ -624,6 +679,7 @@ def main() -> None:
     test_gaming_and_security_cli_boundaries()
     test_root_disk_encryption_detection()
     test_phase15_four_edition_service_parity(bridge)
+    test_phase28_2_bridge_hw_cc_and_wallpaper_fixes()
 
 
 if __name__ == "__main__":

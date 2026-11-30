@@ -251,10 +251,19 @@ if repo_arg:
         dtxt = disk_inst.read_text(encoding="utf-8", errors="replace")
         has_guard = "--yes-erase-disk" in dtxt and "Refusing destructive disk" in dtxt
         no_hardcoded_pw = "PASSWORD_HASH=" in dtxt and "chpasswd -e" in dtxt
-        if has_guard and no_hardcoded_pw:
-            add_finding("repo_installer_safety", "pass", "installer", "nexus-disk-install.sh enforces --yes-erase-disk and avoids hardcoded passwords.")
+        no_empty_pw = "passwd -d" not in dtxt and "/usr/bin/passwd -l" in dtxt
+        if has_guard and no_hardcoded_pw and no_empty_pw:
+            add_finding("repo_installer_safety", "pass", "installer", "nexus-disk-install.sh enforces --yes-erase-disk, credential hygiene, and locked-password autologin.")
         else:
-            add_finding("repo_installer_safety", "fail", "installer", "nexus-disk-install.sh missing destructive guard or password hygiene.")
+            add_finding("repo_installer_safety", "fail", "installer", "nexus-disk-install.sh missing destructive guard, credential hygiene, or locked-password autologin.")
+
+    app_js = repo / "app.js"
+    if app_js.is_file():
+        atxt = app_js.read_text(encoding="utf-8", errors="replace")
+        if "strip.innerHTML" in atxt:
+            add_finding("repo_ui_xss_safety", "fail", "ui", "app.js uses unsafe strip.innerHTML assignment.")
+        else:
+            add_finding("repo_ui_xss_safety", "pass", "ui", "app.js avoids strip.innerHTML dynamic template injection.")
 
 fail_count = sum(1 for f in findings if f["severity"] == "fail")
 warn_count = sum(1 for f in findings if f["severity"] == "warn")

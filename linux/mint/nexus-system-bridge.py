@@ -1091,9 +1091,9 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
                 raise ValueError("JSON body must be an object")
             return parsed
 
-        def _run_cli_json(self, cmd: list[str], timeout: float = 10.0) -> None:
+        def _run_cli_json(self, cmd: list[str], timeout: float = 10.0, env: dict[str, str] | None = None) -> None:
             try:
-                proc = subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=timeout)
+                proc = subprocess.run(cmd, capture_output=True, text=True, check=True, env=env, timeout=timeout)
                 payload = json.loads(proc.stdout)
             except subprocess.TimeoutExpired:
                 self._send_json(HTTPStatus.GATEWAY_TIMEOUT, {"error": f"Helper timed out after {timeout}s"})
@@ -1123,7 +1123,8 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
                 except FileNotFoundError as err:
                     self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
                     return
-                self._run_cli_json(cmd, timeout=15.0)
+                gui_env = _resolve_display_env() or dict(os.environ)
+                self._run_cli_json(cmd, timeout=25.0, env=gui_env)
             elif parsed.path == "/api/wallpapers":
                 try:
                     cmd = resolve_helper("linux/mint/nexus-wallpaper-cli.sh", "nexus-wallpaper") + ["list", "--json"]
@@ -1183,7 +1184,7 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
                 except FileNotFoundError as err:
                     self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
                     return
-                self._run_cli_json(cmd, timeout=15.0)
+                self._run_cli_json(cmd, timeout=20.0)
             elif parsed.path == "/api/security/permissions":
                 qs = urllib.parse.parse_qs(parsed.query)
                 app_id = (qs.get("appId") or [""])[0].strip()
@@ -1380,7 +1381,8 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
                     val = body.get("value")
                     if val is not None and str(val).strip() != "":
                         cmd.extend(["--value", str(val).strip()])
-                    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=6.0)
+                    gui_env = _resolve_display_env() or dict(os.environ)
+                    proc = subprocess.run(cmd, capture_output=True, text=True, env=gui_env, timeout=6.0)
                     payload = json.loads(proc.stdout) if proc.stdout.strip().startswith("{") else {"ok": proc.returncode == 0, "message": (proc.stdout + proc.stderr).strip()}
                 except FileNotFoundError as err:
                     self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
@@ -1469,7 +1471,8 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
                     return
                 try:
                     cmd = resolve_helper("linux/mint/nexus-store-cli.sh", "nexus-store-cli") + ["--json", action, source, pkg]
-                    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180.0)
+                    gui_env = _resolve_display_env() or dict(os.environ)
+                    proc = subprocess.run(cmd, capture_output=True, text=True, env=gui_env, timeout=180.0)
                     payload = json.loads(proc.stdout) if proc.stdout.strip().startswith("{") else {"ok": proc.returncode == 0, "message": (proc.stdout + proc.stderr).strip()}
                 except FileNotFoundError as err:
                     self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
@@ -1485,7 +1488,8 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
                     return
                 try:
                     cmd = resolve_helper("linux/mint/nexus-security-cli.sh", "nexus-security-cli") + ["firewall", fw_action]
-                    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30.0)
+                    gui_env = _resolve_display_env() or dict(os.environ)
+                    proc = subprocess.run(cmd, capture_output=True, text=True, env=gui_env, timeout=30.0)
                 except FileNotFoundError as err:
                     self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
                     return
@@ -1504,7 +1508,8 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
                     return
                 try:
                     cmd = resolve_helper("linux/mint/nexus-security-cli.sh", "nexus-security-cli") + ["flatpak-revoke", app_id, flag]
-                    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=10.0)
+                    gui_env = _resolve_display_env() or dict(os.environ)
+                    proc = subprocess.run(cmd, capture_output=True, text=True, env=gui_env, timeout=10.0)
                 except FileNotFoundError as err:
                     self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
                     return
@@ -1519,7 +1524,8 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
                     return
                 try:
                     cmd = resolve_helper("linux/mint/nexus-security-cli.sh", "nexus-security-cli") + ["flatpak-reset", app_id]
-                    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=10.0)
+                    gui_env = _resolve_display_env() or dict(os.environ)
+                    proc = subprocess.run(cmd, capture_output=True, text=True, env=gui_env, timeout=10.0)
                 except FileNotFoundError as err:
                     self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
                     return
@@ -1653,7 +1659,8 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
                     if body.get("forceLowRam") is True:
                         cmd.append("--force-low-ram")
                     cmd.extend(["install-runtime", rt])
-                    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180.0)
+                    gui_env = _resolve_display_env() or dict(os.environ)
+                    proc = subprocess.run(cmd, capture_output=True, text=True, env=gui_env, timeout=180.0)
                     payload = json.loads(proc.stdout) if proc.stdout.strip().startswith("{") else {"ok": proc.returncode == 0, "message": (proc.stdout + proc.stderr).strip()}
                 except FileNotFoundError as err:
                     self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})

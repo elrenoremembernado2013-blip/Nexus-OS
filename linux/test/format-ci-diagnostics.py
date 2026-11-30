@@ -322,6 +322,10 @@ def build_annotations(data, slug, vq_rc=0, max_bytes=DEFAULT_MAX_BYTES):
                         "pnl_s": lr.get("panel_ready_sec"),
                         "desktop_failed": lr.get("desktop_failed"),
                     }
+                    if lr.get("agent_error"):
+                        lr_entry["agent_error"] = _trim_lines([str(lr["agent_error"])], max_lines=1, max_chars=240)[0]
+                    if lr.get("failure_reason"):
+                        lr_entry["failure_reason"] = str(lr["failure_reason"])[:120]
                     failed_apps = _compact_failed_apps(lr.get("apps"))
                     if failed_apps and not lr.get("application_test_success"):
                         lr_entry["apps_diag"] = failed_apps
