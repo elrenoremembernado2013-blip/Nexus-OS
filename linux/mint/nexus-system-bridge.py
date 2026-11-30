@@ -697,9 +697,9 @@ class TerminalSessionManager:
                 "TERM": "xterm-256color",
                 "HOME": str(Path.home()),
                 "USER": os.environ.get("USER", pwd.getpwuid(os.getuid()).pw_name),
-                "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+                "PATH": os.environ.get("PATH") or "/usr/local/bin:/usr/bin:/bin",
                 "SHELL": bash_path,
-                "LANG": os.environ.get("LANG", "C.UTF-8"),
+                "LANG": os.environ.get("LANG") or "C.UTF-8",
             }
             proc = subprocess.Popen(
                 [bash_path, "-i"],
@@ -1123,14 +1123,14 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
                 except FileNotFoundError as err:
                     self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
                     return
-                self._run_cli_json(cmd, timeout=6.0)
+                self._run_cli_json(cmd, timeout=15.0)
             elif parsed.path == "/api/wallpapers":
                 try:
                     cmd = resolve_helper("linux/mint/nexus-wallpaper-cli.sh", "nexus-wallpaper") + ["list", "--json"]
                 except FileNotFoundError as err:
                     self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
                     return
-                self._run_cli_json(cmd, timeout=6.0)
+                self._run_cli_json(cmd, timeout=10.0)
             elif parsed.path == "/api/store/sources":
                 try:
                     cmd = resolve_helper("linux/mint/nexus-store-cli.sh", "nexus-store-cli") + ["sources"]
@@ -1183,7 +1183,7 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
                 except FileNotFoundError as err:
                     self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
                     return
-                self._run_cli_json(cmd)
+                self._run_cli_json(cmd, timeout=15.0)
             elif parsed.path == "/api/security/permissions":
                 qs = urllib.parse.parse_qs(parsed.query)
                 app_id = (qs.get("appId") or [""])[0].strip()
@@ -1223,14 +1223,14 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
                 except FileNotFoundError as err:
                     self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
                     return
-                self._run_cli_json(cmd, timeout=15.0)
+                self._run_cli_json(cmd, timeout=20.0)
             elif parsed.path == "/api/hardware/diagnostics":
                 try:
                     cmd = resolve_helper("linux/hardware/nexus-hw-diagnostics.sh", "nexus-hw-diagnostics") + ["--json"]
                 except FileNotFoundError as err:
                     self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
                     return
-                self._run_cli_json(cmd, timeout=18.0)
+                self._run_cli_json(cmd, timeout=25.0)
             elif parsed.path == "/api/recovery/diagnose":
                 try:
                     cmd = resolve_helper("linux/installer/nexus-recovery.sh", "nexus-recovery") + ["--diagnose", "--json", "--redacted"]
@@ -1422,7 +1422,8 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
                     os.chmod(temp_target, 0o600)
                     os.replace(temp_target, target)
                     cmd = resolve_helper("linux/mint/nexus-wallpaper-cli.sh", "nexus-wallpaper") + ["apply", "--file", str(target), "--fit", fit]
-                    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=15.0)
+                    gui_env = _resolve_display_env() or dict(os.environ)
+                    proc = subprocess.run(cmd, capture_output=True, text=True, env=gui_env, timeout=15.0)
                     payload = json.loads(proc.stdout) if proc.stdout.strip().startswith("{") else {"ok": proc.returncode == 0, "message": (proc.stdout + proc.stderr).strip()}
                 except FileNotFoundError as err:
                     self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
@@ -1449,7 +1450,8 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
                     else:
                         self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Provide a valid wallpaper id or https:// url"})
                         return
-                    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=20.0)
+                    gui_env = _resolve_display_env() or dict(os.environ)
+                    proc = subprocess.run(cmd, capture_output=True, text=True, env=gui_env, timeout=20.0)
                     payload = json.loads(proc.stdout) if proc.stdout.strip().startswith("{") else {"ok": proc.returncode == 0, "message": (proc.stdout + proc.stderr).strip()}
                 except FileNotFoundError as err:
                     self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
@@ -1676,7 +1678,8 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
                     return
                 try:
                     cmd = resolve_helper("linux/mint/nexus-compat-cli.sh", "nexus-compat-cli") + ["--confirm", "launch", str(resolved)]
-                    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                    gui_env = _resolve_display_env() or dict(os.environ)
+                    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=gui_env, start_new_session=True)
                     self._send_json(HTTPStatus.OK, {"ok": True, "pid": proc.pid, "path": str(resolved)})
                 except (FileNotFoundError, OSError) as err:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(err)})
@@ -1687,7 +1690,8 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
                     self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
                     return
                 try:
-                    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=15.0)
+                    gui_env = _resolve_display_env() or dict(os.environ)
+                    proc = subprocess.run(cmd, capture_output=True, text=True, env=gui_env, timeout=15.0)
                 except subprocess.TimeoutExpired:
                     self._send_json(HTTPStatus.GATEWAY_TIMEOUT, {"error": "Personalisation apply timed out"})
                     return

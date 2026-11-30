@@ -203,9 +203,13 @@ if shutil.which("apt-get"):
 flatpak_updates = None
 if shutil.which("flatpak"):
     try:
-        r = subprocess.run(["flatpak", "remote-ls", "--updates", "--columns=application"], capture_output=True, text=True, timeout=6)
-        if r.returncode == 0:
-            flatpak_updates = len([l for l in r.stdout.splitlines() if l.strip()])
+        installed_fp = subprocess.run(["flatpak", "list", "--app", "--columns=application"], capture_output=True, text=True, timeout=3)
+        if installed_fp.returncode == 0 and not [l for l in installed_fp.stdout.splitlines() if l.strip()]:
+            flatpak_updates = 0
+        else:
+            r = subprocess.run(["flatpak", "remote-ls", "--updates", "--columns=application"], capture_output=True, text=True, timeout=6)
+            if r.returncode == 0:
+                flatpak_updates = len([l for l in r.stdout.splitlines() if l.strip()])
     except Exception:
         pass
 

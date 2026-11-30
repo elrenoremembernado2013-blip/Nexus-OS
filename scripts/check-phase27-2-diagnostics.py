@@ -302,16 +302,73 @@ class Phase272DiagnosticRecoveryTests(unittest.TestCase):
 
         vq = (REPO_ROOT / "linux/test/run-virtual-qualification.sh").read_text(encoding="utf-8")
         self.assertIn("real_window_mapped", vq)
+        self.assertIn('"vm_settings"', vq)
+
+        # Verify compaction keeps b=1 and failure evaluator flags boot-level app/efi/grub failures
+        boot3_data = {
+            "runs": [
+                {
+                    "ram_mib": 4096,
+                    "uefi_boot_success": True,
+                    "live_attempts": 1,
+                    "live_successes": 1,
+                    "install_attempts": 1,
+                    "install_successes": 1,
+                    "installed_boot_attempts": 3,
+                    "installed_boot_successes": 3,
+                    "persistence_verified": True,
+                    "live_reps": [
+                        {
+                            "stages": {"1_post_login": {"used_ram_mib": 400, "available_ram_mib": 3500}},
+                            "screenshots": [(f"s{i}", 90.0) for i in range(10)],
+                        }
+                    ],
+                    "installed_boots": [
+                        {
+                            "boot_num": idx,
+                            "booted_from_vda": True,
+                            "live_iso_absent": True,
+                            "efi_boot_ok": True,
+                            "grub_cfg_ok": True,
+                            "login_success": True,
+                            "graphical_session_success": True,
+                            "application_test_success": (idx != 1),
+                            "screenshots": [{"name": f"shot_{idx}_{j}", "non_black_pct": 85.0} for j in range(12)],
+                        }
+                        for idx in (1, 2, 3)
+                    ],
+                }
+            ]
+        }
+        # Normalize live_reps screenshots shape to dicts as expected by format-ci-diagnostics
+        boot3_data["runs"][0]["live_reps"][0]["screenshots"] = [{"name": f"s{i}", "non_black_pct": 90.0} for i in range(20)]
+        out_lines, out_rc = ci_diag_mod.build_annotations(boot3_data, "cinnamon", vq_rc=1, max_bytes=1200)
+        self.assertEqual(out_rc, 1)
+        summary_line = next(ln for ln in out_lines if "NEXUS-124-cinnamon-4096M::" in ln)
+        summary_obj = json.loads(summary_line.split("::", 2)[2])
+        self.assertEqual(summary_obj["live_mem"]["1_post_login"]["a"], 3500)
+        boot_nums = [b["b"] for b in summary_obj["boots"]]
+        self.assertIn(1, boot_nums, f"b=1 must be preserved under compaction: {boot_nums}")
+        self.assertTrue(any("NEXUS-124-FAIL-DIAG-cinnamon-4096M-BOOT::" in ln for ln in out_lines))
 
     def test_8_polkit_and_installer_safety_intact(self):
         launcher = (REPO_ROOT / "linux/installer/nexus-installer-launcher.sh").read_text(encoding="utf-8")
         self.assertIn("pkexec ubiquity", launcher)
         self.assertNotIn("NOPASSWD", launcher)
 
+        disk_inst = (REPO_ROOT / "linux/installer/nexus-disk-install.sh").read_text(encoding="utf-8")
+        self.assertNotIn("passwd -d", disk_inst)
+        self.assertIn("passwd -l", disk_inst)
+        self.assertIn("SAFETY ABORT: provide --password-file, --password-hash, or --autologin", disk_inst)
+
+        app_js = (REPO_ROOT / "app.js").read_text(encoding="utf-8")
+        self.assertNotIn("strip.innerHTML", app_js)
+
         gt = (REPO_ROOT / "linux/test/nexus-guest-test.py").read_text(encoding="utf-8")
         self.assertIn('"--dry-run"', gt)
         self.assertIn('"launcher_verified": launcher_verified', gt)
         self.assertIn('"polkit_agent_running": polkit_agent_running', gt)
+        self.assertIn('"ecosystems" in r_cs', gt)
 
         audit = subprocess.run(
             ["bash", str(REPO_ROOT / "linux/security/nexus-security-audit.sh"), "--repo-only", "--repo", ".", "--strict"],

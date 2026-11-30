@@ -294,7 +294,7 @@ if [[ "$RUN_BROWSER_BENCH" == true ]]; then
     --install-browsers \
     --expected-boots 1 \
     --final-action poweroff \
-    --timeout-seconds 1200 > "$bdir/browser-prep.json" || true
+    --timeout-seconds 2400 > "$bdir/browser-prep.json" || true
 
   for ram_mb in $BENCH_TIERS; do
     tdir="$bdir/tier-${ram_mb}m"
@@ -410,7 +410,7 @@ print(json.dumps(summary, indent=2))
 PY
 
 if [[ "$STRICT" == true ]]; then
-  python3 - "$TEST_DIR/phase125-summary-${EDITION}.json" <<'PY'
+  python3 - "$TEST_DIR/phase125-results-${EDITION}.json" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8"))
 bad = []

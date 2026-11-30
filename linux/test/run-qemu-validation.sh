@@ -387,7 +387,11 @@ PY
 
     rep_idle="$idle_sec"
     if (( rep > 1 )); then
-      rep_idle=20
+      if (( ram_mb <= 512 )); then
+        rep_idle=35
+      else
+        rep_idle=20
+      fi
     fi
     install_flag=()
     timeout_sec=$(( rep_idle + 720 ))

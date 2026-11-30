@@ -317,12 +317,14 @@ if apt_ok:
                 apt_up.append({"id": parts[1], "detail": line[5:].strip(), "source": "apt"})
 fp_ok = shutil.which("flatpak") is not None
 if fp_ok:
-    r = subprocess.run(["flatpak", "remote-ls", "--updates", "--columns=application,version,origin"], capture_output=True, text=True, timeout=8)
-    if r.returncode == 0:
-        for line in r.stdout.splitlines():
-            cols = line.split("\t")
-            if cols and cols[0].strip():
-                fp_up.append({"id": cols[0].strip(), "version": cols[1].strip() if len(cols) > 1 else "", "origin": cols[2].strip() if len(cols) > 2 else "", "source": "flatpak"})
+    installed_fp = subprocess.run(["flatpak", "list", "--app", "--columns=application"], capture_output=True, text=True, timeout=3)
+    if installed_fp.returncode != 0 or [l for l in installed_fp.stdout.splitlines() if l.strip()]:
+        r = subprocess.run(["flatpak", "remote-ls", "--updates", "--columns=application,version,origin"], capture_output=True, text=True, timeout=8)
+        if r.returncode == 0:
+            for line in r.stdout.splitlines():
+                cols = line.split("\t")
+                if cols and cols[0].strip():
+                    fp_up.append({"id": cols[0].strip(), "version": cols[1].strip() if len(cols) > 1 else "", "origin": cols[2].strip() if len(cols) > 2 else "", "source": "flatpak"})
 print(json.dumps({"apt_available": apt_ok, "flatpak_available": fp_ok, "apt": apt_up, "flatpak": fp_up, "total": len(apt_up) + len(fp_up)}, indent=2))
 PY
       exit 0

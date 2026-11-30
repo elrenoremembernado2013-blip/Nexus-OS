@@ -212,6 +212,7 @@ vm_specs = [
     ("vm_installed_boot", "Installed system boot (ISO removed)"),
     ("vm_desktop_launch", "Desktop session launch"),
     ("vm_terminal", "Terminal application launch"),
+    ("vm_settings", "Settings application launch"),
     ("vm_network", "Network connectivity (NetworkManager)"),
     ("vm_app_launch", "Core application launch (file manager / multi-app)"),
     ("vm_update_status", "Update status (APT / unattended-upgrades)"),

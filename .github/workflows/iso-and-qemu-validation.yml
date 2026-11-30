@@ -340,6 +340,19 @@ jobs:
           set -e
           if [ "$vq_rc" -ne 0 ]; then
             echo "::warning title=NEXUS-VQ-RC-${{ matrix.job_slug }}::run-virtual-qualification.sh exited rc=${vq_rc}"
+            python3 - "build/qemu-test/virtual-qualification-${{ matrix.edition }}.json" "${{ matrix.job_slug }}" <<'PY' || true
+          import json, pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          slug = sys.argv[2]
+          if p.is_file():
+              vq = json.loads(p.read_text(encoding="utf-8"))
+              failed = [
+                  f"{c.get('id')}={c.get('evidence')}"
+                  for c in (vq.get("checks") or [])
+                  if c.get("status") == "FAIL"
+              ]
+              print(f"::error title=NEXUS-VQ-FAIL-{slug}::Failed VQ checks: " + "; ".join(failed[:12])[:1500])
+          PY
           fi
           python3 - "build/qemu-test/qemu-results-${{ matrix.edition }}.json" "${{ matrix.job_slug }}" "$vq_rc" <<'PY'
           import json, sys

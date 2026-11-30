@@ -164,12 +164,18 @@ if [[ "$DRY_RUN" == true || "$YES_ERASE" == false ]]; then
   exit 2
 fi
 
+if [[ -z "$PASSWORD_FILE" && -z "$PASSWORD_HASH" && "$AUTOLOGIN" == false ]]; then
+  echo 'SAFETY ABORT: provide --password-file, --password-hash, or --autologin when installing.' >&2
+  exit 2
+fi
+
 [[ "$(id -u)" -eq 0 ]] || { echo 'Installation requires root privileges (sudo).' >&2; exit 1; }
 [[ -b "$DISK" ]] || { printf 'Target is not a block device: %s\n' "$DISK" >&2; exit 1; }
 
 # Safety check: refuse if target disk holds /, /rofs, /cdrom, or any active host mount
 disk_mountpoints="$(lsblk -n -o MOUNTPOINT "$DISK" 2>/dev/null || true)"
 if grep -qE '^(/|/rofs|/cdrom|/boot|/home)$' <<< "$disk_mountpoints"; then
+  printf 'SAFETY ABORT: %s contains active system/host mountpoints.\n' "$DISK" >&2
   exit 1
 fi
 disk_type="$(lsblk -n -d -o TYPE "$DISK" 2>/dev/null || true)"
@@ -608,7 +614,7 @@ fi
 if [[ -n "$PASSWORD_HASH" ]]; then
   printf '%s:%s\n' "$USERNAME_NEW" "$PASSWORD_HASH" | chroot "$TARGET" /usr/sbin/chpasswd -e
 else
-  chroot "$TARGET" /usr/bin/passwd -d "$USERNAME_NEW" >/dev/null 2>&1 || true
+  chroot "$TARGET" /usr/bin/passwd -l "$USERNAME_NEW" >/dev/null 2>&1 || true
 fi
 
 if [[ "$AUTOLOGIN" == true ]]; then

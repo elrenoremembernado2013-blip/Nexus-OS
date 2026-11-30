@@ -91,6 +91,10 @@ elif [[ "$EDITION" == "lite-lxqt" ]]; then
   install -m 0644 "$REPO_ROOT/linux/lite/lxqt/wallpaper-nexus-obsidian.png" "$SQUASH_ROOT/usr/local/share/nexus-os/lite/wallpaper-nexus-obsidian.png"
   install -m 0644 "$REPO_ROOT/docs/NEXUS_LITE.md" "$SQUASH_ROOT/usr/local/share/nexus-os/docs/NEXUS_LITE.md"
 else
+  if [[ "$EDITION" == "xfce" ]]; then
+    install -d -m 0755 "$SQUASH_ROOT/usr/local/share/nexus-os/xfce"
+    install -m 0644 "$REPO_ROOT/linux/xfce/nexus-dark.css" "$SQUASH_ROOT/usr/local/share/nexus-os/xfce/nexus-dark.css"
+  fi
   install -d -m 0755 "$SQUASH_ROOT/usr/local/share/nexus-os/cinnamon"
   cp -a "$REPO_ROOT/linux/cinnamon/." "$SQUASH_ROOT/usr/local/share/nexus-os/cinnamon/"
 fi

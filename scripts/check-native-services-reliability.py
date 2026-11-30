@@ -561,6 +561,20 @@ def test_phase15_four_edition_service_parity(bridge) -> None:
         finally:
             srv.close()
 
+    # 8. Bridge compat status schema matches nexus-compat-cli output ("ecosystems") and TerminalSessionManager handles empty LANG
+    compat_res = subprocess.run(
+        ["bash", str(REPO_ROOT / "linux" / "mint" / "nexus-compat-cli.sh"), "status"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    compat_payload = json.loads(compat_res.stdout)
+    assert isinstance(compat_payload.get("ecosystems"), dict), compat_payload
+
+    bridge_src = BRIDGE_PATH.read_text(encoding="utf-8")
+    assert 'os.environ.get("LANG") or "C.UTF-8"' in bridge_src
+    assert bridge_src.count("gui_env = _resolve_display_env() or dict(os.environ)") >= 4
+
     print("PASS Phase 15 4-edition bridge packaging, systemd unit, runtime token, Gaming Hub, and tool parity tests")
 
 

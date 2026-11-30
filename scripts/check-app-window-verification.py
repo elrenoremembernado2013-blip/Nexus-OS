@@ -130,7 +130,8 @@ finally:
     MODULE.is_window_viewable = orig_viewable
 
 # TCG app-map timeouts must allow realistic cold-start windows without weakening verification.
-assert MODULE.compute_app_wait_seconds("live", 512) == 60
+assert MODULE.compute_app_wait_seconds("live", 512) == 90
+assert MODULE.compute_app_wait_seconds("live", 1024) == 60
 assert MODULE.compute_app_wait_seconds("installed", 2048) == 60
 assert MODULE.compute_app_wait_seconds("installed", 4096) == 45
 

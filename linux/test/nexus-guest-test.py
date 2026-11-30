@@ -227,6 +227,8 @@ def is_real_app_window(sess, line, keywords):
 def compute_app_wait_seconds(mode, ram_total_mib, override_sec=None):
     if override_sec is not None:
         return max(10, int(override_sec))
+    if mode == "live" and ram_total_mib and int(ram_total_mib) <= 700:
+        return 90
     if mode == "live" or (ram_total_mib and int(ram_total_mib) <= 2200):
         return 60
     return 45
@@ -876,7 +878,7 @@ def check_native_services(sess, edition):
             }
 
         # 9. Security & Privacy actual status (read-only, never modifies firewall)
-        c_sec, r_sec = http_json(f"{bridge_url}/api/security/status", method="GET", token=bridge_token, timeout=15)
+        c_sec, r_sec = http_json(f"{bridge_url}/api/security/status", method="GET", token=bridge_token, timeout=18)
         if c_sec == 200 and isinstance(r_sec, dict):
             svc_result["security_status_ok"] = bool(
                 isinstance(r_sec.get("firewall"), dict)
@@ -891,11 +893,15 @@ def check_native_services(sess, edition):
                 "disk_encryption": (r_sec.get("disk_encryption") or {}).get("status"),
                 "user": (r_sec.get("account") or {}).get("user"),
             }
+        else:
+            svc_result["security_status_code"] = c_sec
 
         # 9b. Control Centre status & notifications integration
-        c_cc, r_cc = http_json(f"{bridge_url}/api/control-centre", method="GET", token=bridge_token, timeout=10)
+        c_cc, r_cc = http_json(f"{bridge_url}/api/control-centre", method="GET", token=bridge_token, timeout=18)
         if c_cc == 200 and isinstance(r_cc, dict):
             svc_result["control_centre_ok"] = bool("do_not_disturb" in r_cc or "network" in r_cc or "sound" in r_cc or "ok" in r_cc)
+        else:
+            svc_result["control_centre_code"] = c_cc
 
         # 9c. $HOME-jailed File Manager CRUD + 403 out-of-$HOME confinement
         c_fl, r_fl = http_json(f"{bridge_url}/api/files/list", method="GET", token=bridge_token, timeout=10)
@@ -928,17 +934,19 @@ def check_native_services(sess, edition):
             svc_result["perf_ok"] = bool("memory" in r_pf or "low_resource_mode" in r_pf or "disk" in r_pf)
 
         # 9f. Hardware Compatibility Centre inventory + redacted diagnostics
-        c_hw1, r_hw1 = http_json(f"{bridge_url}/api/hardware/inventory", method="GET", token=bridge_token, timeout=15)
-        c_hw2, r_hw2 = http_json(f"{bridge_url}/api/hardware/diagnostics", method="GET", token=bridge_token, timeout=15)
+        c_hw1, r_hw1 = http_json(f"{bridge_url}/api/hardware/inventory", method="GET", token=bridge_token, timeout=22)
+        c_hw2, r_hw2 = http_json(f"{bridge_url}/api/hardware/diagnostics", method="GET", token=bridge_token, timeout=28)
         svc_result["hw_ok"] = bool(c_hw1 == 200 and isinstance(r_hw1, dict) and c_hw2 == 200 and isinstance(r_hw2, dict) and r_hw2.get("privacy_redacted") is True)
+        if not svc_result["hw_ok"]:
+            svc_result["hw_codes"] = [c_hw1, c_hw2]
 
         # 9g. NEXUS Compatibility Centre status, catalog & security checks
-        c_cs, r_cs = http_json(f"{bridge_url}/api/compat/status", method="GET", token=bridge_token, timeout=10)
-        c_ccat, r_ccat = http_json(f"{bridge_url}/api/compat/catalog", method="GET", token=bridge_token, timeout=10)
+        c_cs, r_cs = http_json(f"{bridge_url}/api/compat/status", method="GET", token=bridge_token, timeout=12)
+        c_ccat, r_ccat = http_json(f"{bridge_url}/api/compat/catalog", method="GET", token=bridge_token, timeout=12)
         c_ci, _ = http_json(f"{bridge_url}/api/compat/inspect?path=/etc/passwd", method="GET", token=bridge_token, timeout=10)
         c_cl, _ = http_json(f"{bridge_url}/api/compat/launch", method="POST", token=bridge_token, body={"path": "nope.exe"})
         svc_result["compat_ok"] = bool(
-            c_cs == 200 and isinstance(r_cs, dict) and "runtimes" in r_cs
+            c_cs == 200 and isinstance(r_cs, dict) and ("ecosystems" in r_cs or "runtimes" in r_cs)
             and c_ccat == 200 and isinstance(r_ccat, dict) and len(r_ccat.get("entries") or []) > 0
             and c_ci == 403 and c_cl == 400
         )
@@ -948,11 +956,13 @@ def check_native_services(sess, edition):
     cc_bin = shutil.which("nexus-control-centre")
     if wp_bin and cc_bin:
         try:
-            wres = run_as_user_capture(sess, [wp_bin, "list"], timeout=10)
-            cres = run_as_user_capture(sess, [cc_bin, "status"], timeout=10)
+            wres = run_as_user_capture(sess, [wp_bin, "list"], timeout=15)
+            cres = run_as_user_capture(sess, [cc_bin, "status"], timeout=18)
             svc_result["wallpaper_cli_ok"] = (wres.returncode == 0 and cres.returncode == 0)
-        except Exception:
-            pass
+            if not svc_result["wallpaper_cli_ok"]:
+                svc_result["wallpaper_cli_rcs"] = [wres.returncode, cres.returncode]
+        except Exception as exc:
+            svc_result["wallpaper_cli_error"] = str(exc)
     store_bin = shutil.which("nexus-store-cli")
     if store_bin:
         try:
@@ -2073,12 +2083,21 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num):
         persistence = verify_persistence(sess, boot_num, edition)
 
         if install_browsers and boot_num == 1:
-            subprocess.run(["apt-get", "update"], capture_output=True, text=True, timeout=300)
-            bres = subprocess.run(
-                ["apt-get", "install", "-y", "--no-install-recommends", "falkon", "firefox"],
-                capture_output=True, text=True, timeout=600,
-            )
-            installed_checks["browsers_installed_rc"] = bres.returncode
+            missing_browsers = [pkg for pkg in ("falkon", "firefox") if not shutil.which(pkg)]
+            if missing_browsers:
+                upd = subprocess.run(["apt-get", "update"], capture_output=True, text=True, timeout=300)
+                bres = subprocess.run(
+                    ["apt-get", "install", "-y", "--no-install-recommends", *missing_browsers],
+                    capture_output=True, text=True, timeout=1200,
+                )
+                installed_checks["apt_update_rc"] = upd.returncode
+                installed_checks["browsers_requested"] = missing_browsers
+                installed_checks["browsers_installed_rc"] = bres.returncode
+                if bres.returncode != 0:
+                    installed_checks["browsers_err_tail"] = (bres.stderr or bres.stdout).splitlines()[-10:]
+            else:
+                installed_checks["browsers_requested"] = []
+                installed_checks["browsers_installed_rc"] = 0
             installed_checks["falkon_bin"] = bool(shutil.which("falkon"))
             installed_checks["firefox_bin"] = bool(shutil.which("firefox"))
 

@@ -94,23 +94,38 @@ def _encode_bounded_json(payload, max_bytes=DEFAULT_MAX_BYTES):
             if isinstance(shrunk.get(list_key), list):
                 while len(shrunk[list_key]) > 2 and len(json.dumps(shrunk, separators=(",", ":")).encode("utf-8")) > max_bytes:
                     shrunk[list_key] = shrunk[list_key][1:]
+        if isinstance(shrunk.get("live_shots"), list) and len(json.dumps(shrunk, separators=(",", ":")).encode("utf-8")) > max_bytes:
+            shrunk["live_shots"] = []
         if isinstance(shrunk.get("boots"), list):
             for b in shrunk["boots"]:
+                if isinstance(b.get("shots"), list) and len(json.dumps(shrunk, separators=(",", ":")).encode("utf-8")) > max_bytes:
+                    b["shots"] = []
                 for lk in ("journal_err_sample", "failed_systemd_units_sample", "systemd_user_failed_sample"):
                     if isinstance(b.get(lk), list) and len(b[lk]) > 4:
                         b[lk] = b[lk][:4]
                 if len(json.dumps(shrunk, separators=(",", ":")).encode("utf-8")) <= max_bytes:
                     break
+        if isinstance(shrunk.get("live_mem"), dict) and len(json.dumps(shrunk, separators=(",", ":")).encode("utf-8")) > max_bytes:
+            for k in list(shrunk["live_mem"].keys()):
+                if k not in ("1_post_login", "3_idle", "7_post_close"):
+                    shrunk["live_mem"].pop(k, None)
         encoded = json.dumps(shrunk, separators=(",", ":"))
         if len(encoded.encode("utf-8")) <= max_bytes:
             return encoded
 
         # Final cap: truncate longest string/list items while keeping valid JSON
         for k, v in list(shrunk.items()):
+            if k == "boots":
+                continue
             if isinstance(v, list) and len(v) > 2:
                 shrunk[k] = v[-2:]
             elif isinstance(v, str) and len(v) > 200:
                 shrunk[k] = v[-200:]
+            encoded = json.dumps(shrunk, separators=(",", ":"))
+            if len(encoded.encode("utf-8")) <= max_bytes:
+                return encoded
+        if isinstance(shrunk.get("boots"), list) and len(shrunk["boots"]) > 2:
+            shrunk["boots"] = shrunk["boots"][:1] + shrunk["boots"][-1:]
             encoded = json.dumps(shrunk, separators=(",", ":"))
             if len(encoded.encode("utf-8")) <= max_bytes:
                 return encoded
@@ -150,9 +165,16 @@ def evaluate_run_failures(data):
             if r.get("installed_boot_attempts", 0) >= 2 and not r.get("persistence_verified"):
                 reasons.append("persistence")
             for b in r.get("installed_boots") or []:
+                bnum = b.get("boot_num")
                 fu = (b.get("installed_checks") or {}).get("failed_systemd_units", 0)
                 if fu:
-                    reasons.append(f"boot{b.get('boot_num')}_failed_units:{fu}")
+                    reasons.append(f"boot{bnum}_failed_units:{fu}")
+                if b.get("application_test_success") is False:
+                    reasons.append(f"boot{bnum}_apps")
+                if b.get("efi_boot_ok") is False:
+                    reasons.append(f"boot{bnum}_efi")
+                if b.get("grub_cfg_ok") is False:
+                    reasons.append(f"boot{bnum}_grub")
         bi = r.get("bios_install_test")
         if bi and not (bi.get("install_success") and bi.get("installed_boot_ok")):
             reasons.append(f"bios_install(inst={bi.get('install_success')},boot={bi.get('installed_boot_ok')})")
@@ -180,7 +202,7 @@ def build_annotations(data, slug, vq_rc=0, max_bytes=DEFAULT_MAX_BYTES):
         live_mem = {
             k: {
                 "u": v.get("used_ram_mib"),
-                "a": v.get("avail_ram_mib"),
+                "a": v.get("available_ram_mib") if "available_ram_mib" in v else v.get("avail_ram_mib"),
                 "c": v.get("cached_mib"),
                 "sw": v.get("swap_used_mib"),
                 "cpu": v.get("cpu_usage_pct"),
@@ -253,7 +275,7 @@ def build_annotations(data, slug, vq_rc=0, max_bytes=DEFAULT_MAX_BYTES):
 
         # Separate bounded, redacted failure diagnostic annotations
         reasons = per_run_reasons.get(ram) or []
-        has_boot_diag = bool(reasons) or any(
+        has_boot_diag = bool(reasons) or (vq_rc != 0) or any(
             ((b.get("installed_checks") or {}).get("failed_systemd_units", 0) > 0)
             or ((b.get("installed_checks") or {}).get("journal_err_count", 0) > 0)
             for b in iboot

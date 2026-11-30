@@ -405,7 +405,12 @@
       if (brightnessLabel) brightnessLabel.textContent = "Preview brightness";
       delete brightness.dataset.nativeBacklight;
       if (subtitle) subtitle.textContent = "Quick settings";
-      if (strip) strip.innerHTML = '<span class="cc-pill">Browser Preview · Local UI controls</span>';
+      if (strip) {
+        const previewPill = document.createElement("span");
+        previewPill.className = "cc-pill";
+        previewPill.textContent = "Browser Preview · Local UI controls";
+        strip.replaceChildren(previewPill);
+      }
       if (foot) foot.textContent = "Brightness changes this desktop preview. Wi-Fi, Bluetooth, audio and system power need native services.";
       return;
     }
@@ -459,23 +464,29 @@
       }
     }
     if (strip) {
+      const makePill = (text, extraClass = "") => {
+        const el = document.createElement("span");
+        el.className = extraClass ? `cc-pill ${extraClass}` : "cc-pill";
+        el.textContent = String(text);
+        return el;
+      };
       const pills = [];
       if (status.battery?.supported ?? status.battery?.available) {
-        pills.push(`<span class="cc-pill">Battery ${status.battery.percent ?? "?"}% (${status.battery.status || "unknown"})</span>`);
+        pills.push(makePill(`Battery ${status.battery.percent ?? "?"}% (${status.battery.status || "unknown"})`));
       } else {
-        pills.push('<span class="cc-pill muted">AC / No battery</span>');
+        pills.push(makePill("AC / No battery", "muted"));
       }
       if (status.network?.connected) {
-        pills.push(`<span class="cc-pill">${status.network.status_text || status.network.detail || "Online"}</span>`);
+        pills.push(makePill(status.network.status_text || status.network.detail || "Online"));
       }
       const updCount = status.updates?.upgradable_count ?? status.updates?.upgradable_apt;
       if (status.updates?.apt_available || status.updates?.available || updCount != null) {
-        pills.push(`<span class="cc-pill">${updCount ?? 0} updates</span>`);
+        pills.push(makePill(`${updCount ?? 0} updates`));
       }
       if (status.security?.firewall) {
-        pills.push(`<span class="cc-pill">UFW: ${status.security.firewall}</span>`);
+        pills.push(makePill(`UFW: ${status.security.firewall}`));
       }
-      strip.innerHTML = pills.join("");
+      strip.replaceChildren(...pills);
     }
     const dndTile = $('[data-toggle="dnd"]');
     if (dndTile && typeof status.notifications?.dnd === "boolean") {

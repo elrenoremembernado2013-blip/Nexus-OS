@@ -315,25 +315,30 @@ notifications = {
 # 7. Security & Updates summary
 sec_data = {}
 if Path(security_cli).is_file():
-    rc, out, _ = run(["bash", security_cli, "status"], timeout=5.0)
+    rc, out, _ = run(["bash", security_cli, "status"], timeout=8.0)
     if rc == 0 and out:
         try:
             sec_data = json.loads(out)
         except Exception:
             pass
 
+sec_upd = sec_data.get("security_updates") or {}
 apt_avail = bool(shutil.which("apt-get") and shutil.which("dpkg-query"))
-upgradable_count = None
-if apt_avail:
+upgradable_count = sec_upd.get("apt_upgradable")
+if upgradable_count is None and apt_avail:
     rc, out, _ = run(["apt-get", "-s", "-q", "upgrade"], timeout=5.0)
     if rc == 0:
         upgradable_count = sum(1 for line in out.splitlines() if line.startswith("Inst "))
 
-flatpak_updates_count = None
-if shutil.which("flatpak"):
-    rc, out, _ = run(["flatpak", "remote-ls", "--updates", "--columns=application"], timeout=4.0)
-    if rc == 0:
-        flatpak_updates_count = len([l for l in out.splitlines() if l.strip()])
+flatpak_updates_count = sec_upd.get("flatpak_updates")
+if flatpak_updates_count is None and shutil.which("flatpak"):
+    rc_fp, out_fp, _ = run(["flatpak", "list", "--app", "--columns=application"], timeout=3.0)
+    if rc_fp == 0 and not [l for l in out_fp.splitlines() if l.strip()]:
+        flatpak_updates_count = 0
+    else:
+        rc, out, _ = run(["flatpak", "remote-ls", "--updates", "--columns=application"], timeout=4.0)
+        if rc == 0:
+            flatpak_updates_count = len([l for l in out.splitlines() if l.strip()])
 
 updates = {
     "apt_available": apt_avail,
