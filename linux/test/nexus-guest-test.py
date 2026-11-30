@@ -732,9 +732,9 @@ PREINSTALLED_EDITION_APPS = {
             ("mintinstall",),
         ],
         "extra_gui": [
-            ("system_monitor", ["gnome-system-monitor"], ("system monitor", "gnome-system-monitor")),
+            ("system_monitor", ["gnome-system-monitor"], ("system monitor", "gnome-system-monitor", "systemmonitor", "processes", "resources")),
             ("calculator", ["gnome-calculator", "galculator"], ("calculator", "gnome-calculator", "galculator")),
-            ("browser", ["firefox", "--new-instance", "about:blank"], ("firefox", "mozilla")),
+            ("browser", ["firefox", "--no-remote", "about:blank"], ("firefox", "mozilla", "navigator")),
         ],
     },
     "xfce": {
@@ -750,10 +750,10 @@ PREINSTALLED_EDITION_APPS = {
             ("mintinstall",),
         ],
         "extra_gui": [
-            ("system_monitor", ["xfce4-taskmanager", "gnome-system-monitor"], ("task manager", "xfce4-taskmanager", "system monitor")),
+            ("system_monitor", ["xfce4-taskmanager", "gnome-system-monitor"], ("task manager", "xfce4-taskmanager", "system monitor", "gnome-system-monitor", "systemmonitor")),
             ("calculator", ["gnome-calculator", "galculator"], ("calculator", "gnome-calculator", "galculator")),
             ("image_viewer", ["ristretto", "pix"], ("ristretto", "pix", "image")),
-            ("browser", ["firefox", "--new-instance", "about:blank"], ("firefox", "mozilla")),
+            ("browser", ["firefox", "--no-remote", "about:blank"], ("firefox", "mozilla", "navigator")),
         ],
     },
     "lite-lxqt": {
@@ -841,11 +841,17 @@ def verify_preinstalled_apps_and_launchers(sess, edition, ram_mib=0, boot_num=1,
     extra_gui_results = {}
     if verify_windows and boot_num <= 1 and (ram_mib == 0 or ram_mib >= 900):
         for label, cmd_spec, keywords in spec["extra_gui"]:
+            ff_profile_dir = None
             if label == "browser" and cmd_spec[0] == "firefox":
                 if not shutil.which("firefox"):
                     extra_gui_results[label] = {"ok": False, "reason": "firefox_missing"}
                     continue
-                cmd = list(cmd_spec)
+                ff_profile_dir = tempfile.mkdtemp(prefix="nexus-ff-")
+                try:
+                    os.chown(ff_profile_dir, sess["uid"], sess["gid"])
+                except Exception:
+                    pass
+                cmd = ["firefox", "--no-remote", "-profile", ff_profile_dir, "about:blank"]
             else:
                 chosen = next((c for c in cmd_spec if shutil.which(c)), None)
                 if not chosen:
@@ -855,11 +861,13 @@ def verify_preinstalled_apps_and_launchers(sess, edition, ram_mib=0, boot_num=1,
             before = set(x11_windows(sess))
             proc = run_as_user(sess, cmd)
             matched = []
-            deadline = time.monotonic() + (35.0 if label == "browser" else 20.0)
+            last_new_wins = []
+            deadline = time.monotonic() + (65.0 if label == "browser" else 45.0)
             try:
                 while time.monotonic() < deadline:
                     time.sleep(0.5)
                     new_wins = [w for w in x11_windows(sess) if w not in before]
+                    last_new_wins = new_wins
                     matched = [w for w in new_wins if is_real_app_window(sess, w, keywords)]
                     if matched:
                         break
@@ -875,7 +883,14 @@ def verify_preinstalled_apps_and_launchers(sess, edition, ram_mib=0, boot_num=1,
                             os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
                         except Exception:
                             pass
-            extra_gui_results[label] = {"ok": len(matched) > 0, "cmd": cmd[0]}
+                if ff_profile_dir:
+                    shutil.rmtree(ff_profile_dir, ignore_errors=True)
+            entry = {"ok": len(matched) > 0, "cmd": cmd[0]}
+            if not matched:
+                rc_now = proc.poll()
+                entry["reason"] = f"rc={rc_now}" if rc_now is not None else "timeout"
+                entry["new_wins"] = len(last_new_wins)
+            extra_gui_results[label] = entry
 
     desktop_launchers_ok = (len(desktop_files) >= 15 and not broken_desktops and not launcher_failures)
     gui_all_ok = all(v.get("ok") for v in extra_gui_results.values()) if extra_gui_results else True

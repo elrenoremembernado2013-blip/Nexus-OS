@@ -813,9 +813,16 @@ def test_phase29_cross_edition_efficiency_and_app_parity() -> None:
         text = (REPO_ROOT / "linux" / "config" / pkg_file).read_text(encoding="utf-8")
         assert "core:zram-tools" in text, f"{pkg_file} missing core:zram-tools"
 
-    # 2. Cinnamon/XFCE provisioner configures zramswap (zstd)
-    prov = (REPO_ROOT / "linux" / "mint" / "provision-nexus-guest.sh").read_text(encoding="utf-8")
-    assert "/etc/default/zramswap" in prov and "ALGO=zstd" in prov
+    # 2. All 4 edition provisioners configure zramswap (zstd) and fwupd 512M/VM protection
+    for prov_rel in (
+        "linux/mint/provision-nexus-guest.sh",
+        "linux/lite/provision-nexus-lite.sh",
+        "linux/lite/scripts/provision-nexus-lite-lxqt.sh",
+    ):
+        prov_txt = (REPO_ROOT / prov_rel).read_text(encoding="utf-8")
+        assert "/etc/default/zramswap" in prov_txt and "ALGO=zstd" in prov_txt, prov_rel
+        assert "fwupd-refresh.service" in prov_txt and "fwupd.service" in prov_txt, prov_rel
+        assert "ConditionMemory=>=1024M" in prov_txt, prov_rel
 
     # 3. Lite Openbox menu exposes gpicview, Quantum, Performance, and Compatibility entries
     menu_xml = (REPO_ROOT / "linux" / "lite" / "openbox" / "menu.xml").read_text(encoding="utf-8")

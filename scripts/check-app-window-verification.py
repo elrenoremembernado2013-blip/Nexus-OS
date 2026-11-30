@@ -218,10 +218,12 @@ assert "OOMScoreAdjust=-500" in hook_src
 rqv_src = (ROOT / "linux" / "test" / "run-qemu-validation.sh").read_text(encoding="utf-8")
 assert "rep_idle=60" in rqv_src
 
-# Cinnamon/XFCE provisioning must skip fwupd-refresh.service in virtual machines cleanly
+# Cinnamon/XFCE provisioning must skip fwupd-refresh.service & fwupd.service in VMs and <1 GiB PCs cleanly
 prov_src = (ROOT / "linux" / "mint" / "provision-nexus-guest.sh").read_text(encoding="utf-8")
-assert "fwupd-refresh.service.d/10-nexus-vm-skip.conf" in prov_src
+assert "fwupd-refresh.service" in prov_src and "fwupd.service" in prov_src
+assert "10-nexus-vm-skip.conf" in prov_src
 assert "ConditionVirtualization=no" in prov_src
+assert "ConditionMemory=>=1024M" in prov_src
 
 # Full preinstalled app parity map covers all 4 editions & checks candidate binaries cleanly
 assert set(MODULE.PREINSTALLED_EDITION_APPS.keys()) == {"cinnamon", "xfce", "lite-lxqt", "lite"}

@@ -272,6 +272,18 @@ NEXUS_DESKTOP="lxqt"
 NEXUS_WINDOW_MANAGER="openbox"
 META
   chmod 0644 /etc/nexus-os-release
+
+  if [[ -d /etc/systemd/system ]]; then
+    for fw_unit in fwupd-refresh.service fwupd.service; do
+      install -d -m 0755 "/etc/systemd/system/${fw_unit}.d"
+      cat > "/etc/systemd/system/${fw_unit}.d/10-nexus-vm-skip.conf" <<'DROPIN'
+[Unit]
+ConditionVirtualization=no
+ConditionMemory=>=1024M
+DROPIN
+      chmod 0644 "/etc/systemd/system/${fw_unit}.d/10-nexus-vm-skip.conf"
+    done
+  fi
 fi
 
 echo 'NEXUS Lite LXQt provisioning complete.'

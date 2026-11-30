@@ -276,14 +276,17 @@ if [[ "$AUTOSTART_FIRSTBOOT" == true ]]; then
 fi
 
 if [[ "$DRY_RUN" == true ]]; then
-  printf '[dry-run] Configure fwupd-refresh.service drop-in (ConditionVirtualization=no) for VM boots\n'
+  printf '[dry-run] Configure fwupd-refresh.service and fwupd.service drop-ins (ConditionVirtualization=no, ConditionMemory=>=1024M)\n'
 elif [[ -d /etc/systemd/system ]]; then
-  install -d -m 0755 /etc/systemd/system/fwupd-refresh.service.d
-  cat > /etc/systemd/system/fwupd-refresh.service.d/10-nexus-vm-skip.conf <<'DROPIN'
+  for fw_unit in fwupd-refresh.service fwupd.service; do
+    install -d -m 0755 "/etc/systemd/system/${fw_unit}.d"
+    cat > "/etc/systemd/system/${fw_unit}.d/10-nexus-vm-skip.conf" <<'DROPIN'
 [Unit]
 ConditionVirtualization=no
+ConditionMemory=>=1024M
 DROPIN
-  chmod 0644 /etc/systemd/system/fwupd-refresh.service.d/10-nexus-vm-skip.conf
+    chmod 0644 "/etc/systemd/system/${fw_unit}.d/10-nexus-vm-skip.conf"
+  done
 fi
 
 echo 'NEXUS guest provisioning complete. Run nexus-firstboot as your regular desktop user.'
