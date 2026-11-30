@@ -387,7 +387,9 @@ PY
 
     rep_idle="$idle_sec"
     if (( rep > 1 )); then
-      if (( ram_mb <= 512 )); then
+      if [[ "$EDITION" == "cinnamon" || "$EDITION" == "xfce" ]]; then
+        rep_idle=60
+      elif (( ram_mb <= 512 )); then
         rep_idle=35
       else
         rep_idle=20
@@ -604,6 +606,9 @@ for rep_file in sorted(live_runs_dir.glob("rep-*/live-result.json")):
         "desktop_failed": ld.get("desktop_failed"),
         "agent_error": gr.get("agent_error"),
         "failure_reason": ld.get("failure_reason"),
+        "failure_category": ld.get("failure_category"),
+        "vm_exited_cleanly": ld.get("vm_exited_cleanly"),
+        "serial_tail": ld.get("serial_tail"),
     })
 
 installed_boots = []

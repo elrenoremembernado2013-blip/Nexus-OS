@@ -33,6 +33,7 @@ After=systemd-user-sessions.service lightdm.service NetworkManager.service
 
 [Service]
 Type=simple
+OOMScoreAdjust=-500
 ExecStart=/usr/bin/python3 /usr/local/libexec/nexus-test/nexus-guest-test.py
 StandardOutput=journal
 StandardError=journal

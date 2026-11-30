@@ -326,6 +326,13 @@ def build_annotations(data, slug, vq_rc=0, max_bytes=DEFAULT_MAX_BYTES):
                         lr_entry["agent_error"] = _trim_lines([str(lr["agent_error"])], max_lines=1, max_chars=240)[0]
                     if lr.get("failure_reason"):
                         lr_entry["failure_reason"] = str(lr["failure_reason"])[:120]
+                    if lr.get("failure_category"):
+                        lr_entry["failure_category"] = str(lr["failure_category"])[:120]
+                    if not lr.get("login_success"):
+                        if lr.get("vm_exited_cleanly") is not None:
+                            lr_entry["vm_exited_cleanly"] = lr.get("vm_exited_cleanly")
+                        if lr.get("serial_tail"):
+                            lr_entry["serial_tail"] = _trim_lines(lr.get("serial_tail") or [], max_lines=8, max_chars=160)
                     failed_apps = _compact_failed_apps(lr.get("apps"))
                     if failed_apps and not lr.get("application_test_success"):
                         lr_entry["apps_diag"] = failed_apps

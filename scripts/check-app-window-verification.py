@@ -132,6 +132,7 @@ finally:
 # TCG app-map timeouts must allow realistic cold-start windows without weakening verification.
 assert MODULE.compute_app_wait_seconds("live", 512) == 90
 assert MODULE.compute_app_wait_seconds("live", 1024) == 60
+assert MODULE.compute_app_wait_seconds("live", 4096) == 90
 assert MODULE.compute_app_wait_seconds("installed", 2048) == 60
 assert MODULE.compute_app_wait_seconds("installed", 4096) == 45
 
@@ -200,11 +201,22 @@ assert rep_with_inst["install_report"]["executed"] is True
 
 # Live-rep agent_error must surface in NEXUS-124-FAIL-DIAG-*-BOOT annotations
 diag_data["runs"][0]["live_reps"][0]["agent_error"] = "xwininfo timed out password=secretvalue"
+diag_data["runs"][0]["live_reps"][0]["login_success"] = False
+diag_data["runs"][0]["live_reps"][0]["failure_category"] = "agent_disconnected"
+diag_data["runs"][0]["live_reps"][0]["serial_tail"] = ["kernel: booting", "lightdm started token=tok123"]
 lines2, _ = DIAG_MOD.build_annotations(diag_data, "lite-lxqt-512", vq_rc=1)
 boot_diag_lines2 = [ln for ln in lines2 if "NEXUS-124-FAIL-DIAG-lite-lxqt-512-2048M-BOOT::" in ln]
 boot_payload2 = json.loads(boot_diag_lines2[0].split("::", 2)[2])
 assert "xwininfo timed out" in boot_payload2["live_reps"][0]["agent_error"]
+assert boot_payload2["live_reps"][0]["failure_category"] == "agent_disconnected"
+assert "tok123" not in boot_diag_lines2[0]
 assert "secretvalue" not in boot_diag_lines2[0]
+
+# Ephemeral QEMU test agent must stay protected from 512M OOM kills, and Cinnamon/XFCE repeat runs settle 60s
+hook_src = (ROOT / "linux" / "test" / "casper-test-hook.sh").read_text(encoding="utf-8")
+assert "OOMScoreAdjust=-500" in hook_src
+rqv_src = (ROOT / "linux" / "test" / "run-qemu-validation.sh").read_text(encoding="utf-8")
+assert "rep_idle=60" in rqv_src
 
 # Cinnamon/XFCE provisioning must skip fwupd-refresh.service in virtual machines cleanly
 prov_src = (ROOT / "linux" / "mint" / "provision-nexus-guest.sh").read_text(encoding="utf-8")

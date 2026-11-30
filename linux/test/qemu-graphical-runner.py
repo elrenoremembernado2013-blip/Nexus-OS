@@ -374,6 +374,8 @@ def main():
                 try:
                     chunk = vs.recv(65536)
                     if chunk == b"":
+                        if proc.poll() is not None:
+                            break
                         agent_disconnected = True
                         if qmp_ok:
                             current_shots.append(qmp.screendump(out_dir, f"b{cycle_idx}_97_disconnect_screen"))
