@@ -6,5 +6,5 @@ Comment=Run read-only, privacy-preserving hardware compatibility & diagnostics p
 Exec=sh -c "/usr/local/bin/nexus-hw-diagnostics --preview; echo; echo Press Enter to close...; read -r _"
 Icon=computer
 Terminal=true
-Categories=System;Utility;
+Categories=System;
 Keywords=hardware;diagnostics;drivers;wifi;audio;gpu;
