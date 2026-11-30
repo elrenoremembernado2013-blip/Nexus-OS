@@ -504,7 +504,10 @@ perform_action() {
       printf '{"ok":true,"dnd":%s}\n' "$dnd_bool"
       ;;
     *)
-      printf '{"ok":false,"message":"Unknown action type: %s"}\n' "$ACTION_TYPE"
+      python3 - "$ACTION_TYPE" <<'PY'
+import json, sys
+print(json.dumps({"ok": False, "message": f"Unknown action type: {sys.argv[1]}"}))
+PY
       return 2
       ;;
   esac

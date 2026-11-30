@@ -732,6 +732,81 @@ def test_phase28_4_security_and_apt_resilience(bridge) -> None:
     print("PASS Phase 28.4 wallpaper validation, SafeHomeFilesManager, private notes perms, Host check, and APT resilience")
 
 
+def test_phase28_5_compat_store_cc_and_zombie_reaping(bridge) -> None:
+    # 1. Store CLI --json emits structured JSON when refusing protected packages
+    res_store = subprocess.run(["bash", str(STORE_CLI), "--json", "remove", "apt", "systemd"], capture_output=True, text=True, check=False)
+    assert res_store.returncode == 1, res_store
+    store_json = json.loads(res_store.stdout)
+    assert store_json["ok"] is False and store_json["errorKind"] == "protected_package", store_json
+
+    # 2. Control Centre CLI emits valid JSON even when action type contains quotes
+    cc_cli = REPO_ROOT / "linux" / "mint" / "nexus-control-centre-cli.sh"
+    res_cc = subprocess.run(["bash", str(cc_cli), "action", "--type", 'bad"action'], capture_output=True, text=True, check=False)
+    assert res_cc.returncode == 2, res_cc
+    cc_json = json.loads(res_cc.stdout)
+    assert cc_json["ok"] is False and 'bad"action' in cc_json["message"], cc_json
+
+    # 3. Compat CLI --dry-run validates +x AppImage and safely JSON-encodes special filenames
+    compat_cli = REPO_ROOT / "linux" / "mint" / "nexus-compat-cli.sh"
+    with tempfile.TemporaryDirectory() as tmp:
+        home_p = Path(tmp)
+        appimg = home_p / 'my "app".appimage'
+        appimg.write_bytes(b"\x7fELF" + b"\x00" * 60)
+        os.chmod(appimg, 0o644)
+        res_noexec = subprocess.run(["bash", str(compat_cli), "--confirm", "--dry-run", "launch", str(appimg)], capture_output=True, text=True, check=False)
+        assert res_noexec.returncode == 2, res_noexec
+
+        os.chmod(appimg, 0o755)
+        res_exec = subprocess.run(["bash", str(compat_cli), "--confirm", "--dry-run", "launch", str(appimg)], capture_output=True, text=True, check=False)
+        assert res_exec.returncode == 0, res_exec
+        dry_json = json.loads(res_exec.stdout)
+        assert dry_json["ok"] is True and dry_json["runtime"] == "appimage", dry_json
+
+        # 4. _spawn_detached reaps completed child processes cleanly
+        proc = bridge._spawn_detached([sys.executable, "-c", "pass"])
+        assert proc.wait(timeout=3.0) == 0
+
+        # 5. Live Bridge /api/compat/launch rejects non-executable AppImage & unsupported format with 400
+        bad_img = home_p / "notexec.appimage"
+        bad_img.write_bytes(b"\x7fELF" + b"\x00" * 60)
+        os.chmod(bad_img, 0o644)
+        txt_file = home_p / "readme.txt"
+        txt_file.write_text("hello", encoding="utf-8")
+        rt_file = home_p / "bridge.json"
+        srv = subprocess.Popen(
+            [sys.executable, str(BRIDGE_PATH), "--serve", "--port", "0", "--runtime-file", str(rt_file)],
+            env={**os.environ, "HOME": str(home_p), "XDG_DATA_HOME": str(home_p / ".local" / "share")},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            info = None
+            for _ in range(50):
+                if rt_file.is_file():
+                    info = json.loads(rt_file.read_text(encoding="utf-8"))
+                    break
+                time.sleep(0.1)
+            assert info and info.get("url") and info.get("token")
+            for p_arg in ("notexec.appimage", "readme.txt"):
+                req = urllib.request.Request(
+                    f"{info['url']}/api/compat/launch",
+                    data=json.dumps({"path": p_arg, "confirm": True}).encode("utf-8"),
+                    headers={"X-Nexus-Token": info["token"], "Content-Type": "application/json"},
+                    method="POST",
+                )
+                try:
+                    urllib.request.urlopen(req, timeout=5.0)
+                    raise AssertionError(f"Expected HTTP 400 for {p_arg}")
+                except urllib.error.HTTPError as err:
+                    assert err.code == 400, f"Unexpected status {err.code} for {p_arg}"
+        finally:
+            srv.terminate()
+            srv.wait(timeout=5.0)
+
+    print("PASS Phase 28.5 Store/Control-Centre/Compat JSON safety, launch preflight, and zombie reaping")
+
+
 def main() -> None:
     bridge = load_bridge_module()
     test_telemetry_missing_and_restricted_permissions(bridge)
@@ -743,6 +818,7 @@ def main() -> None:
     test_phase15_four_edition_service_parity(bridge)
     test_phase28_2_bridge_hw_cc_and_wallpaper_fixes()
     test_phase28_4_security_and_apt_resilience(bridge)
+    test_phase28_5_compat_store_cc_and_zombie_reaping(bridge)
 
 
 if __name__ == "__main__":

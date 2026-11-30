@@ -627,6 +627,27 @@ def _resolve_display_env() -> dict[str, str] | None:
     return None
 
 
+def _spawn_detached(cmd: list[str], env: dict[str, str] | None = None) -> subprocess.Popen[bytes]:
+    """Spawn a detached GUI/user tool and reap it asynchronously to avoid zombies."""
+    proc = subprocess.Popen(
+        cmd,
+        env=env,
+        start_new_session=True,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+    def _reap() -> None:
+        try:
+            proc.wait()
+        except OSError:
+            pass
+
+    threading.Thread(target=_reap, daemon=True).start()
+    return proc
+
+
 def launch_allowlisted_tool(category: str) -> dict[str, object]:
     candidates = ALLOWLISTED_TOOLS.get(category)
     if not candidates:
@@ -641,7 +662,7 @@ def launch_allowlisted_tool(category: str) -> dict[str, object]:
                     "message": f"Cannot launch {cmd[0]}: no active X11 or Wayland display session.",
                 }
             try:
-                subprocess.Popen(cmd, env=launch_env, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                _spawn_detached(cmd, env=launch_env)
                 return {"ok": True, "command": cmd[0], "message": f"Launched {cmd[0]}"}
             except OSError as err:
                 return {"ok": False, "command": cmd[0], "message": f"Failed to launch {cmd[0]}: {err}"}
@@ -1701,10 +1722,23 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Target file not found inside home directory."})
                     return
                 try:
-                    cmd = resolve_helper("linux/mint/nexus-compat-cli.sh", "nexus-compat-cli") + ["--confirm", "launch", str(resolved)]
+                    helper = resolve_helper("linux/mint/nexus-compat-cli.sh", "nexus-compat-cli")
                     gui_env = _resolve_display_env() or dict(os.environ)
-                    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=gui_env, start_new_session=True)
+                    dry = subprocess.run(
+                        helper + ["--confirm", "--dry-run", "launch", str(resolved)],
+                        capture_output=True,
+                        text=True,
+                        env=gui_env,
+                        timeout=6.0,
+                    )
+                    if dry.returncode != 0:
+                        msg = (dry.stderr or dry.stdout or "Launch preflight failed").strip()
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": msg})
+                        return
+                    proc = _spawn_detached(helper + ["--confirm", "launch", str(resolved)], env=gui_env)
                     self._send_json(HTTPStatus.OK, {"ok": True, "pid": proc.pid, "path": str(resolved)})
+                except subprocess.TimeoutExpired:
+                    self._send_json(HTTPStatus.GATEWAY_TIMEOUT, {"error": "Compatibility launch preflight timed out"})
                 except (FileNotFoundError, OSError) as err:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(err)})
             elif self.path == "/api/personalisation/apply":

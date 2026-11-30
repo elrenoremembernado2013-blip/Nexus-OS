@@ -367,7 +367,19 @@ PY
     validate_pkg_id "$source" "$pkg"
     if [[ "$source" == "apt" ]]; then
       if is_protected_apt_pkg "$pkg"; then
-        printf 'Refusing to remove protected Linux Mint / NEXUS base package: %s\n' "$pkg" >&2
+        if [[ "$JSON_OUT" == true ]]; then
+          python3 - "$pkg" <<'PY'
+import json, sys
+print(json.dumps({
+    "ok": False,
+    "exitCode": 1,
+    "errorKind": "protected_package",
+    "message": f"Refusing to remove protected Linux Mint / NEXUS base package: {sys.argv[1]}",
+}))
+PY
+        else
+          printf 'Refusing to remove protected Linux Mint / NEXUS base package: %s\n' "$pkg" >&2
+        fi
         exit 1
       fi
       if [[ "$DRY_RUN" == false ]]; then

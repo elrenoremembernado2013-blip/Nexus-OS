@@ -694,10 +694,16 @@ PY
         [[ "$slug" =~ ^[A-Za-z0-9_-]{1,48}$ ]] || { echo "Invalid Wine prefix name (use 1-48 alphanumeric/_/- chars)" >&2; exit 2; }
         target="$PREFIX_BASE/$slug"
         if [[ "$DRY_RUN" == true ]]; then
-          printf '{"ok":true,"dryRun":true,"name":"%s","path":"%s"}\n' "$slug" "$target"
+          python3 - "$slug" "$target" <<'PY'
+import json, sys
+print(json.dumps({"ok": True, "dryRun": True, "name": sys.argv[1], "path": sys.argv[2]}))
+PY
         else
           mkdir -p "$target" && chmod 0700 "$target"
-          printf '{"ok":true,"name":"%s","path":"%s"}\n' "$slug" "$target"
+          python3 - "$slug" "$target" <<'PY'
+import json, sys
+print(json.dumps({"ok": True, "name": sys.argv[1], "path": sys.argv[2]}))
+PY
         fi
         ;;
       *)
@@ -745,35 +751,45 @@ PY
       exit 2
     fi
     [[ -f "$TARGET_FILE" ]] || { echo "File not found: $TARGET_FILE" >&2; exit 1; }
-    lower="${TARGET_FILE,,}"
+    ABS_TARGET="$(readlink -f -- "$TARGET_FILE")"
+    lower="${ABS_TARGET,,}"
     if [[ "$lower" == *.exe || "$lower" == *.msi ]]; then
       command -v wine >/dev/null 2>&1 || { echo "Wine runtime is not installed." >&2; exit 1; }
       prefix_dir="$PREFIX_BASE/default"
       if [[ "$DRY_RUN" == true ]]; then
-        printf '{"ok":true,"dryRun":true,"runtime":"wine","prefix":"%s","file":"%s"}\n' "$prefix_dir" "$TARGET_FILE"
+        python3 - "$prefix_dir" "$ABS_TARGET" <<'PY'
+import json, sys
+print(json.dumps({"ok": True, "dryRun": True, "runtime": "wine", "prefix": sys.argv[1], "file": sys.argv[2]}))
+PY
         exit 0
       fi
       mkdir -p "$prefix_dir" && chmod 0700 "$prefix_dir"
       export WINEPREFIX="$prefix_dir"
       if [[ "$lower" == *.msi ]]; then
-        exec wine msiexec /i "$TARGET_FILE"
+        exec wine msiexec /i "$ABS_TARGET"
       else
-        exec wine "$TARGET_FILE"
+        exec wine "$ABS_TARGET"
       fi
     elif [[ "$lower" == *.apk ]]; then
       command -v waydroid >/dev/null 2>&1 || { echo "Waydroid runtime is not installed." >&2; exit 1; }
       if [[ "$DRY_RUN" == true ]]; then
-        printf '{"ok":true,"dryRun":true,"runtime":"waydroid","file":"%s"}\n' "$TARGET_FILE"
+        python3 - "$ABS_TARGET" <<'PY'
+import json, sys
+print(json.dumps({"ok": True, "dryRun": True, "runtime": "waydroid", "file": sys.argv[1]}))
+PY
         exit 0
       fi
-      exec waydroid app install "$TARGET_FILE"
+      exec waydroid app install "$ABS_TARGET"
     elif [[ "$lower" == *.appimage ]]; then
+      [[ -x "$ABS_TARGET" ]] || { echo "AppImage is not marked executable; set +x only after verifying source trust." >&2; exit 2; }
       if [[ "$DRY_RUN" == true ]]; then
-        printf '{"ok":true,"dryRun":true,"runtime":"appimage","file":"%s"}\n' "$TARGET_FILE"
+        python3 - "$ABS_TARGET" <<'PY'
+import json, sys
+print(json.dumps({"ok": True, "dryRun": True, "runtime": "appimage", "file": sys.argv[1]}))
+PY
         exit 0
       fi
-      [[ -x "$TARGET_FILE" ]] || { echo "AppImage is not marked executable; set +x only after verifying source trust." >&2; exit 2; }
-      exec "$TARGET_FILE"
+      exec "$ABS_TARGET"
     else
       echo "Refusing to launch unsupported or non-launchable file format." >&2
       exit 2
