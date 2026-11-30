@@ -41,7 +41,36 @@ def main() -> None:
         assert resolved.get("XDG_RUNTIME_DIR") == str(runtime), resolved
         assert resolved.get("DBUS_SESSION_BUS_ADDRESS") == f"unix:path={bus}", resolved
 
-    print("PASS graphical launch environment retains DISPLAY and resolves the per-user D-Bus socket")
+    # The in-guest test agent runs as root. GUI probes must never inherit
+    # that root bus when the desktop process does not export its own address.
+    guest_path = ROOT / "linux" / "test" / "nexus-guest-test.py"
+    guest_spec = importlib.util.spec_from_file_location("nexus_guest_test", guest_path)
+    assert guest_spec and guest_spec.loader
+    guest = importlib.util.module_from_spec(guest_spec)
+    guest_spec.loader.exec_module(guest)
+    session = {
+        "uid": 1000,
+        "user": "nexus",
+        "home": "/home/nexus",
+        "display": ":77",
+        "xauthority": "/home/nexus/.Xauthority",
+        "dbus": "",
+        "session_env": {},
+    }
+    with mock.patch.dict(os.environ, {
+        "DISPLAY": ":0",
+        "XDG_RUNTIME_DIR": "/run/user/0",
+        "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/0/bus",
+    }, clear=True):
+        gui_env = guest.x_env(session)
+        assert gui_env["DISPLAY"] == ":77", gui_env
+        assert gui_env["XDG_RUNTIME_DIR"] == "/run/user/1000", gui_env
+        assert "DBUS_SESSION_BUS_ADDRESS" not in gui_env, gui_env
+        user_env = guest.user_systemd_env(session)
+        assert user_env["DBUS_SESSION_BUS_ADDRESS"] == "unix:path=/run/user/1000/bus", user_env
+        assert user_env["XDG_RUNTIME_DIR"] == "/run/user/1000", user_env
+
+    print("PASS graphical launch environment retains DISPLAY, resolves the per-user D-Bus socket, and never inherits root's bus")
 
 
 if __name__ == "__main__":
