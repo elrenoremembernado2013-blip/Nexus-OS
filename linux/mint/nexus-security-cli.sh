@@ -113,11 +113,27 @@ PY
 }
 
 detect_disk_encryption() {
-  if ! command -v lsblk >/dev/null 2>&1; then
+  if ! command -v findmnt >/dev/null 2>&1 || ! command -v lsblk >/dev/null 2>&1; then
     printf 'unavailable'
     return
   fi
-  if lsblk -dn -o TYPE 2>/dev/null | grep -qx 'crypt'; then
+
+  local root_source root_types
+  root_source="$(findmnt -n -o SOURCE --target / 2>/dev/null)" || {
+    printf 'unavailable'
+    return
+  }
+  # Only qualify encryption on the active root filesystem. An encrypted
+  # secondary disk must never make an unencrypted system appear protected.
+  [[ "$root_source" == /dev/* ]] || {
+    printf 'unavailable'
+    return
+  }
+  if ! root_types="$(lsblk --inverse --noheadings --output TYPE -- "$root_source" 2>/dev/null)"; then
+    printf 'unavailable'
+    return
+  fi
+  if grep -qx 'crypt' <<< "$root_types"; then
     printf 'enabled'
   else
     printf 'disabled'
