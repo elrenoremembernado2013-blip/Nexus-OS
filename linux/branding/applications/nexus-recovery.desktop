@@ -6,5 +6,5 @@ Comment=Run read-only boot/partition diagnosis and view safe recovery steps
 Exec=sh -c "/usr/local/bin/nexus-recovery --diagnose; echo; echo Press Enter to close...; read -r _"
 Icon=drive-harddisk
 Terminal=true
-Categories=System;Utility;
+Categories=System;
 Keywords=recovery;boot;grub;luks;fsck;diagnostics;
