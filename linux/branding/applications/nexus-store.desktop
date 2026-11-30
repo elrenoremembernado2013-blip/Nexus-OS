@@ -5,5 +5,5 @@ Comment=Browse and manage APT and Flatpak software on Linux Mint
 Exec=/usr/local/bin/nexus-launch-app store
 Icon=system-software-install
 Terminal=false
-Categories=System;PackageManager;
+Categories=Settings;PackageManager;
 StartupNotify=true
