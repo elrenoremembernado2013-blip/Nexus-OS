@@ -7,5 +7,5 @@ Comment=Check Steam, Proton, Vulkan, GPU compatibility, and Gaming Mode
 Exec=/usr/local/bin/nexus-launch-app gaming
 Icon=applications-games
 Terminal=false
-Categories=Game;Utility;
+Categories=Game;
 StartupNotify=true
