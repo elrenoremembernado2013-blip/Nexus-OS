@@ -582,26 +582,18 @@ def test_phase15_four_edition_service_parity(bridge) -> None:
 def test_root_disk_encryption_detection() -> None:
     security_source = SECURITY_CLI.read_text(encoding="utf-8")
     fn_start = security_source.index("detect_disk_encryption() {")
-    fn_end = security_source.index("\\ndetect_unattended_upgrades()", fn_start)
+    fn_end = security_source.index("detect_unattended_upgrades()", fn_start)
     detector = security_source[fn_start:fn_end]
-    script = detector + '\\nprintf \'%s\\\\n\' "$(detect_disk_encryption)"\\n'
+    script = detector + chr(10) + "detect_disk_encryption" + chr(10)
 
     with tempfile.TemporaryDirectory() as td:
         bin_dir = Path(td)
-        make_stub(
-            bin_dir,
-            "findmnt",
-            'printf "%s\\\\n" "${NEXUS_TEST_ROOT_SOURCE:-/dev/mapper/nexus_crypt}"',
-        )
-        make_stub(
-            bin_dir,
-            "lsblk",
-            'printf "%s\\\\n" "${NEXUS_TEST_LSBLK_TYPES:-crypt\\\\npart\\\\ndisk}"',
-        )
+        make_stub(bin_dir, "findmnt", 'echo "${NEXUS_TEST_ROOT_SOURCE:-/dev/mapper/nexus_crypt}"')
+        make_stub(bin_dir, "lsblk", 'echo "$NEXUS_TEST_LSBLK_TYPES"')
         env = dict(os.environ)
         env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
 
-        def detect(source: str, types: str = "crypt\\\\npart\\\\ndisk") -> str:
+        def detect(source: str, types: str) -> str:
             env["NEXUS_TEST_ROOT_SOURCE"] = source
             env["NEXUS_TEST_LSBLK_TYPES"] = types
             res = subprocess.run(
@@ -614,11 +606,13 @@ def test_root_disk_encryption_detection() -> None:
             )
             return res.stdout.strip()
 
-        assert detect("/dev/mapper/nexus_crypt") == "enabled"
+        encrypted_chain = chr(10).join(("crypt", "part", "disk"))
+        plain_chain = chr(10).join(("part", "disk"))
+        assert detect("/dev/mapper/nexus_crypt", encrypted_chain) == "enabled"
         # A separate encrypted drive must not make an unencrypted root appear protected.
-        assert detect("/dev/vda2", "part\\\\ndisk") == "disabled"
+        assert detect("/dev/vda2", plain_chain) == "disabled"
         # Container/overlay roots cannot be qualified as encrypted or unencrypted.
-        assert detect("overlay") == "unavailable"
+        assert detect("overlay", encrypted_chain) == "unavailable"
     print("PASS disk-encryption status follows the active root device ancestry")
 
 def main() -> None:
