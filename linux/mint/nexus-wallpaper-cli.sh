@@ -161,8 +161,24 @@ PY
 
     target_path=""
     if [[ -n "$WP_FILE" ]]; then
-      [[ -r "$WP_FILE" ]] || { printf 'Wallpaper file not readable: %s\n' "$WP_FILE" >&2; exit 1; }
+      [[ -r "$WP_FILE" && -f "$WP_FILE" ]] || { printf 'Wallpaper file not readable: %s\n' "$WP_FILE" >&2; exit 1; }
       target_path="$(readlink -f -- "$WP_FILE")"
+      if ! python3 - "$target_path" <<'PY'
+import sys
+with open(sys.argv[1], "rb") as f:
+    head = f.read(64)
+ok = (
+    head.startswith(b"\xff\xd8\xff")
+    or head.startswith(b"\x89PNG\r\n\x1a\n")
+    or (head[:4] == b"RIFF" and head[8:12] == b"WEBP")
+    or b"<svg" in head.lower()
+)
+sys.exit(0 if ok else 1)
+PY
+      then
+        printf 'Wallpaper file is not a valid JPEG/PNG/WebP/SVG image: %s\n' "$WP_FILE" >&2
+        exit 1
+      fi
     elif [[ -n "$WP_URL" ]]; then
       if [[ "$WP_URL" == https://* ]]; then
         hash_name="$(printf '%s' "$WP_URL" | sha256sum | awk '{print $1}').img"
@@ -171,9 +187,10 @@ PY
           printf '[dry-run] Cache %s -> %s\n' "$WP_URL" "$target_path"
         else
           mkdir -p "$CACHE_DIR"
+          chmod 0700 "$CACHE_DIR" || true
           if [[ ! -s "$target_path" ]]; then
             tmp_file="$target_path.part.$$"
-            if ! curl -fsSL --proto '=https' --tlsv1.2 --max-time 25 "$WP_URL" -o "$tmp_file"; then
+            if ! curl -fsSL --proto '=https' --tlsv1.2 --max-redirs 3 --max-filesize 16777216 --max-time 25 "$WP_URL" -o "$tmp_file"; then
               rm -f "$tmp_file"
               echo "Failed to download wallpaper (check internet connection): $WP_URL" >&2
               exit 1
@@ -182,14 +199,15 @@ PY
 import sys
 with open(sys.argv[1], "rb") as f:
     head = f.read(16)
-ok = head.startswith(b"\xff\xd8\xff") or head.startswith(b"\x89PNG\r\n\x1a\n") or (head[:4] == b"RIFF" and head[8:12] == b"WEBP") or b"<svg" in head.lower()
+ok = head.startswith(b"\xff\xd8\xff") or head.startswith(b"\x89PNG\r\n\x1a\n") or (head[:4] == b"RIFF" and head[8:12] == b"WEBP")
 sys.exit(0 if ok else 1)
 PY
             then
               rm -f "$tmp_file"
-              echo "Downloaded file is not a valid JPEG/PNG/WebP/SVG image." >&2
+              echo "Downloaded file is not a valid JPEG/PNG/WebP image." >&2
               exit 1
             fi
+            chmod 0600 "$tmp_file" || true
             mv -f "$tmp_file" "$target_path"
           fi
         fi
@@ -215,6 +233,7 @@ PY
       printf 'WALLPAPER_PATH=%s\n' "$target_path"
       printf 'WALLPAPER_FIT=%s\n' "$WP_FIT"
     } > "$STATE_FILE"
+    chmod 0600 "$STATE_FILE" || true
 
     case "$EDITION" in
       cinnamon)

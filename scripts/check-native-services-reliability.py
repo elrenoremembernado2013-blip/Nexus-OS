@@ -670,6 +670,68 @@ def test_phase28_2_bridge_hw_cc_and_wallpaper_fixes() -> None:
     print("PASS Phase 28.2 bridge GUI env, hardware privacy predicate, Control Centre concurrency, and wallpaper JSON tests")
 
 
+def test_phase28_4_security_and_apt_resilience(bridge) -> None:
+    # 1. Verify wallpaper CLI rejects non-image local files and remote SVG/oversized responses
+    with tempfile.TemporaryDirectory() as wp_tmp:
+        fake_img = Path(wp_tmp) / "not-an-image.png"
+        fake_img.write_text("not really a png file\n", encoding="utf-8")
+        wp_env = dict(os.environ)
+        wp_env["XDG_CONFIG_HOME"] = wp_tmp
+        wp_env.pop("DISPLAY", None)
+        bad_res = subprocess.run(
+            ["bash", str(REPO_ROOT / "linux" / "mint" / "nexus-wallpaper-cli.sh"), "apply", "--edition", "lite", "--file", str(fake_img)],
+            env=wp_env,
+            capture_output=True,
+            text=True,
+        )
+        assert bad_res.returncode != 0, "nexus-wallpaper-cli.sh must reject non-image --file payloads"
+
+    wp_cli_src = (REPO_ROOT / "linux" / "mint" / "nexus-wallpaper-cli.sh").read_text(encoding="utf-8")
+    assert "--max-filesize 16777216" in wp_cli_src
+    assert "--max-redirs 3" in wp_cli_src
+
+    # 2. Verify SafeHomeFilesManager refuses removing ~/.config, ~/.local, and ~/.local/share
+    with tempfile.TemporaryDirectory() as home_tmp:
+        home_p = Path(home_tmp)
+        (home_p / ".config" / "nexus-os").mkdir(parents=True)
+        (home_p / ".local" / "share").mkdir(parents=True)
+        mgr = bridge.SafeHomeFilesManager(home_root=home_p)
+        for protected in (".config", ".config/nexus-os", ".local", ".local/share"):
+            try:
+                mgr.remove(protected)
+            except PermissionError:
+                pass
+            else:
+                raise AssertionError(f"SafeHomeFilesManager.remove must block deleting {protected}")
+
+    # 3. Verify write_quantum_notes creates private 0o700 dir and 0o600 file
+    with tempfile.TemporaryDirectory() as data_tmp:
+        data_p = Path(data_tmp) / "data"
+        res = bridge.write_quantum_notes([{"title": "test", "body": "secret"}], data_home=data_p)
+        notes_file = Path(res["path"])
+        assert (notes_file.parent.stat().st_mode & 0o777) == 0o700
+        assert (notes_file.stat().st_mode & 0o777) == 0o600
+
+    # 4. Verify BridgeHandler._authorized checks Host header against loopback port
+    bridge_src = BRIDGE_PATH.read_text(encoding="utf-8")
+    assert 'host = (self.headers.get("Host") or "").strip().lower()' in bridge_src
+
+    # 5. Verify APT retry & IPv4 resilience across provisioners and CI workflow
+    for rel in (
+        "linux/mint/provision-nexus-guest.sh",
+        "linux/lite/provision-nexus-lite.sh",
+        "linux/lite/scripts/provision-nexus-lite-lxqt.sh",
+    ):
+        txt = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        assert "apt_retry()" in txt, f"{rel} missing apt_retry helper"
+        assert "Acquire::ForceIPv4=true" in txt, f"{rel} missing Acquire::ForceIPv4=true"
+        assert "Acquire::Retries=5" in txt, f"{rel} missing Acquire::Retries=5"
+
+    wf_txt = (REPO_ROOT / ".github" / "workflows" / "iso-and-qemu-validation.yml").read_text(encoding="utf-8")
+    assert "Acquire::ForceIPv4=true" in wf_txt and "Acquire::Retries=5" in wf_txt
+    print("PASS Phase 28.4 wallpaper validation, SafeHomeFilesManager, private notes perms, Host check, and APT resilience")
+
+
 def main() -> None:
     bridge = load_bridge_module()
     test_telemetry_missing_and_restricted_permissions(bridge)
@@ -680,6 +742,7 @@ def main() -> None:
     test_root_disk_encryption_detection()
     test_phase15_four_edition_service_parity(bridge)
     test_phase28_2_bridge_hw_cc_and_wallpaper_fixes()
+    test_phase28_4_security_and_apt_resilience(bridge)
 
 
 if __name__ == "__main__":

@@ -61,12 +61,19 @@ expect_fail "--luks combined with --efi-part" bash "$DISK_INSTALL" --disk /dev/v
 expect_fail "invalid hostname rejected" bash "$DISK_INSTALL" --disk /dev/vda --hostname "bad host!" --dry-run
 expect_fail "invalid username rejected" bash "$DISK_INSTALL" --disk /dev/vda --user "BadUser" --dry-run
 
-# LUKS passphrase edge cases (safe temp file)
+# LUKS passphrase and user password edge cases (safe temp file)
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf -- "$tmp_dir"' EXIT
 printf '   \n' > "$tmp_dir/blank-pass"
+: > "$tmp_dir/empty-pass"
 expect_fail "--luks rejects missing passphrase file when confirmed" bash "$DISK_INSTALL" --disk /dev/nexus-nonexistent --luks --yes-erase-disk
 expect_fail "--luks rejects whitespace-only passphrase file" bash "$DISK_INSTALL" --disk /dev/nexus-nonexistent --luks --luks-passphrase-file "$tmp_dir/blank-pass" --yes-erase-disk
+if bash -n "$DISK_INSTALL" && grep -Fq -- '--password-file cannot be empty or contain only whitespace.' "$DISK_INSTALL"; then
+  echo "PASS [password-hygiene] --password-file rejects empty/whitespace-only files"
+else
+  echo "FAIL [password-hygiene] missing empty --password-file guard in nexus-disk-install.sh" >&2
+  exit 1
+fi
 
 # Locale, keymap, timezone & --validate-only checks (Phase 13.2)
 expect_fail "invalid --locale rejected" bash "$DISK_INSTALL" --disk /dev/vda --locale "bad locale!" --validate-only

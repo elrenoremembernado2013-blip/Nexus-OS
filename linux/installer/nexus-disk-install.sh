@@ -218,6 +218,10 @@ fi
 
 if [[ -n "$PASSWORD_FILE" ]]; then
   [[ -r "$PASSWORD_FILE" ]] || { printf 'Password file unreadable: %s\n' "$PASSWORD_FILE" >&2; exit 1; }
+  if [[ ! -s "$PASSWORD_FILE" || -z "$(tr -d '\r\n[:space:]' < "$PASSWORD_FILE")" ]]; then
+    echo '--password-file cannot be empty or contain only whitespace.' >&2
+    exit 2
+  fi
   if command -v openssl >/dev/null 2>&1; then
     PASSWORD_HASH="$(openssl passwd -6 -stdin < "$PASSWORD_FILE")"
   else

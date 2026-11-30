@@ -940,7 +940,8 @@ class SafeHomeFilesManager:
 
     def remove(self, path_arg: str) -> dict[str, object]:
         target = self._resolve_in_home(path_arg, allow_root=False)
-        if target.relative_to(self.home_root).parts[:2] == (".config", "nexus-os"):
+        rel_parts = target.relative_to(self.home_root).parts
+        if rel_parts[:2] == (".config", "nexus-os") or rel_parts in ((".config",), (".local",), (".local", "share")):
             raise PermissionError("Protected NEXUS desktop config directory cannot be removed from File Manager.")
         if target.is_dir() and not target.is_symlink():
             shutil.rmtree(target)
@@ -984,7 +985,20 @@ def write_quantum_notes(notes: object, data_home: Path | None = None) -> dict[st
             cleaned.append({"id": nid, "title": title or "Untitled note", "body": body, "track": track, "updatedAt": updated})
     p = quantum_notes_path(data_home)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({"notes": cleaned}, indent=2), encoding="utf-8")
+    os.chmod(p.parent, 0o700)
+    tmp_p = p.with_name(f".{p.name}.{os.getpid()}.tmp")
+    fd = os.open(tmp_p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"notes": cleaned}, indent=2))
+        os.chmod(tmp_p, 0o600)
+        os.replace(tmp_p, p)
+    except Exception:
+        try:
+            tmp_p.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
     return {"ok": True, "path": str(p), "count": len(cleaned), "notes": cleaned}
 
 
@@ -1061,8 +1075,11 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
         def _authorized(self) -> bool:
             if self.headers.get("X-Nexus-Token") != token:
                 return False
-            origin = self.headers.get("Origin")
             bound_port = self.server.server_address[1]
+            host = (self.headers.get("Host") or "").strip().lower()
+            if host and host not in (f"127.0.0.1:{bound_port}", f"localhost:{bound_port}"):
+                return False
+            origin = self.headers.get("Origin")
             if origin and origin not in (f"http://127.0.0.1:{bound_port}", f"http://localhost:{bound_port}"):
                 return False
             return True

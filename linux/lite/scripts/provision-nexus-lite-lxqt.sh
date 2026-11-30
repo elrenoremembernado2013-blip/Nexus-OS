@@ -60,6 +60,25 @@ run_cmd() {
   fi
 }
 
+apt_retry() {
+  local apt_opts=(-o Acquire::ForceIPv4=true -o Acquire::Retries=5 -o Acquire::http::Timeout=30)
+  if [[ "$DRY_RUN" == true ]]; then
+    run_cmd env DEBIAN_FRONTEND=noninteractive apt-get "$@"
+    return 0
+  fi
+  local attempt rc=0
+  for attempt in 1 2 3; do
+    if env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" "$@"; then
+      return 0
+    fi
+    rc=$?
+    if (( attempt < 3 )); then
+      sleep $(( attempt * 10 ))
+    fi
+  done
+  return "$rc"
+}
+
 if [[ "$DRY_RUN" == false && "$(id -u)" -ne 0 ]]; then
   echo 'Run provision-nexus-lite-lxqt.sh as root (sudo) or pass --dry-run.' >&2
   exit 1
@@ -85,8 +104,8 @@ while IFS=':' read -r cat pkg; do
   esac
 done < "$MANIFEST"
 
-run_cmd env DEBIAN_FRONTEND=noninteractive apt-get update
-run_cmd env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
+apt_retry update
+apt_retry install -y --no-install-recommends "${packages[@]}"
 
 if [[ "$PURGE_BLOAT" == true ]]; then
   bloat_pkgs=(firefox thunderbird rhythmbox celluloid hexchat transmission-gtk timeshift xfwm4 xfdesktop4 xfce4-panel xfce4-session)

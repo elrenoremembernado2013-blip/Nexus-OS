@@ -2167,9 +2167,10 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num, agent_ctx=None):
         if install_browsers and boot_num == 1:
             missing_browsers = [pkg for pkg in ("falkon", "firefox") if not shutil.which(pkg)]
             if missing_browsers:
-                upd = subprocess.run(["apt-get", "update"], capture_output=True, text=True, timeout=300)
+                apt_opts = ["-o", "Acquire::ForceIPv4=true", "-o", "Acquire::Retries=5", "-o", "Acquire::http::Timeout=30"]
+                upd = subprocess.run(["apt-get", *apt_opts, "update"], capture_output=True, text=True, timeout=300)
                 bres = subprocess.run(
-                    ["apt-get", "install", "-y", "--no-install-recommends", *missing_browsers],
+                    ["apt-get", *apt_opts, "install", "-y", "--no-install-recommends", *missing_browsers],
                     capture_output=True, text=True, timeout=1200,
                 )
                 installed_checks["apt_update_rc"] = upd.returncode
