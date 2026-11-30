@@ -6,5 +6,5 @@ Comment=Inspect Linux, Windows, Android, and Apple format compatibility and opti
 Exec=/usr/local/bin/nexus-launch-app compatibility
 Icon=/usr/local/share/nexus-os/branding/nexus-logo.svg
 Terminal=false
-Categories=System;Utility;
+Categories=System;
 StartupNotify=true
