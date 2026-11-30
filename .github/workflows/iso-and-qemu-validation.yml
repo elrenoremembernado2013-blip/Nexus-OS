@@ -40,6 +40,7 @@ on:
       - "scripts/launch-qemu.sh"
       - "scripts/check-*.sh"
       - "scripts/check-*.js"
+      - "scripts/check-*.py"
       - "docs/PHASE_23_BOOTABLE_ISO_VALIDATION.md"
       - ".github/workflows/iso-and-qemu-validation.yml"
 
