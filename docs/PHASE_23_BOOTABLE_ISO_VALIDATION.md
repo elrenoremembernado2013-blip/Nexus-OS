@@ -148,8 +148,11 @@ Inside a booted NEXUS OS Linux guest, `apps/native-services.js` connects to `nex
   - **Lite LXQt (512–4096 MiB):** `512 MiB` (`268 MiB` idle, install `2/2`, boots `3/3`), `768 MiB` (`402 MiB` idle, install `1/1`, boots `3/3`), `1024 MiB` (`544 MiB` idle, install `1/1`, boots `3/3`, `persist=true`), `2048 MiB` (`571 MiB` idle, install `1/1`, installed boots `2/3`—one of the 3 installed-boot cycles did not report complete in that run).
 - **PASS (Phase 12.5 & 13.0 QEMU Qualification on Lite LXQt in `46087428882`):**
   - Manual 3-partition GPT install preserving `/dev/vda3`, interrupted-install recovery & unconfirmed guard refusal, LUKS2 encrypted install + wrong-passphrase rejection + 2-boot unlock & persistence, dual-boot NTFS/EFI preservation, and OVMF Secure Boot enrolled chain (`secure_boot_state=enabled`, `shimx64.efi`, `grubx64.efi`, signed kernel).
-- **NOT TESTED (Pending New Phase 23 CI Run & Physical Hardware):**
-  - **Legacy BIOS (`SeaBIOS`) boot check** (`--bios-check` added in Phase 23) and **expanded Phase 23 in-guest bridge checks** (`files_jailed_ok`, `compat_ok`, `perf_ok`, `hw_ok`, `quantum_ok`, `control_centre_ok`, `ui_bundle_present`, `personalisation_ok`) are queued for the new Phase 23 CI workflow run upon push.
+- **RESOLVED in Follow-Up CI Run [`46442602158`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/46442602158) (`65dd608`, 14/14 jobs `PASS`):**
+  - **Legacy BIOS (`SeaBIOS`) live boot & disk install (`--bios-check` / `--bios-install-test`):** `PASS` (`lite-lxqt-main` verified Legacy BIOS install + `/dev/vda` BIOS boot with `0` failed systemd units; `cinnamon`, `xfce`, and `lite-openbox-compare` passed Legacy BIOS ISO boot).
+  - **Expanded in-guest bridge & CLI checks (`NEXUS-16-SVC`):** `PASS` across `cinnamon`, `xfce`, `lite-lxqt-main`, `lite-lxqt-512`, and `lite-openbox-compare` (`files_jailed_ok`, `compat_ok`, `perf_ok`, `hw_ok`, `quantum_ok`, `control_centre_ok`, `offline_ui_present`, `nexus_cli_tools_ok`, `firewall="enabled"`).
+  - **Lite LXQt `2048 MiB` Installed-Boot Stability:** `3/3` installed boots (`iboot="3/3"`, `persist=true`, `0` failed units) now `PASS`.
+- **NOT TESTED (Physical Hardware):**
   - **Physical Bare-Metal Hardware** (real Intel/AMD/NVIDIA GPU acceleration, Wi-Fi, Bluetooth, onboard audio codecs, touchpad gestures, S3 suspend/resume, thermal/battery behaviour): **NOT TESTED** in QEMU (`bochs-drm` + `llvmpipe` software rendering, virtual `virtio` storage/NIC).
 
 ---
@@ -157,5 +160,4 @@ Inside a booted NEXUS OS Linux guest, `apps/native-services.js` connects to `nex
 ## 7. Known Hardware Limitations & Remaining Work Before Public Beta
 
 1. **Physical Hardware Qualification Still Required:** QEMU validates virtual `virtio_blk`, `virtio-net-pci`, and `bochs-drm`/`llvmpipe` only. Bare-metal Wi-Fi firmware, Bluetooth, audio codecs, GPU acceleration, touchpad, and suspend/resume must be validated on target hardware (`docs/HARDWARE_TESTING_GUIDE.md`, `docs/MADOO_CHROMEBOOK_QUALIFICATION.md`).
-2. **Lite LXQt 2048 MiB Installed-Boot Stability:** `2/3` installed boots completed in `46087428882` at `2048 MiB`; the Phase 23 CI run should confirm consistent `3/3` stability.
-3. **Not Yet Publicly Released:** NEXUS OS remains in alpha/pre-beta engineering validation. Do not publish ISOs as production-ready releases until Phase 23 CI (including BIOS+UEFI and expanded in-guest checks) and initial bare-metal hardware qualification complete cleanly.
+2. **Not Yet Publicly Released:** NEXUS OS remains in alpha/pre-beta engineering validation (`46442602158` completed all 14 virtualized ISO/QEMU/BIOS/UEFI/LUKS2/Secure-Boot/dual-boot checks). Do not publish ISOs as production-ready releases until initial bare-metal hardware qualification completes cleanly.
