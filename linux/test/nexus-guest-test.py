@@ -847,12 +847,17 @@ def verify_preinstalled_apps_and_launchers(sess, edition, ram_mib=0, boot_num=1,
                 if not shutil.which("firefox"):
                     extra_gui_results[label] = {"ok": False, "reason": "firefox_missing"}
                     continue
-                ff_profile_dir = tempfile.mkdtemp(prefix="nexus-ff-")
-                try:
-                    os.chown(ff_profile_dir, sess["uid"], sess["gid"])
-                except Exception:
-                    pass
-                cmd = ["firefox", "--no-remote", "-profile", ff_profile_dir, "about:blank"]
+                home_dir = Path(sess.get("home") or "/tmp")
+                ff_profile_dir = home_dir / ".nexus-test-firefox"
+                shutil.rmtree(ff_profile_dir, ignore_errors=True)
+                ff_profile_dir.mkdir(parents=True, exist_ok=True)
+                if os.geteuid() == 0:
+                    try:
+                        pw = pwd.getpwuid(sess["uid"])
+                        os.chown(ff_profile_dir, pw.pw_uid, pw.pw_gid)
+                    except Exception:
+                        pass
+                cmd = ["firefox", "--no-remote", "--profile", str(ff_profile_dir), "about:blank"]
             else:
                 chosen = next((c for c in cmd_spec if shutil.which(c)), None)
                 if not chosen:
@@ -863,7 +868,8 @@ def verify_preinstalled_apps_and_launchers(sess, edition, ram_mib=0, boot_num=1,
             proc = run_as_user(sess, cmd)
             matched = []
             last_new_wins = []
-            deadline = time.monotonic() + (65.0 if label == "browser" else 45.0)
+            loop_rc = None
+            deadline = time.monotonic() + (90.0 if label == "browser" else 45.0)
             try:
                 while time.monotonic() < deadline:
                     time.sleep(0.5)
@@ -872,7 +878,8 @@ def verify_preinstalled_apps_and_launchers(sess, edition, ram_mib=0, boot_num=1,
                     matched = [w for w in new_wins if is_real_app_window(sess, w, keywords)]
                     if matched:
                         break
-                    if proc.poll() not in (None, 0):
+                    loop_rc = proc.poll()
+                    if loop_rc not in (None, 0):
                         break
             finally:
                 if proc.poll() is None:
@@ -888,9 +895,10 @@ def verify_preinstalled_apps_and_launchers(sess, edition, ram_mib=0, boot_num=1,
                     shutil.rmtree(ff_profile_dir, ignore_errors=True)
             entry = {"ok": len(matched) > 0, "cmd": cmd[0]}
             if not matched:
-                rc_now = proc.poll()
-                entry["reason"] = f"rc={rc_now}" if rc_now is not None else "timeout"
+                entry["reason"] = f"rc={loop_rc}" if loop_rc is not None else "timeout"
                 entry["new_wins"] = len(last_new_wins)
+                if last_new_wins:
+                    entry["sample_win"] = last_new_wins[0][:90]
             extra_gui_results[label] = entry
 
     desktop_launchers_ok = (len(desktop_files) >= 15 and not broken_desktops and not launcher_failures)

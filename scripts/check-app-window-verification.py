@@ -277,7 +277,8 @@ with tempfile.TemporaryDirectory() as app_tmp:
         res_cin = MODULE.verify_preinstalled_apps_and_launchers({"uid": 1000, "gid": 1000, "user": "linux", "home": str(tmp_path)}, "cinnamon", ram_mib=2048, boot_num=1, verify_windows=True)
         assert res_cin["preinstalled_apps_ok"] is True, res_cin
         assert res_cin["extra_gui"]["browser"]["ok"] is True and res_cin["extra_gui"]["browser"]["cmd"] == "firefox"
-        assert any("-profile" in c for c in seen_cmds), seen_cmds
+        assert any("--profile" in c for c in seen_cmds), seen_cmds
+        assert not (tmp_path / ".nexus-test-firefox").exists()
         res_xfce = MODULE.verify_preinstalled_apps_and_launchers({"uid": 1000, "gid": 1000, "user": "linux", "home": str(tmp_path)}, "xfce", ram_mib=2048, boot_num=1, verify_windows=True)
         assert res_xfce["preinstalled_apps_ok"] is True, res_xfce
     finally:
