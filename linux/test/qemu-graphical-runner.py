@@ -179,6 +179,7 @@ def classify_failure_reason(
     partial_live_report,
     partial_install_report,
     serial_tail=None,
+    boot_timed_out=False,
 ):
     serial_low = "\n".join(serial_tail or []).lower()
     kernel_markers = (
@@ -213,6 +214,8 @@ def classify_failure_reason(
             return "install_timed_out", "install_timeout"
         if has_kernel_fail:
             return "guest_kernel_failure", "guest_kernel_failure"
+        if boot_timed_out:
+            return "vm_boot_timed_out", "qemu_timeout"
         return "vm_timed_out", "qemu_timeout"
 
     return None, None
@@ -243,6 +246,7 @@ def main():
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--idle-seconds", type=int, default=30)
     ap.add_argument("--panel-wait-sec", type=int, default=90)
+    ap.add_argument("--boot-timeout-seconds", type=int, default=600)
     ap.add_argument("--timeout-seconds", type=int, default=900)
     ap.add_argument("--do-install", action="store_true")
     ap.add_argument("--install-mode", choices=["guided", "manual", "recovery", "dualboot", "luks"], default="guided")
@@ -356,6 +360,8 @@ def main():
     partial_install_report = None
     failure_data = None
     agent_disconnected = False
+    boot_timed_out = False
+    cycle_boot_ready = False
     boot_shot_taken = False
     start_t = time.time()
     buf = ""
@@ -364,6 +370,15 @@ def main():
     try:
         while time.time() < deadline:
             if proc.poll() is not None:
+                break
+            if (
+                not cycle_boot_ready
+                and args.boot_timeout_seconds > 0
+                and (time.time() - start_t) >= args.boot_timeout_seconds
+            ):
+                boot_timed_out = True
+                if qmp_ok:
+                    current_shots.append(qmp.screendump(out_dir, f"b{cycle_idx}_98_timeout_screen"))
                 break
             poll_serial_luks()
             if qmp_ok and not boot_shot_taken and (time.time() - start_t) >= 25:
@@ -406,6 +421,7 @@ def main():
                                 cfg["luks_passphrase"] = luks_pass
                             vs.sendall((json.dumps(cfg) + "\n").encode("utf-8"))
                         elif et == "desktop_ready":
+                            cycle_boot_ready = True
                             if qmp_ok:
                                 qmp.nudge_mouse()
                                 time.sleep(0.5)
@@ -454,6 +470,7 @@ def main():
                             if len(boot_cycles) < args.expected_boots:
                                 vs.sendall(b'{"cmd":"reboot"}\n')
                                 cycle_idx += 1
+                                cycle_boot_ready = False
                                 boot_shot_taken = False
                                 serial_buf = ""
                                 prompts_seen_this_boot = 0
@@ -514,6 +531,7 @@ def main():
         partial_live_report=partial_live_report,
         partial_install_report=partial_install_report,
         serial_tail=serial_tail,
+        boot_timed_out=boot_timed_out,
     )
 
     if not boot_cycles and partial_live_report is not None:

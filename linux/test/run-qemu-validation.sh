@@ -128,7 +128,11 @@ done
 ACCEL="tcg"
 [[ -w /dev/kvm ]] && ACCEL="kvm"
 QEMU_SMP="$(nproc 2>/dev/null || echo 2)"
-(( QEMU_SMP > 4 )) && QEMU_SMP=4
+if [[ "$ACCEL" == "tcg" ]]; then
+  (( QEMU_SMP > 2 )) && QEMU_SMP=2
+else
+  (( QEMU_SMP > 4 )) && QEMU_SMP=4
+fi
 (( QEMU_SMP < 2 )) && QEMU_SMP=2
 
 mkdir -p -- "$TEST_DIR"
@@ -222,7 +226,7 @@ print(json.dumps([
     "-chardev", f"socket,path={vs},server=on,wait=off,id=nexus_ch",
     "-device", "virtserialport,chardev=nexus_ch,name=org.nexus.test.0",
     "-kernel", vml, "-initrd", initrd,
-    "-append", "boot=casper cdrom-detect/try-usb=true noprompt console=ttyS0,115200 ---",
+    "-append", "boot=casper cdrom-detect/try-usb=true noprompt console=ttyS0,115200 rcutree.rcu_cpu_stall_timeout=60 ---",
     "-cdrom", iso,
 ]))
 PY
@@ -401,24 +405,43 @@ PY
     else
       timeout_sec=$(( rep_idle + 840 ))
     fi
-    rep_disk="$run_dir/rep-${rep}-disk.qcow2"
-    qemu-img create -f qcow2 "$rep_disk" 20G >/dev/null
     if [[ "$do_install_tier" == true && "$rep" -le "$install_repeats" ]]; then
       install_flag=(--do-install)
-      timeout_sec=$(( rep_idle + 2700 ))
+      timeout_sec=$(( rep_idle + 3300 ))
     fi
-    cmd_json="$(run_live_cmd_json "$ram_mb" "$rep_disk" "$gserial_log" "$gqmp_sock" "$vserial_sock" "$VGA_MODE")"
-    python3 "$SCRIPT_DIR/qemu-graphical-runner.py" \
-      --qemu-cmd-json "$cmd_json" \
-      --qmp-sock "$gqmp_sock" \
-      --vserial-sock "$vserial_sock" \
-      --serial-log "$gserial_log" \
-      --out-dir "$rep_dir" \
-      --idle-seconds "$rep_idle" \
-      --panel-wait-sec 120 \
-      --boot-mode uefi \
-      --timeout-seconds "$timeout_sec" \
-      "${install_flag[@]}" > "$rep_json" || true
+    max_boot_attempts=1
+    [[ "$ACCEL" == "tcg" ]] && max_boot_attempts=2
+    rep_disk="$run_dir/rep-${rep}-disk.qcow2"
+    for boot_try in $(seq 1 "$max_boot_attempts"); do
+      rm -f -- "$vserial_sock" "$gqmp_sock" "$gserial_log" "$rep_json" "$rep_disk"
+      qemu-img create -f qcow2 "$rep_disk" 20G >/dev/null
+      cmd_json="$(run_live_cmd_json "$ram_mb" "$rep_disk" "$gserial_log" "$gqmp_sock" "$vserial_sock" "$VGA_MODE")"
+      python3 "$SCRIPT_DIR/qemu-graphical-runner.py" \
+        --qemu-cmd-json "$cmd_json" \
+        --qmp-sock "$gqmp_sock" \
+        --vserial-sock "$vserial_sock" \
+        --serial-log "$gserial_log" \
+        --out-dir "$rep_dir" \
+        --idle-seconds "$rep_idle" \
+        --panel-wait-sec 120 \
+        --boot-timeout-seconds 600 \
+        --boot-mode uefi \
+        --timeout-seconds "$timeout_sec" \
+        "${install_flag[@]}" > "$rep_json" || true
+      retry_boot_stall="$(python3 -c 'import json,sys
+try:
+ d=json.load(open(sys.argv[1]))
+ gr=d.get("guest_report") or {}
+ desk=gr.get("desktop") or {}
+ login_ok=bool(desk.get("lightdm_active") and desk.get("user"))
+ fr=d.get("failure_reason")
+ fc=d.get("failure_category")
+ print("1" if (not login_ok and not gr and fc == "qemu_timeout" and fr in ("vm_boot_timed_out", "vm_timed_out")) else "0")
+except Exception: print("0")' "$rep_json")"
+      if [[ "$retry_boot_stall" != "1" ]]; then
+        break
+      fi
+    done
     if [[ "$do_install_tier" == true && "$rep" -le "$install_repeats" ]]; then
       rep_inst_ok="$(python3 -c 'import json,sys
 try:
@@ -475,6 +498,7 @@ except Exception: print("0")' "$rep_json")"
       --out-dir "$inst_dir/warm" \
       --idle-seconds 30 \
       --panel-wait-sec 120 \
+      --boot-timeout-seconds 600 \
       --expected-boots 2 \
       --final-action poweroff \
       --timeout-seconds 1800 > "$inst_warm_json" || true
@@ -489,6 +513,7 @@ except Exception: print("0")' "$rep_json")"
       --out-dir "$inst_dir/cold" \
       --idle-seconds "$idle_sec" \
       --panel-wait-sec 120 \
+      --boot-timeout-seconds 600 \
       --expected-boots 1 \
       --final-action poweroff \
       --timeout-seconds $(( idle_sec + 900 )) > "$inst_cold_json" || true
@@ -511,6 +536,7 @@ except Exception: print("0")' "$rep_json")"
       --out-dir "$bios_inst_dir/live" \
       --idle-seconds 10 \
       --panel-wait-sec 120 \
+      --boot-timeout-seconds 600 \
       --do-install \
       --boot-mode bios \
       --timeout-seconds 3300 > "$bios_inst_live_json" || true
@@ -524,6 +550,7 @@ except Exception: print("0")' "$rep_json")"
       --out-dir "$bios_inst_dir/installed" \
       --idle-seconds 20 \
       --panel-wait-sec 120 \
+      --boot-timeout-seconds 600 \
       --expected-boots 1 \
       --final-action poweroff \
       --timeout-seconds 900 > "$bios_inst_boot_json" || true

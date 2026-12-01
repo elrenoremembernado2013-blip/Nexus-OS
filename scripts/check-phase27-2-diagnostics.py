@@ -270,6 +270,10 @@ class Phase272DiagnosticRecoveryTests(unittest.TestCase):
             ("vm_timed_out", "qemu_timeout"),
         )
         self.assertEqual(
+            runner_mod.classify_failure_reason([], 2, None, False, None, False, None, None, serial_tail=[], boot_timed_out=True),
+            ("vm_boot_timed_out", "qemu_timeout"),
+        )
+        self.assertEqual(
             runner_mod.classify_failure_reason([], 2, None, True, None, False, None, None, serial_tail=[]),
             ("guest_agent_disconnected", "agent_disconnected"),
         )
@@ -295,6 +299,10 @@ class Phase272DiagnosticRecoveryTests(unittest.TestCase):
         self.assertIn("--expected-boots 2", rq)
         self.assertIn("--timeout-seconds 1800", rq)
         self.assertIn("--panel-wait-sec 120", rq)
+        self.assertIn("--boot-timeout-seconds 600", rq)
+        self.assertIn("rcutree.rcu_cpu_stall_timeout=60", rq)
+        self.assertIn('(( QEMU_SMP > 2 )) && QEMU_SMP=2', rq)
+        self.assertIn('fr in ("vm_boot_timed_out", "vm_timed_out")', rq)
         self.assertIn("--serial-log", rq)
         self.assertIn('"failure_reason": failure_reason', rq)
         self.assertIn('"failure_category": failure_category', rq)
