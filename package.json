@@ -7,6 +7,7 @@
     "dev": "python3 -m http.server 4173",
     "test": "bash scripts/check-foundation.sh",
     "check": "bash scripts/check-foundation.sh",
-    "check:prototype": "bash scripts/check-prototype.sh"
+    "check:prototype": "bash scripts/check-prototype.sh",
+    "check:cross-platform-store": "node scripts/check-cross-platform-store.js"
   }
 }
