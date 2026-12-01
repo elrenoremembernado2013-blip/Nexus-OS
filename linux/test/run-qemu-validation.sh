@@ -509,11 +509,11 @@ except Exception: print("0")' "$rep_json")"
       --vserial-sock "$bios_inst_dir/live/vs.sock" \
       --serial-log "$bios_inst_dir/live/serial.log" \
       --out-dir "$bios_inst_dir/live" \
-      --idle-seconds 15 \
+      --idle-seconds 10 \
       --panel-wait-sec 120 \
       --do-install \
       --boot-mode bios \
-      --timeout-seconds 2700 > "$bios_inst_live_json" || true
+      --timeout-seconds 3300 > "$bios_inst_live_json" || true
 
     cmd_bios_inst="$(run_installed_bios_cmd_json "$ram_mb" "$bios_disk" "$bios_inst_dir/installed/serial.log" "$bios_inst_dir/installed/qmp.sock" "$bios_inst_dir/installed/vs.sock" "$VGA_MODE")"
     python3 "$SCRIPT_DIR/qemu-graphical-runner.py" \
@@ -671,6 +671,9 @@ if bios_inst_live or bios_inst_boot:
         "installed_boot_ok": bool(bic.get("booted_from_vda") and bic.get("live_iso_absent") and bic.get("grub_cfg_ok")),
         "firmware": (bic.get("hw_summary") or {}).get("firmware"),
         "failed_systemd_units": bic.get("failed_systemd_units"),
+        "live_failure_reason": bios_inst_live.get("failure_reason"),
+        "live_agent_error": (bios_inst_live.get("guest_report") or {}).get("agent_error"),
+        "boot_failure_reason": bios_inst_boot.get("failure_reason"),
     }
 first_live = live_reps[0] if live_reps else {}
 inst_ok_count = sum(1 for r in live_reps if r.get("install_executed") and r.get("install_success"))

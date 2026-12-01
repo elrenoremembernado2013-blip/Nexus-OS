@@ -231,4 +231,60 @@ for ed, spec in MODULE.PREINSTALLED_EDITION_APPS.items():
     assert len(spec["required_bins"]) >= 6, f"{ed} missing required_bins"
     assert len(spec["extra_gui"]) >= 2, f"{ed} missing extra_gui"
 
+# Execute verify_preinstalled_apps_and_launchers end-to-end with mocked X11/process calls across cinnamon & xfce
+import types as _types
+with tempfile.TemporaryDirectory() as app_tmp:
+    tmp_path = Path(app_tmp)
+    orig_which = MODULE.shutil.which
+    orig_x11 = MODULE.x11_windows
+    orig_real = MODULE.is_real_app_window
+    orig_run_u = MODULE.run_as_user
+    orig_cap_u = MODULE.run_as_user_capture
+    orig_path_cls = MODULE.Path
+    seen_cmds = []
+
+    class _FakeProc:
+        def __init__(self, cmd):
+            self.pid = 99999
+            self.cmd = cmd
+        def poll(self):
+            return 0
+
+    def _fake_which(name):
+        return f"/usr/bin/{name}"
+
+    _win_tick = {"n": 0}
+    def _fake_x11(sess):
+        _win_tick["n"] += 1
+        return [f"0x{_win_tick['n']:x} \"FakeApp\": (\"fake\" \"Fake\") 800x600+0+0"]
+
+    def _fake_real(sess, line, keywords):
+        return True
+
+    def _fake_run_u(sess, cmd, **kw):
+        seen_cmds.append(cmd)
+        return _FakeProc(cmd)
+
+    def _fake_cap_u(sess, cmd, **kw):
+        return _types.SimpleNamespace(returncode=0, stdout="Would exec: ok\n", stderr="")
+
+    try:
+        MODULE.shutil.which = _fake_which
+        MODULE.x11_windows = _fake_x11
+        MODULE.is_real_app_window = _fake_real
+        MODULE.run_as_user = _fake_run_u
+        MODULE.run_as_user_capture = _fake_cap_u
+        res_cin = MODULE.verify_preinstalled_apps_and_launchers({"uid": 1000, "gid": 1000, "user": "linux", "home": str(tmp_path)}, "cinnamon", ram_mib=2048, boot_num=1, verify_windows=True)
+        assert res_cin["preinstalled_apps_ok"] is True, res_cin
+        assert res_cin["extra_gui"]["browser"]["ok"] is True and res_cin["extra_gui"]["browser"]["cmd"] == "firefox"
+        assert any("-profile" in c for c in seen_cmds), seen_cmds
+        res_xfce = MODULE.verify_preinstalled_apps_and_launchers({"uid": 1000, "gid": 1000, "user": "linux", "home": str(tmp_path)}, "xfce", ram_mib=2048, boot_num=1, verify_windows=True)
+        assert res_xfce["preinstalled_apps_ok"] is True, res_xfce
+    finally:
+        MODULE.shutil.which = orig_which
+        MODULE.x11_windows = orig_x11
+        MODULE.is_real_app_window = orig_real
+        MODULE.run_as_user = orig_run_u
+        MODULE.run_as_user_capture = orig_cap_u
+
 print("PASS QEMU app-window identity, session env propagation, helper-window fast-reject, and diagnostics")
