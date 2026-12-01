@@ -412,7 +412,7 @@ PY
     max_boot_attempts=1
     [[ "$ACCEL" == "tcg" ]] && max_boot_attempts=2
     rep_disk="$run_dir/rep-${rep}-disk.qcow2"
-    for boot_try in $(seq 1 "$max_boot_attempts"); do
+    for (( boot_try=1; boot_try<=max_boot_attempts; boot_try++ )); do
       rm -f -- "$vserial_sock" "$gqmp_sock" "$gserial_log" "$rep_json" "$rep_disk"
       qemu-img create -f qcow2 "$rep_disk" 20G >/dev/null
       cmd_json="$(run_live_cmd_json "$ram_mb" "$rep_disk" "$gserial_log" "$gqmp_sock" "$vserial_sock" "$VGA_MODE")"
@@ -438,9 +438,11 @@ try:
  fc=d.get("failure_category")
  print("1" if (not login_ok and not gr and fc == "qemu_timeout" and fr in ("vm_boot_timed_out", "vm_timed_out")) else "0")
 except Exception: print("0")' "$rep_json")"
-      if [[ "$retry_boot_stall" != "1" ]]; then
+      if [[ "$retry_boot_stall" != "1" || "$boot_try" -ge "$max_boot_attempts" ]]; then
         break
       fi
+      printf 'Retrying %s %s MiB live rep-%s after pre-login TCG timeout (attempt %s/%s).\n' \
+        "$EDITION" "$ram_mb" "$rep" "$boot_try" "$max_boot_attempts" >&2
     done
     if [[ "$do_install_tier" == true && "$rep" -le "$install_repeats" ]]; then
       rep_inst_ok="$(python3 -c 'import json,sys
