@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 "use strict";
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -58,8 +57,28 @@ const terminalEntry = catalog.getById("terminal");
 assert.ok(!terminalEntry.description.includes("demonstration commands"));
 assert.ok(!terminalEntry.permissions.join(" ").includes("fixed demonstration responses"));
 
+// Cross-platform support belongs in the Store catalogue, but runtime listings are
+// not claims that arbitrary Windows/Android software works on this Linux host.
+const crossOs = new Map(catalog.getAll().map(entry => [entry.id, entry]));
+for (const id of ["steam", "gamemode", "lutris", "heroic", "bottles", "waydroid", "apple-macos-ecosystem"]) {
+  assert.ok(crossOs.has(id), `Missing cross-platform Store entry: ${id}`);
+}
+for (const [id, source, pkg] of [
+  ["steam", "apt", "steam-installer"],
+  ["gamemode", "apt", "gamemode"],
+  ["lutris", "flatpak", "net.lutris.Lutris"],
+  ["heroic", "flatpak", "com.heroicgameslauncher.hgl"],
+  ["bottles", "flatpak", "com.usebottles.bottles"],
+  ["waydroid", "apt", "waydroid"],
+]) {
+  assert.equal(crossOs.get(id).linuxPackage?.source, source, `${id} package source must be real`);
+  assert.equal(crossOs.get(id).linuxPackage?.id, pkg, `${id} package ID must be real`);
+}
+assert.equal(crossOs.get("apple-macos-ecosystem").compatStatus, "Unsupported");
+assert.equal(crossOs.get("apple-macos-ecosystem").linuxPackage, undefined);
+
 const corruptCatalog = loadCatalog({ "nexus-store-state-v1": "{bad json" });
 assert.match(corruptCatalog.getStorageError(), /Could not read saved Store data/);
 assert.throws(() => corruptCatalog.install("calendar"), /Could not read saved Store data/);
 
-console.log("PASS Store catalog state, persistence, and metadata tests");
+console.log("PASS Store catalog state, persistence, cross-platform listings, and metadata tests");
