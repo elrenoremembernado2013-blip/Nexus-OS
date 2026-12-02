@@ -56,18 +56,30 @@ run_cmd() {
 }
 
 apt_retry() {
-  local apt_opts=(-o Acquire::ForceIPv4=true -o Acquire::Retries=5 -o Acquire::http::Timeout=30)
+  local apt_opts=(
+    -o Acquire::ForceIPv4=true
+    -o Acquire::Retries=5
+    -o Acquire::http::Timeout=30
+    -o Acquire::https::Timeout=30
+    -o Acquire::ftp::Timeout=30
+    -o Dpkg::Use-Pty=0
+  )
   if [[ "$DRY_RUN" == true ]]; then
     run_cmd env DEBIAN_FRONTEND=noninteractive apt-get "$@"
     return 0
   fi
   local attempt rc=0
   for attempt in 1 2 3; do
-    if env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" "$@"; then
+    if command -v timeout >/dev/null 2>&1; then
+      if timeout --kill-after=30 900 env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" "$@"; then
+        return 0
+      fi
+    elif env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" "$@"; then
       return 0
     fi
     rc=$?
     if (( attempt < 3 )); then
+      env DEBIAN_FRONTEND=noninteractive dpkg --configure -a >/dev/null 2>&1 || true
       sleep $(( attempt * 10 ))
     fi
   done

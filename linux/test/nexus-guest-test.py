@@ -2151,10 +2151,10 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num, agent_ctx=None):
                     pass
 
             installer_process_started = (ub_proc is not None)
-            # Poll every 2.0s for up to 240s (120 iterations) when process stays alive:
-            # 1024M TCG runs `ubuntu-drivers list-oem` synchronously before mapping (>150s);
+            # Poll every 2.0s for up to 360s (180 iterations) when process stays alive:
+            # -smp 2 TCG runs `ubuntu-drivers list-oem` + apt/cdrom init synchronously before mapping;
             # breaks immediately upon window map or early process exit.
-            for _ in range(120):
+            for _ in range(180):
                 time.sleep(2.0)
                 after_ub = x11_windows(sess)
                 new_ub = [w for w in after_ub if win_id_of(w) not in before_ids]
