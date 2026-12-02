@@ -237,10 +237,12 @@ def is_real_app_window(sess, line, keywords):
     return app_window_candidate(line, metadata, keywords)
 
 
-def compute_app_wait_seconds(mode, ram_total_mib, override_sec=None):
+def compute_app_wait_seconds(mode, ram_total_mib, override_sec=None, boot_num=None):
     if override_sec is not None:
         return max(10, int(override_sec))
     if mode == "live" and ram_total_mib and (int(ram_total_mib) <= 700 or int(ram_total_mib) > 2200):
+        return 90
+    if mode == "installed" and boot_num == 1 and ram_total_mib and int(ram_total_mib) <= 2200:
         return 90
     if mode == "live" or (ram_total_mib and int(ram_total_mib) <= 2200):
         return 60
@@ -1822,6 +1824,7 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num, agent_ctx=None):
         mode,
         stages["1_post_login"].get("ram_total_mib", 0),
         cfg.get("app_wait_sec"),
+        boot_num=boot_num,
     )
 
     def open_and_verify(key, stage_name, capture_event):
