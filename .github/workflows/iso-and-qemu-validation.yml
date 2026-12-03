@@ -75,10 +75,20 @@ jobs:
                   "edition": "lite",
                   "base_edition": "xfce",
                   "mode": "matrix",
-                  "ram_matrix": "512 768 1024 2048 4096",
+                  "ram_matrix": "512 768 1024",
                   "install_ram_matrix": "1024",
                   "phase125_flags": "",
                   "upload_iso": True,
+              },
+              {
+                  "job_slug": "lite-openbox-high",
+                  "edition": "lite",
+                  "base_edition": "xfce",
+                  "mode": "matrix",
+                  "ram_matrix": "2048 4096",
+                  "install_ram_matrix": "",
+                  "phase125_flags": "",
+                  "upload_iso": False,
               },
               {
                   "job_slug": "lite-openbox-browser-bench",
@@ -207,7 +217,7 @@ jobs:
   iso-and-qemu:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       max-parallel: 10
