@@ -1,12 +1,14 @@
-# NEXUS Linux configuration directory
+# NEXUS Linux Configuration Directory
 
-This directory holds human-reviewed NEXUS host/guest defaults for the Linux Mint 22.3 foundation:
+This directory holds host/guest defaults and package manifests for the standard Linux Mint 22.3 editions:
 
-- `nexus-standard-cinnamon.conf`: flagship **NEXUS Standard** defaults (`cinnamon` / Muffin, `>= 2 GiB` min / `4 GiB` recommended).
-- `cinnamon-packages.list`: categorized APT manifest for the flagship Standard Cinnamon ISO (`build-nexus-iso.sh --edition cinnamon`).
-- `nexus-system.conf`: historical 4 GB / 32 GB MADOO Chromebook baseline (`xfce` / Xfwm4), preserved intact for `launch-qemu.sh` and legacy Xfce target builds (`build-nexus-iso.sh --edition xfce`).
-- `mint-packages.list`: categorized APT package manifest for the Xfce target.
+- `nexus-standard-cinnamon.conf`: **NEXUS Cinnamon** defaults (`cinnamon` / Muffin, `>= 2048 MiB` min / `4096 MiB` recommended).
+- `cinnamon-packages.list`: categorized APT manifest for the Cinnamon ISO (`build-nexus-iso.sh --edition cinnamon`).
+- `nexus-system.conf`: **NEXUS Xfce** defaults and 4 GiB / 32 GiB baseline (`xfce` / Xfwm4, consumed by `build-nexus-iso.sh --edition xfce` and `scripts/launch-qemu.sh`).
+- `mint-packages.list`: categorized APT manifest for the Xfce edition.
 
-Note: **NEXUS Lite** (`Openbox + tint2 + zram`) lives separately under `linux/lite/` (`nexus-lite.conf`, `lite-packages.list`) so editions never overwrite each other.
+The two Lite editions live separately under `linux/lite/` so edition configs and package lists remain isolated:
+- **Lite Openbox:** `linux/lite/nexus-lite.conf`, `linux/lite/lite-packages.list`, `linux/lite/manifests/lite-openbox-packages.list`
+- **Lite LXQt:** `linux/lite/nexus-lite-lxqt.conf`, `linux/lite/manifests/lite-lxqt-packages.list`
 
-Do not put credentials, private keys, tokens, or machine-specific secrets here.
+Do not store credentials, private keys, tokens, or machine-specific secrets here.

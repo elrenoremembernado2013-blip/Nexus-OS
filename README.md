@@ -149,7 +149,7 @@ nexus-store-cli install apt firefox    # full Firefox
 nexus-launch-app quantum
 
 # Built-in system, security, performance, hardware & recovery tools
-nexus-control-centre-cli --help
+nexus-control-centre status
 nexus-wallpaper list
 nexus-performance-cli overview
 nexus-security-cli status
