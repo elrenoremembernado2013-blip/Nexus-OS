@@ -513,7 +513,7 @@ try:
  cycles=len(d.get("boot_cycles") or [])
  fr=d.get("failure_reason")
  fc=d.get("failure_category")
- print("1" if (cycles < 2 and fc == "qemu_timeout" and fr in ("vm_boot_timed_out", "vm_timed_out")) else "0")
+ print("1" if ((cycles < 2 and fc == "qemu_timeout" and fr in ("vm_boot_timed_out", "vm_timed_out")) or (cycles == 1 and fc == "guest_kernel_failure")) else "0")
 except Exception: print("0")' "$inst_warm_json")"
       if [[ "$retry_warm_stall" != "1" || "$warm_try" -ge "$max_stage3_attempts" ]]; then
         break

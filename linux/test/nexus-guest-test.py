@@ -588,6 +588,21 @@ def probe_partition_fstype(part_dev):
     return ""
 
 
+def safe_unmount(mount_point, retries=5, delay=0.5):
+    mp = str(mount_point)
+    subprocess.run(["sync"], check=False, timeout=15)
+    for attempt in range(max(1, retries)):
+        res = subprocess.run(["umount", mp], capture_output=True, text=True)
+        if res.returncode == 0:
+            return True
+        if not Path(mp).is_mount():
+            return True
+        if attempt + 1 < retries:
+            time.sleep(delay)
+    res_lazy = subprocess.run(["umount", "-lf", mp], capture_output=True, text=True)
+    return res_lazy.returncode == 0 or not Path(mp).is_mount()
+
+
 def x11_resolution(sess):
     if not shutil.which("xdpyinfo"):
         return None
@@ -1363,7 +1378,8 @@ def perform_install_and_stage_test_agent(edition, port_fd, port_file, sess, inst
             dmnt.mkdir(parents=True, exist_ok=True)
             subprocess.run(["mount", "/dev/vda3", str(dmnt)], check=True)
             (dmnt / "preserve-check.txt").write_text("manual-partition-preserved\n", encoding="utf-8")
-            subprocess.run(["umount", str(dmnt)], check=True)
+            if not safe_unmount(dmnt):
+                raise RuntimeError(f"Failed to unmount {dmnt} before manual install")
             cmd.extend(["--efi-part", "/dev/vda1", "--root-part", "/dev/vda2"])
         elif install_mode == "recovery":
             # Simulate an interrupted/dirty prior installation + verify unconfirmed guard refuses
@@ -1540,7 +1556,7 @@ def perform_install_and_stage_test_agent(edition, port_fd, port_file, sess, inst
             dmnt.mkdir(parents=True, exist_ok=True)
             subprocess.run(["mount", "/dev/vda3", str(dmnt)], check=True)
             extra_diag["manual_extra_part_preserved"] = (dmnt / "preserve-check.txt").is_file()
-            subprocess.run(["umount", str(dmnt)], check=True)
+            safe_unmount(dmnt)
         if install_mode == "dualboot":
             extra_diag["dualboot_efi_preserved"] = (mnt / "boot/efi/EFI/Microsoft/Boot/bootmgfw.efi").is_file()
             wmnt = Path("/mnt/nexus-win-verify")
@@ -2499,8 +2515,10 @@ def main():
         except Exception:
             pass
     if action == "reboot":
+        subprocess.run(["sync"], check=False, timeout=15)
         subprocess.Popen(["systemctl", "reboot"])
     elif action == "poweroff":
+        subprocess.run(["sync"], check=False, timeout=15)
         subprocess.Popen(["systemctl", "poweroff"])
     return rc
 

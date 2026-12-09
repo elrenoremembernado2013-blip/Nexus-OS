@@ -306,11 +306,18 @@ class Phase272DiagnosticRecoveryTests(unittest.TestCase):
         self.assertIn("installed warm-reboot cycle after TCG timeout", rq)
         self.assertIn("installed cold-boot after TCG timeout", rq)
         self.assertIn("cycles < 2 and fc == \"qemu_timeout\"", rq)
+        self.assertIn("cycles == 1 and fc == \"guest_kernel_failure\"", rq)
         self.assertIn("cycles < 1 and fc == \"qemu_timeout\"", rq)
         self.assertIn("--serial-log", rq)
         self.assertIn('"failure_reason": failure_reason', rq)
         self.assertIn('"failure_category": failure_category', rq)
         self.assertIn('"agent_disconnected": idata.get("agent_disconnected")', rq)
+
+        gt = (REPO_ROOT / "linux/test/nexus-guest-test.py").read_text(encoding="utf-8")
+        self.assertIn("def safe_unmount(", gt)
+        self.assertIn("safe_unmount(dmnt)", gt)
+        p125 = (REPO_ROOT / "linux/test/run-phase125-tests.sh").read_text(encoding="utf-8")
+        self.assertIn('"install_reason"', p125)
 
         vq = (REPO_ROOT / "linux/test/run-virtual-qualification.sh").read_text(encoding="utf-8")
         self.assertIn("real_window_mapped", vq)

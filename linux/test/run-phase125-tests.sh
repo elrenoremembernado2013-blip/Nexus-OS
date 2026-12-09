@@ -352,7 +352,7 @@ for mode in ("manual", "recovery"):
         ir = (live.get("guest_report") or {}).get("install_report") or {}
         ic = (inst.get("guest_report") or {}).get("installed_checks") or {}
         per = (inst.get("guest_report") or {}).get("persistence") or {}
-        summary["unencrypted_installer_tests"][mode] = {
+        entry = {
             "install_success": bool(ir.get("install_success")),
             "elapsed_sec": ir.get("elapsed_sec"),
             "refused_without_confirm": ir.get("refused_without_confirm"),
@@ -363,6 +363,15 @@ for mode in ("manual", "recovery"):
             "persistence_verified": per.get("persistence_verified"),
             "failed_systemd_units": ic.get("failed_systemd_units"),
         }
+        if not entry["install_success"]:
+            entry["install_reason"] = ir.get("reason")
+            entry["install_error"] = ir.get("error")
+            entry["live_failure_reason"] = live.get("failure_reason")
+            entry["bootloader_efi_ok"] = ir.get("bootloader_efi_ok")
+        if not entry["installed_boot_ok"]:
+            entry["inst_failure_reason"] = inst.get("failure_reason")
+            entry["inst_failure_category"] = inst.get("failure_category")
+        summary["unencrypted_installer_tests"][mode] = entry
 
 ldir = tdir / "installer-luks"
 if ldir.is_dir():
