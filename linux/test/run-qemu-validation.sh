@@ -485,40 +485,74 @@ except Exception: print("0")' "$rep_json")"
   if [[ "$do_install_tier" == true ]]; then
     inst_dir="$run_dir/installed-boots"
     mkdir -p -- "$inst_dir/warm" "$inst_dir/cold"
-    cp -f -- "$OVMF_VARS" "$inst_dir/warm/OVMF_VARS.fd"
-    cp -f -- "$OVMF_VARS" "$inst_dir/cold/OVMF_VARS.fd"
+    max_stage3_attempts=1
+    [[ "$ACCEL" == "tcg" ]] && max_stage3_attempts=2
 
     # Boots 1 & 2 (warm reboot cycle via OVMF + /dev/vda only).
     # Runtime evidence (run 46213013509): 2048M TCG runs >2x slower than 73f6900 (install 1700.9s vs 802.5s, live pnl_s=86.1s);
     # budget 900s/boot (1800s total) and --panel-wait-sec 120 matching inst_cold and live.
-    cmd_warm="$(run_installed_cmd_json "$ram_mb" "$disk" "$inst_dir/warm/OVMF_VARS.fd" "$inst_dir/warm/serial.log" "$inst_dir/warm/qmp.sock" "$inst_dir/warm/vs.sock" "$VGA_MODE")"
-    python3 "$SCRIPT_DIR/qemu-graphical-runner.py" \
-      --qemu-cmd-json "$cmd_warm" \
-      --qmp-sock "$inst_dir/warm/qmp.sock" \
-      --vserial-sock "$inst_dir/warm/vs.sock" \
-      --serial-log "$inst_dir/warm/serial.log" \
-      --out-dir "$inst_dir/warm" \
-      --idle-seconds 30 \
-      --panel-wait-sec 120 \
-      --boot-timeout-seconds 600 \
-      --expected-boots 2 \
-      --final-action poweroff \
-      --timeout-seconds 1800 > "$inst_warm_json" || true
+    for (( warm_try=1; warm_try<=max_stage3_attempts; warm_try++ )); do
+      rm -f -- "$inst_dir/warm/serial.log" "$inst_dir/warm/qmp.sock" "$inst_dir/warm/vs.sock" "$inst_warm_json"
+      cp -f -- "$OVMF_VARS" "$inst_dir/warm/OVMF_VARS.fd"
+      cmd_warm="$(run_installed_cmd_json "$ram_mb" "$disk" "$inst_dir/warm/OVMF_VARS.fd" "$inst_dir/warm/serial.log" "$inst_dir/warm/qmp.sock" "$inst_dir/warm/vs.sock" "$VGA_MODE")"
+      python3 "$SCRIPT_DIR/qemu-graphical-runner.py" \
+        --qemu-cmd-json "$cmd_warm" \
+        --qmp-sock "$inst_dir/warm/qmp.sock" \
+        --vserial-sock "$inst_dir/warm/vs.sock" \
+        --serial-log "$inst_dir/warm/serial.log" \
+        --out-dir "$inst_dir/warm" \
+        --idle-seconds 30 \
+        --panel-wait-sec 120 \
+        --boot-timeout-seconds 600 \
+        --expected-boots 2 \
+        --final-action poweroff \
+        --timeout-seconds 1800 > "$inst_warm_json" || true
+      retry_warm_stall="$(python3 -c 'import json,sys
+try:
+ d=json.load(open(sys.argv[1]))
+ cycles=len(d.get("boot_cycles") or [])
+ fr=d.get("failure_reason")
+ fc=d.get("failure_category")
+ print("1" if (cycles < 2 and fc == "qemu_timeout" and fr in ("vm_boot_timed_out", "vm_timed_out")) else "0")
+except Exception: print("0")' "$inst_warm_json")"
+      if [[ "$retry_warm_stall" != "1" || "$warm_try" -ge "$max_stage3_attempts" ]]; then
+        break
+      fi
+      printf 'Retrying %s %s MiB installed warm-reboot cycle after TCG timeout (attempt %s/%s).\n' \
+        "$EDITION" "$ram_mb" "$warm_try" "$max_stage3_attempts" >&2
+    done
 
     # Boot 3 (cold power-on after clean shutdown, still NO ISO)
-    cmd_cold="$(run_installed_cmd_json "$ram_mb" "$disk" "$inst_dir/cold/OVMF_VARS.fd" "$inst_dir/cold/serial.log" "$inst_dir/cold/qmp.sock" "$inst_dir/cold/vs.sock" "$VGA_MODE")"
-    python3 "$SCRIPT_DIR/qemu-graphical-runner.py" \
-      --qemu-cmd-json "$cmd_cold" \
-      --qmp-sock "$inst_dir/cold/qmp.sock" \
-      --vserial-sock "$inst_dir/cold/vs.sock" \
-      --serial-log "$inst_dir/cold/serial.log" \
-      --out-dir "$inst_dir/cold" \
-      --idle-seconds "$idle_sec" \
-      --panel-wait-sec 120 \
-      --boot-timeout-seconds 600 \
-      --expected-boots 1 \
-      --final-action poweroff \
-      --timeout-seconds $(( idle_sec + 900 )) > "$inst_cold_json" || true
+    for (( cold_try=1; cold_try<=max_stage3_attempts; cold_try++ )); do
+      rm -f -- "$inst_dir/cold/serial.log" "$inst_dir/cold/qmp.sock" "$inst_dir/cold/vs.sock" "$inst_cold_json"
+      cp -f -- "$OVMF_VARS" "$inst_dir/cold/OVMF_VARS.fd"
+      cmd_cold="$(run_installed_cmd_json "$ram_mb" "$disk" "$inst_dir/cold/OVMF_VARS.fd" "$inst_dir/cold/serial.log" "$inst_dir/cold/qmp.sock" "$inst_dir/cold/vs.sock" "$VGA_MODE")"
+      python3 "$SCRIPT_DIR/qemu-graphical-runner.py" \
+        --qemu-cmd-json "$cmd_cold" \
+        --qmp-sock "$inst_dir/cold/qmp.sock" \
+        --vserial-sock "$inst_dir/cold/vs.sock" \
+        --serial-log "$inst_dir/cold/serial.log" \
+        --out-dir "$inst_dir/cold" \
+        --idle-seconds "$idle_sec" \
+        --panel-wait-sec 120 \
+        --boot-timeout-seconds 600 \
+        --expected-boots 1 \
+        --final-action poweroff \
+        --timeout-seconds $(( idle_sec + 900 )) > "$inst_cold_json" || true
+      retry_cold_stall="$(python3 -c 'import json,sys
+try:
+ d=json.load(open(sys.argv[1]))
+ cycles=len(d.get("boot_cycles") or [])
+ fr=d.get("failure_reason")
+ fc=d.get("failure_category")
+ print("1" if (cycles < 1 and fc == "qemu_timeout" and fr in ("vm_boot_timed_out", "vm_timed_out")) else "0")
+except Exception: print("0")' "$inst_cold_json")"
+      if [[ "$retry_cold_stall" != "1" || "$cold_try" -ge "$max_stage3_attempts" ]]; then
+        break
+      fi
+      printf 'Retrying %s %s MiB installed cold-boot after TCG timeout (attempt %s/%s).\n' \
+        "$EDITION" "$ram_mb" "$cold_try" "$max_stage3_attempts" >&2
+    done
   fi
 
   # Stage 3b: Optional Legacy BIOS (--boot-mode bios) install + SeaBIOS installed-disk boot (matching firmware)
