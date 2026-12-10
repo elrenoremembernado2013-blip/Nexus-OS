@@ -1,0 +1,38 @@
+#!/usr/bin/env sh
+# NEXUS Lite minimal Openbox autostart (strictly no compositor/browser/Steam)
+tint2 &
+WP_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/nexus-os/wallpaper.conf"
+WP_PATH=""
+WP_FIT="zoom"
+if [ -r "$WP_CONF" ]; then
+  WP_PATH="$(grep -E '^WALLPAPER_PATH=' "$WP_CONF" | head -n1 | cut -d= -f2-)"
+  WP_FIT="$(grep -E '^WALLPAPER_FIT=' "$WP_CONF" | head -n1 | cut -d= -f2-)"
+fi
+if [ -n "$WP_PATH" ] && [ -r "$WP_PATH" ] && command -v feh >/dev/null 2>&1; then
+  case "$WP_FIT" in
+    centered) feh --no-fehbg --bg-center "$WP_PATH" & ;;
+    wallpaper) feh --no-fehbg --bg-tile "$WP_PATH" & ;;
+    stretched) feh --no-fehbg --bg-scale "$WP_PATH" & ;;
+    scaled) feh --no-fehbg --bg-max "$WP_PATH" & ;;
+    zoom|*) feh --no-fehbg --bg-fill "$WP_PATH" & ;;
+  esac
+elif command -v feh >/dev/null 2>&1 && [ -r /usr/local/share/nexus-os/lite/wallpaper.jpg ]; then
+  feh --no-fehbg --bg-scale /usr/local/share/nexus-os/lite/wallpaper.jpg &
+elif command -v feh >/dev/null 2>&1 && [ -r /usr/local/share/nexus-os/lite/wallpaper.png ]; then
+  feh --no-fehbg --bg-fill /usr/local/share/nexus-os/lite/wallpaper.png &
+elif command -v xsetroot >/dev/null 2>&1; then
+  xsetroot -solid "#0d1424" &
+fi
+if [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/nexus-os/lite-profile" ] && grep -Eq 'profile=lite-(1g|2g|4g)' "${XDG_CONFIG_HOME:-$HOME/.config}/nexus-os/lite-profile"; then
+  if command -v nm-applet >/dev/null 2>&1; then
+    nm-applet &
+  fi
+fi
+if command -v lxpolkit >/dev/null 2>&1; then
+  lxpolkit &
+elif [ -x /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 ]; then
+  /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 &
+fi
+if [ -x /usr/local/bin/nexus-firstboot ]; then
+  /usr/local/bin/nexus-firstboot --autostart &
+fi

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=NEXUS Hardware Diagnostics
+Comment=Run read-only, privacy-preserving hardware compatibility & diagnostics preview
+Exec=sh -c "/usr/local/bin/nexus-hw-diagnostics --preview; echo; echo Press Enter to close...; read -r _"
+Icon=computer
+Terminal=true
+Categories=System;
+Keywords=hardware;diagnostics;drivers;wifi;audio;gpu;

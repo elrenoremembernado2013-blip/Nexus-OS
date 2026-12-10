@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=NEXUS OS First-Boot Setup
+Comment=Configure NEXUS theme, performance profile, and update readiness
+Exec=/usr/local/bin/nexus-firstboot --autostart --non-interactive --mark-done
+Icon=/usr/local/share/nexus-os/branding/nexus-logo.svg
+Terminal=false
+Categories=System;Settings;
+X-GNOME-Autostart-enabled=true

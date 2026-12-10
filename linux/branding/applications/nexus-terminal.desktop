@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=NEXUS Terminal
+Comment=GNU Bash terminal on Linux Mint
+Exec=/usr/local/bin/nexus-launch-app terminal
+Icon=utilities-terminal
+Terminal=false
+Categories=System;TerminalEmulator;
+StartupNotify=true

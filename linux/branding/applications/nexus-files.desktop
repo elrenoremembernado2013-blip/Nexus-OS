@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=NEXUS Files
+Comment=Browse local folders and mounted storage
+Exec=/usr/local/bin/nexus-launch-app files
+Icon=system-file-manager
+Terminal=false
+Categories=System;FileManager;FileTools;
+StartupNotify=true

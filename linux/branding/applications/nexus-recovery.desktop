@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=NEXUS Recovery & Boot Diagnostics
+Comment=Run read-only boot/partition diagnosis and view safe recovery steps
+Exec=sh -c "/usr/local/bin/nexus-recovery --diagnose; echo; echo Press Enter to close...; read -r _"
+Icon=drive-harddisk
+Terminal=true
+Categories=System;
+Keywords=recovery;boot;grub;luks;fsck;diagnostics;

@@ -1,0 +1,596 @@
+name: Build NEXUS ISOs and QEMU RAM Matrix
+
+on:
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: "ISO edition scope to build & test"
+        type: choice
+        options:
+          - all
+          - lite-pair
+          - phase125
+          - phase130
+          - lite
+          - lite-lxqt
+          - cinnamon
+          - xfce
+        required: true
+        default: "all"
+      boot_seconds:
+        description: "UEFI boot check window per RAM tier (seconds)"
+        required: true
+        default: "45"
+      primary_idle:
+        description: "Primary-tier guest idle probe duration (seconds)"
+        required: true
+        default: "300"
+  # Every qualifying push runs the complete edition matrix; use workflow_dispatch for a scoped run.
+  push:
+    branches:
+      - arena/33e911d5-nexus-os
+      - arena/f18c36a4-nexus-os
+    paths:
+      - "index.html"
+      - "app.js"
+      - "styles.css"
+      - "apps/**"
+      - "linux/**"
+      - "scripts/download-linux-mint.sh"
+      - "scripts/launch-qemu.sh"
+      - "scripts/check-*.sh"
+      - "scripts/check-*.js"
+      - "scripts/check-*.py"
+      - "docs/PHASE_23_BOOTABLE_ISO_VALIDATION.md"
+      - ".github/workflows/iso-and-qemu-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iso-qemu-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - name: Compute edition matrix
+        id: set-matrix
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_EDITION: ${{ github.event.inputs.edition || 'lite-pair' }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+
+          event_name = os.environ["EVENT_NAME"]
+          selected = "all" if event_name == "push" else os.environ.get("INPUT_EDITION", "all")
+          entries = [
+              {
+                  "job_slug": "lite-openbox-compare",
+                  "edition": "lite",
+                  "base_edition": "xfce",
+                  "mode": "matrix",
+                  "ram_matrix": "512 768 1024",
+                  "install_ram_matrix": "1024",
+                  "phase125_flags": "",
+                  "upload_iso": True,
+              },
+              {
+                  "job_slug": "lite-openbox-high",
+                  "edition": "lite",
+                  "base_edition": "xfce",
+                  "mode": "matrix",
+                  "ram_matrix": "2048 4096",
+                  "install_ram_matrix": "",
+                  "phase125_flags": "",
+                  "upload_iso": False,
+              },
+              {
+                  "job_slug": "lite-openbox-browser-bench",
+                  "edition": "lite",
+                  "base_edition": "xfce",
+                  "mode": "phase125",
+                  "ram_matrix": "",
+                  "install_ram_matrix": "",
+                  "phase125_flags": "--browser-bench --bench-ram-tiers '1024 2048 4096'",
+                  "upload_iso": False,
+              },
+              {
+                  "job_slug": "lite-lxqt-512",
+                  "edition": "lite-lxqt",
+                  "base_edition": "xfce",
+                  "mode": "matrix",
+                  "ram_matrix": "512",
+                  "install_ram_matrix": "512",
+                  "phase125_flags": "",
+                  "upload_iso": False,
+              },
+              {
+                  "job_slug": "lite-lxqt-768",
+                  "edition": "lite-lxqt",
+                  "base_edition": "xfce",
+                  "mode": "matrix",
+                  "ram_matrix": "768",
+                  "install_ram_matrix": "768",
+                  "phase125_flags": "",
+                  "upload_iso": False,
+              },
+              {
+                  "job_slug": "lite-lxqt-1024",
+                  "edition": "lite-lxqt",
+                  "base_edition": "xfce",
+                  "mode": "matrix",
+                  "ram_matrix": "1024",
+                  "install_ram_matrix": "1024",
+                  "phase125_flags": "",
+                  "upload_iso": False,
+              },
+              {
+                  "job_slug": "lite-lxqt-main",
+                  "edition": "lite-lxqt",
+                  "base_edition": "xfce",
+                  "mode": "matrix",
+                  "ram_matrix": "2048 4096",
+                  "install_ram_matrix": "2048",
+                  "phase125_flags": "",
+                  "extra_qemu_flags": "--bios-install-test",
+                  "upload_iso": True,
+              },
+              {
+                  "job_slug": "lite-lxqt-installer-luks",
+                  "edition": "lite-lxqt",
+                  "base_edition": "xfce",
+                  "mode": "phase125",
+                  "ram_matrix": "",
+                  "install_ram_matrix": "",
+                  "phase125_flags": "--manual-test --recovery-test --luks-test",
+                  "upload_iso": False,
+              },
+              {
+                  "job_slug": "lite-lxqt-browser-bench",
+                  "edition": "lite-lxqt",
+                  "base_edition": "xfce",
+                  "mode": "phase125",
+                  "ram_matrix": "",
+                  "install_ram_matrix": "",
+                  "phase125_flags": "--browser-bench --bench-ram-tiers '1024 2048 4096'",
+                  "upload_iso": False,
+              },
+              {
+                  "job_slug": "lite-lxqt-phase130",
+                  "edition": "lite-lxqt",
+                  "base_edition": "xfce",
+                  "mode": "phase130",
+                  "ram_matrix": "",
+                  "install_ram_matrix": "",
+                  "phase125_flags": "",
+                  "phase130_flags": "--dualboot-test --secure-boot-test",
+                  "upload_iso": False,
+              },
+              {
+                  "job_slug": "cinnamon-2048",
+                  "edition": "cinnamon",
+                  "base_edition": "cinnamon",
+                  "mode": "matrix",
+                  "ram_matrix": "2048",
+                  "install_ram_matrix": "2048",
+                  "phase125_flags": "",
+                  "upload_iso": False,
+              },
+              {
+                  "job_slug": "cinnamon",
+                  "edition": "cinnamon",
+                  "base_edition": "cinnamon",
+                  "mode": "matrix",
+                  "ram_matrix": "4096",
+                  "install_ram_matrix": "4096",
+                  "phase125_flags": "",
+                  "upload_iso": True,
+              },
+              {
+                  "job_slug": "xfce",
+                  "edition": "xfce",
+                  "base_edition": "xfce",
+                  "mode": "matrix",
+                  "ram_matrix": "2048 4096",
+                  "install_ram_matrix": "4096",
+                  "phase125_flags": "",
+                  "upload_iso": True,
+              },
+          ]
+          if selected == "lite-pair":
+              entries = [e for e in entries if e["edition"] in ("lite", "lite-lxqt") and e["mode"] == "matrix"]
+          elif selected == "phase125":
+              entries = [e for e in entries if e["mode"] == "phase125"]
+          elif selected == "phase130":
+              entries = [e for e in entries if e["mode"] == "phase130"]
+          elif selected != "all":
+              entries = [e for e in entries if e["edition"] == selected]
+          print("matrix=" + json.dumps(entries))
+          PY
+
+  iso-and-qemu:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Reclaim runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h
+
+      - name: Install ISO remastering, cpio, and QEMU/OVMF dependencies
+        run: |
+          apt_opts=(-o Acquire::ForceIPv4=true -o Acquire::Retries=5 -o Acquire::http::Timeout=30)
+          for attempt in 1 2 3; do
+            if sudo apt-get "${apt_opts[@]}" update; then
+              break
+            fi
+            [[ "$attempt" -lt 3 ]] || exit 100
+            sleep $((attempt * 10))
+          done
+          sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends \
+            bash coreutils curl gnupg xorriso squashfs-tools \
+            qemu-system-x86 qemu-utils ovmf shellcheck cpio gzip \
+            initramfs-tools-core zstd xz-utils desktop-file-utils nodejs
+
+      - name: Validate scripts, package manifests, hardware inventory, and security audit
+        run: |
+          shellcheck scripts/download-linux-mint.sh scripts/launch-qemu.sh scripts/check-foundation.sh scripts/check-prototype.sh scripts/check-native-launchers.sh \
+            linux/mint/*.sh linux/branding/*.sh linux/installer/*.sh linux/build/*.sh linux/cinnamon/*.sh \
+            linux/lite/*.sh linux/lite/scripts/*.sh linux/hardware/*.sh linux/security/*.sh linux/test/*.sh
+          bash scripts/check-native-launchers.sh
+          bash linux/build/validate-packages.sh linux/config/mint-packages.list
+          bash linux/build/validate-packages.sh linux/config/cinnamon-packages.list
+          bash linux/build/validate-packages.sh linux/lite/lite-packages.list
+          bash linux/build/validate-packages.sh linux/lite/manifests/lite-openbox-packages.list
+          bash linux/build/validate-packages.sh linux/lite/manifests/lite-lxqt-packages.list
+          bash linux/hardware/nexus-hw-inventory.sh --json >/dev/null
+          bash linux/hardware/nexus-hw-diagnostics.sh --json >/dev/null
+          bash linux/hardware/nexus-hw-diagnostics.sh --contribute-template >/dev/null
+          bash linux/hardware/nexus-hw-qualify.sh --stage a >/dev/null
+          bash linux/hardware/nexus-browser-qualify.sh --dry-run >/dev/null
+          bash linux/installer/nexus-recovery.sh --diagnose --json --redacted >/dev/null
+          bash linux/test/test-installer-safety.sh
+          bash linux/security/nexus-security-audit.sh --repo-only --repo . --strict
+          node scripts/check-phase23-validation.js
+
+      - name: Download and GPG-verify Linux Mint 22.3 base ISO (${{ matrix.base_edition }})
+        run: bash scripts/download-linux-mint.sh --edition "${{ matrix.base_edition }}"
+
+      - name: Build and verify NEXUS ${{ matrix.edition }} ISO
+        run: |
+          out_iso="build/iso/out/nexus-os-22.3-${{ matrix.edition }}-amd64.iso"
+          build_cmd=""
+          if [ "${{ matrix.edition }}" = "lite" ]; then
+            build_cmd="sudo bash linux/lite/build-nexus-lite-iso.sh"
+          elif [ "${{ matrix.edition }}" = "lite-lxqt" ]; then
+            build_cmd="sudo bash linux/lite/scripts/build-nexus-lite-lxqt-iso.sh"
+          else
+            build_cmd="sudo bash linux/build/build-nexus-iso.sh --edition ${{ matrix.edition }}"
+          fi
+          set +e
+          $build_cmd > /tmp/iso-build.log 2>&1
+          build_rc=$?
+          set -e
+          cat /tmp/iso-build.log
+          if [ "$build_rc" -ne 0 ]; then
+            iso_exists="false"
+            iso_bytes="0"
+            if [ -f "$out_iso" ]; then
+              iso_exists="true"
+              iso_bytes="$(stat -c %s "$out_iso" 2>/dev/null || echo 0)"
+            fi
+            err_tail="$(tail -n 20 /tmp/iso-build.log | tr '\n' ' ' | cut -c1-1000)"
+            echo "::error title=NEXUS-ISO-BUILD-FAIL-${{ matrix.job_slug }}::edition=${{ matrix.edition }} cmd='${build_cmd}' rc=${build_rc} out_iso=${out_iso} iso_exists=${iso_exists} iso_bytes=${iso_bytes} tail=${err_tail}"
+            exit "$build_rc"
+          fi
+          set +e
+          bash linux/build/verify-nexus-iso.sh --edition "${{ matrix.edition }}" > /tmp/iso-verify.log 2>&1
+          verify_rc=$?
+          set -e
+          cat /tmp/iso-verify.log
+          if [ "$verify_rc" -ne 0 ]; then
+            iso_exists="false"
+            iso_bytes="0"
+            if [ -f "$out_iso" ]; then
+              iso_exists="true"
+              iso_bytes="$(stat -c %s "$out_iso" 2>/dev/null || echo 0)"
+            fi
+            err_tail="$(tail -n 20 /tmp/iso-verify.log | tr '\n' ' ' | cut -c1-1000)"
+            echo "::error title=NEXUS-ISO-VERIFY-FAIL-${{ matrix.job_slug }}::edition=${{ matrix.edition }} rc=${verify_rc} out_iso=${out_iso} iso_exists=${iso_exists} iso_bytes=${iso_bytes} tail=${err_tail}"
+            exit "$verify_rc"
+          fi
+          (cd build/iso/out && sha256sum -c "nexus-os-22.3-${{ matrix.edition }}-amd64.iso.sha256")
+          iso_sha="$(awk '{print $1}' "build/iso/out/nexus-os-22.3-${{ matrix.edition }}-amd64.iso.sha256")"
+          iso_bytes="$(stat -c %s "$out_iso")"
+          echo "::notice title=NEXUS-ISO-${{ matrix.job_slug }}::file=nexus-os-22.3-${{ matrix.edition }}-amd64.iso bytes=${iso_bytes} sha256=${iso_sha}"
+          sudo rm -rf "build/iso/work-${{ matrix.edition }}" build/downloads/*.iso
+
+      - name: Run Graphical + Install + 3-Reboot QEMU RAM matrix (${{ matrix.ram_matrix }} MiB)
+        if: matrix.mode == 'matrix'
+        run: |
+          boot_sec="${{ github.event.inputs.boot_seconds || '45' }}"
+          primary_idle="${{ github.event.inputs.primary_idle || '300' }}"
+          extra_qemu_flags="${{ matrix.extra_qemu_flags || '' }}"
+          set +e
+          # shellcheck disable=SC2086
+          bash linux/test/run-qemu-validation.sh \
+            --edition "${{ matrix.edition }}" \
+            --ram-matrix "${{ matrix.ram_matrix }}" \
+            --install-ram-matrix "${{ matrix.install_ram_matrix }}" \
+            --boot-seconds "$boot_sec" \
+            --idle-seconds "$primary_idle" \
+            --primary-idle "$primary_idle" \
+            --graphical \
+            --install-test \
+            --reliability \
+            $extra_qemu_flags > /tmp/qemu-runner.log 2>&1
+          rc=$?
+          set -e
+          cat /tmp/qemu-runner.log
+          if [ "$rc" -ne 0 ]; then
+            err_tail="$(tail -n 15 /tmp/qemu-runner.log | tr '\n' ' ' | cut -c1-1000)"
+            echo "::error title=NEXUS-QEMU-ERR-${{ matrix.job_slug }}::rc=${rc} ${err_tail}"
+            exit "$rc"
+          fi
+          set +e
+          bash linux/test/run-virtual-qualification.sh \
+            --edition "${{ matrix.edition }}" \
+            --from-qemu-json "build/qemu-test/qemu-results-${{ matrix.edition }}.json" \
+            --skip-foundation \
+            --out-dir "build/qemu-test"
+          vq_rc=$?
+          set -e
+          if [ "$vq_rc" -ne 0 ]; then
+            echo "::warning title=NEXUS-VQ-RC-${{ matrix.job_slug }}::run-virtual-qualification.sh exited rc=${vq_rc}"
+            python3 - "build/qemu-test/virtual-qualification-${{ matrix.edition }}.json" "${{ matrix.job_slug }}" <<'PY' || true
+          import json, pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          slug = sys.argv[2]
+          if p.is_file():
+              vq = json.loads(p.read_text(encoding="utf-8"))
+              failed = [
+                  f"{c.get('id')}={c.get('evidence')}"
+                  for c in (vq.get("checks") or [])
+                  if c.get("status") == "FAIL"
+              ]
+              print(f"::error title=NEXUS-VQ-FAIL-{slug}::Failed VQ checks: " + "; ".join(failed[:12])[:1500])
+          PY
+          fi
+          python3 - "build/qemu-test/qemu-results-${{ matrix.edition }}.json" "${{ matrix.job_slug }}" "$vq_rc" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          slug = sys.argv[2]
+          vq_rc = int(sys.argv[3])
+          print(f"::notice title=NEXUS-QEMU-META-{slug}::edition={data['edition']} accel={data['accel']} runs={len(data['runs'])} vq_rc={vq_rc}")
+          PY
+          python3 linux/test/format-ci-diagnostics.py "build/qemu-test/qemu-results-${{ matrix.edition }}.json" "${{ matrix.job_slug }}" "$vq_rc"
+
+      - name: Run Phase 12.5 Qualification (${{ matrix.job_slug }})
+        if: matrix.mode == 'phase125'
+        run: |
+          set +e
+          eval "bash linux/test/run-phase125-tests.sh --edition '${{ matrix.edition }}' --test-dir 'build/qemu-test' ${{ matrix.phase125_flags }}" > /tmp/phase125-runner.log 2>&1
+          rc=$?
+          set -e
+          cat /tmp/phase125-runner.log
+          if [ "$rc" -ne 0 ]; then
+            err_tail="$(tail -n 15 /tmp/phase125-runner.log | tr '\n' ' ' | cut -c1-1000)"
+            echo "::error title=NEXUS-125-ERR-${{ matrix.job_slug }}::rc=${rc} ${err_tail}"
+            exit "$rc"
+          fi
+          python3 - "build/qemu-test/phase125-results-${{ matrix.edition }}.json" "${{ matrix.job_slug }}" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          slug = sys.argv[2]
+          unenc = data.get("unencrypted_installer_tests") or {}
+          luks = data.get("luks_encrypted_installer_tests") or {}
+          bench = data.get("browser_benchmarks") or {}
+          if unenc:
+              print(f"::notice title=NEXUS-125-UNENC-{slug}::" + json.dumps(unenc, separators=(",", ":")))
+          if luks:
+              print(f"::notice title=NEXUS-125-LUKS-{slug}::" + json.dumps(luks, separators=(",", ":")))
+          if bench:
+              for tier, tdata in sorted((bench.get("tiers") or {}).items()):
+                  compact = {"rc": bench.get("browsers_installed_rc"), "falkon": bench.get("falkon_bin"), "firefox": bench.get("firefox_bin"), "sys_ram": tdata.get("system_ram_mib"), "browsers": {}}
+                  for bname, bres in (tdata.get("browsers") or {}).items():
+                      st = bres.get("stages") or {}
+                      steps = []
+                      for sk, tnum in (("tab_1", 1), ("tabs_2", 2), ("tabs_4", 4), ("tabs_6", 6)):
+                          sv = st.get(sk) or {}
+                          sn = sv.get("snapshot") or {}
+                          steps.append({
+                              "t": tnum,
+                              "load_ms": sv.get("page_load_ms") if tnum == 1 else sv.get("avg_page_load_ms"),
+                              "rss": sn.get("browser_rss_mib"),
+                              "used": sn.get("ram_used_mib"),
+                              "sw": sn.get("swap_used_mib"),
+                              "zr": sn.get("zram_ratio"),
+                              "cpu": sn.get("cpu_pct"),
+                              "alive": sv.get("alive", sn.get("browser_procs", 0) > 0),
+                              "oom": sv.get("oom_delta", 0),
+                          })
+                      pc = bres.get("post_close") or {}
+                      compact["browsers"][bname] = {
+                          "ok": bool(bres.get("available") and bres.get("window_mapped")),
+                          "start_s": bres.get("startup_sec"),
+                          "tabs_ok": bres.get("stable_tabs_max"),
+                          "oom": bres.get("oom_kills_delta"),
+                          "crashes": bres.get("crashes"),
+                          "delta_6t": bres.get("ram_delta_6tabs_mib"),
+                          "retained": bres.get("ram_retained_post_close_mib"),
+                          "post_rss": pc.get("browser_rss_mib"),
+                          "post_used": pc.get("ram_used_mib"),
+                          "steps": steps,
+                      }
+                  print(f"::notice title=NEXUS-125-BENCH-{slug}-{tier}::" + json.dumps(compact, separators=(",", ":")))
+          bad = []
+          for m, mv in unenc.items():
+              if not (mv.get("install_success") and mv.get("installed_boot_ok") and mv.get("failed_systemd_units", 0) == 0):
+                  bad.append(f"unenc:{m}")
+              if m == "recovery" and not (mv.get("refused_without_confirm") and mv.get("dirty_mount_created")):
+                  bad.append("unenc:recovery_guards")
+              if m == "manual" and not (mv.get("manual_extra_part_preserved") and mv.get("extra_partition_preserved_after_boot")):
+                  bad.append("unenc:manual_partition_preserve")
+          if luks and not (luks.get("install_success") and luks.get("crypto_luks_blkid") and luks.get("crypttab_ok") and luks.get("boot1_from_luks") and luks.get("boot2_from_luks") and luks.get("boot2_persistence_verified") and (luks.get("luks_unlock_diag") or {}).get("wrong_passphrase_rejected")):
+              bad.append("luks")
+          if bench:
+              tiers = bench.get("tiers") or {}
+              if not tiers:
+                  bad.append("bench:no_tiers")
+              for tier, tdata in tiers.items():
+                  bs = tdata.get("browsers") or {}
+                  for bname in ("falkon", "firefox"):
+                      bres = bs.get(bname) or {}
+                      if not bres.get("available"):
+                          bad.append(f"bench:{tier}:{bname}:unavailable")
+                      elif not bres.get("window_mapped"):
+                          bad.append(f"bench:{tier}:{bname}:not_mapped")
+                      elif bres.get("crashes", 0) > 0 or bres.get("oom_kills_delta", 0) > 0:
+                          bad.append(f"bench:{tier}:{bname}:crash_or_oom")
+          if bad:
+              print(f"::error title=NEXUS-125-FAIL-{slug}::Failures: {bad}")
+              sys.exit(1)
+          PY
+
+      - name: Run Phase 13.0 Qualification (${{ matrix.job_slug }})
+        if: matrix.mode == 'phase130'
+        run: |
+          set +e
+          eval "bash linux/test/run-phase130-tests.sh --edition '${{ matrix.edition }}' --test-dir 'build/qemu-test' ${{ matrix.phase130_flags }}" > /tmp/phase130-runner.log 2>&1
+          rc=$?
+          set -e
+          cat /tmp/phase130-runner.log
+          if [ "$rc" -ne 0 ]; then
+            err_tail="$(tail -n 15 /tmp/phase130-runner.log | tr '\n' ' ' | cut -c1-1000)"
+            echo "::error title=NEXUS-130-ERR-${{ matrix.job_slug }}::rc=${rc} ${err_tail}"
+            exit "$rc"
+          fi
+          python3 - "build/qemu-test/phase130-results-${{ matrix.edition }}.json" "${{ matrix.job_slug }}" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          slug = sys.argv[2]
+          db = data.get("dualboot_test") or {}
+          sb = data.get("secure_boot_test") or {}
+          if db:
+              print(f"::notice title=NEXUS-130-DUALBOOT-{slug}::" + json.dumps(db, separators=(",", ":")))
+          if sb:
+              print(f"::notice title=NEXUS-130-SECBOOT-{slug}::" + json.dumps(sb, separators=(",", ":")))
+          bad = []
+          if db and not (db.get("install_success") and db.get("installed_boot_ok") and db.get("dualboot_preflight_detected") and db.get("dualboot_efi_preserved_after_boot") and db.get("dualboot_os_part_preserved_after_boot") and db.get("failed_systemd_units", 0) == 0):
+              bad.append("dualboot")
+          if not sb.get("tested"):
+              bad.append(f"secure_boot_not_tested:{sb.get('reason')}")
+          elif not (sb.get("install_success") and sb.get("installed_boot_ok") and sb.get("efi_boot_ok") and sb.get("secure_boot_state") == "enabled" and sb.get("failed_systemd_units", 0) == 0):
+              bad.append(f"secure_boot:{sb.get('secure_boot_state')}")
+          else:
+              chain = sb.get("secure_boot_chain") or {}
+              for k in ("shim_sb_status", "grub_sb_status", "kernel_sb_status"):
+                  if chain.get(k) != "signed_pe_present":
+                      bad.append(f"secure_boot_chain:{k}={chain.get(k)}")
+          if bad:
+              print(f"::error title=NEXUS-130-FAIL-{slug}::Failures: {bad}")
+              sys.exit(1)
+          PY
+
+      - name: Upload ISO, SHA-256, and build metadata (${{ matrix.edition }})
+        if: success() && matrix.upload_iso
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: nexus-iso-${{ matrix.edition }}
+          if-no-files-found: error
+          path: |
+            build/iso/out/nexus-os-22.3-${{ matrix.edition }}-amd64.iso
+            build/iso/out/nexus-os-22.3-${{ matrix.edition }}-amd64.iso.sha256
+            build/iso/out/nexus-os-22.3-${{ matrix.edition }}-amd64.iso.build-info.json
+
+      - name: Stage QEMU diagnostics (regular files only)
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_dir=build/qemu-test
+          stage_dir=build/qemu-artifacts
+          rm -rf "$stage_dir"
+          mkdir -p "$stage_dir"
+          if [[ -d "$source_dir" ]]; then
+            while IFS= read -r -d '' file; do
+              rel="${file#"$source_dir"/}"
+              dest="$stage_dir/$rel"
+              mkdir -p "$(dirname "$dest")"
+              cp -p -- "$file" "$dest"
+            done < <(find "$source_dir" -type f -print0)
+          fi
+          count="$(find "$stage_dir" -type f | wc -l)"
+          echo "Staged $count regular diagnostic files; non-regular filesystem entries were excluded."
+
+      - name: Upload QEMU results, serial logs, and screenshots (${{ matrix.job_slug }})
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: nexus-qemu-results-${{ matrix.job_slug }}
+          if-no-files-found: warn
+          path: build/qemu-artifacts/
+
+  compare-lite-report:
+    needs: iso-and-qemu
+    if: ${{ success() && (github.event_name == 'push' || github.event.inputs.edition == 'all' || github.event.inputs.edition == 'lite-pair') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Download Lite Openbox and LXQt QEMU artifacts
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: nexus-qemu-results-lite*
+          path: /tmp/lite-artifacts
+          merge-multiple: false
+
+      - name: Generate Openbox vs LXQt comparison JSON & Markdown
+        run: |
+          mapfile -t ob_jsons < <(find /tmp/lite-artifacts -path '*openbox*' -name 'qemu-results-lite.json' | sort)
+          mapfile -t lx_jsons < <(find /tmp/lite-artifacts -path '*lxqt*' -name 'qemu-results-lite-lxqt.json' | sort)
+          if [ "${#ob_jsons[@]}" -gt 0 ] && [ "${#lx_jsons[@]}" -gt 0 ]; then
+            python3 linux/lite/scripts/nexus-lite-compare.py \
+              --openbox-json "${ob_jsons[@]}" \
+              --lxqt-json "${lx_jsons[@]}" \
+              --out-json build/lite-comparison.json \
+              --out-md build/lite-comparison.md
+            cat build/lite-comparison.md
+            python3 - build/lite-comparison.json <<'PY'
+          import json, sys
+          comp = json.load(open(sys.argv[1], encoding="utf-8"))
+          for row in comp.get("comparison", []):
+              print(f"::notice title=NEXUS-124-COMPARE-{row['ram_mib']}M::" + json.dumps(row, separators=(",", ":")))
+          PY
+          else
+            echo "::error title=NEXUS-124-COMPARE::Missing Openbox or LXQt QEMU JSON artifacts (ob=${#ob_jsons[@]}, lx=${#lx_jsons[@]}; verify upstream lite-openbox-compare and lite-lxqt-* jobs uploaded qemu-results-*.json)."
+            exit 1
+          fi
+
+      - name: Upload Lite comparison report artifact
+        if: success()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: nexus-lite-comparison-report
+          if-no-files-found: error
+          path: |
+            build/lite-comparison.json
+            build/lite-comparison.md

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=NEXUS System Monitor
+Comment=Inspect live CPU, memory, storage, and process resource usage
+Exec=/usr/local/bin/nexus-launch-app monitor
+Icon=utilities-system-monitor
+Terminal=false
+Categories=System;Monitor;
+StartupNotify=true
