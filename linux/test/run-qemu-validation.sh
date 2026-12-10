@@ -431,13 +431,14 @@ PY
       retry_boot_stall="$(python3 -c 'import json,sys
 try:
  d=json.load(open(sys.argv[1]))
+ has_inst=int(sys.argv[2]) > 0
  gr=d.get("guest_report") or {}
  desk=gr.get("desktop") or {}
  login_ok=bool(desk.get("lightdm_active") and desk.get("user"))
  fr=d.get("failure_reason")
  fc=d.get("failure_category")
- print("1" if (not login_ok and not gr and fc == "qemu_timeout" and fr in ("vm_boot_timed_out", "vm_timed_out")) else "0")
-except Exception: print("0")' "$rep_json")"
+ print("1" if (not login_ok and not gr and ((fc == "qemu_timeout" and fr in ("vm_boot_timed_out", "vm_timed_out")) or (not has_inst and fc == "qemu_process_exit"))) else "0")
+except Exception: print("0")' "$rep_json" "${#install_flag[@]}")"
       if [[ "$retry_boot_stall" != "1" || "$boot_try" -ge "$max_boot_attempts" ]]; then
         break
       fi

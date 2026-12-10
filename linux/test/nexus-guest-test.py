@@ -242,7 +242,7 @@ def compute_app_wait_seconds(mode, ram_total_mib, override_sec=None, boot_num=No
         return max(10, int(override_sec))
     if mode == "live" and ram_total_mib and (int(ram_total_mib) <= 700 or int(ram_total_mib) > 2200):
         return 90
-    if mode == "installed" and boot_num == 1 and ram_total_mib and int(ram_total_mib) <= 2200:
+    if mode == "installed" and boot_num == 1:
         return 90
     if mode == "live" or (ram_total_mib and int(ram_total_mib) <= 2200):
         return 60

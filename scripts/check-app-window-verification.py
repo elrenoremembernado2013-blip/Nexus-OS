@@ -137,6 +137,7 @@ assert MODULE.compute_app_wait_seconds("installed", 2048) == 60
 assert MODULE.compute_app_wait_seconds("installed", 2048, boot_num=1) == 90
 assert MODULE.compute_app_wait_seconds("installed", 2048, boot_num=2) == 60
 assert MODULE.compute_app_wait_seconds("installed", 4096) == 45
+assert MODULE.compute_app_wait_seconds("installed", 4096, boot_num=1) == 90
 
 # CI failure formatter must propagate compact per-app failure diagnostics under the 3500-byte cap.
 diag_data = {

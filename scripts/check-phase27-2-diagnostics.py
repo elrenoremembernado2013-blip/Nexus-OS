@@ -303,6 +303,7 @@ class Phase272DiagnosticRecoveryTests(unittest.TestCase):
         self.assertIn("rcutree.rcu_cpu_stall_timeout=60", rq)
         self.assertIn('(( QEMU_SMP > 2 )) && QEMU_SMP=2', rq)
         self.assertIn('fr in ("vm_boot_timed_out", "vm_timed_out")', rq)
+        self.assertIn('not has_inst and fc == "qemu_process_exit"', rq)
         self.assertIn("installed warm-reboot cycle after TCG timeout", rq)
         self.assertIn("installed cold-boot after TCG timeout", rq)
         self.assertIn("cycles < 2 and fc == \"qemu_timeout\"", rq)
