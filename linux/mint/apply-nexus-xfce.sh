@@ -225,6 +225,7 @@ if [[ "$APPEARANCE" == "light" ]]; then
   for candidate in Mint-Y-Sand Mint-Y-Aqua Mint-Y; do
     if [[ -d "/usr/share/themes/$candidate" ]]; then
       run_xfconf xsettings /Net/ThemeName string "$candidate"
+      run_xfconf xfwm4 /general/theme string "$candidate"
       break
     fi
   done
@@ -232,9 +233,30 @@ else
   for candidate in Mint-Y-Dark-Sand Mint-Y-Dark-Orange Mint-Y-Dark; do
     if [[ -d "/usr/share/themes/$candidate" ]]; then
       run_xfconf xsettings /Net/ThemeName string "$candidate"
+      run_xfconf xfwm4 /general/theme string "$candidate"
       break
     fi
   done
+fi
+
+run_xfconf xfce4-panel /panels/panel-1/size int 36
+
+if [[ "$DRY_RUN" == true ]]; then
+  printf '[dry-run] Configure dark xfce4-terminal defaults in %s/xfce4/terminal/terminalrc\n' "${XDG_CONFIG_HOME:-$HOME/.config}"
+else
+  term_dir="${XDG_CONFIG_HOME:-$HOME/.config}/xfce4/terminal"
+  mkdir -p -- "$term_dir"
+  cat > "$term_dir/terminalrc" <<TERM
+[Configuration]
+ColorForeground=${effective_text}
+ColorBackground=#0d1424
+ColorCursor=${effective_accent}
+ColorUseTheme=FALSE
+MiscAlwaysShowTabs=FALSE
+MiscMenubarDefault=TRUE
+MiscBordersDefault=TRUE
+ScrollingBar=TERMINAL_SCROLLBAR_RIGHT
+TERM
 fi
 
 if [[ -n "$WALLPAPER_URL" && -x "$WALLPAPER_CLI" ]]; then

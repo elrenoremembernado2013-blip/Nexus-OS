@@ -7,17 +7,88 @@
 @define-color nexus_muted __MUTED__;
 @define-color nexus_accent __ACCENT__;
 
+window.background,
+dialog.background,
+.background {
+  background-color: @nexus_bg;
+  color: @nexus_text;
+}
+
 headerbar,
 .titlebar {
   background-color: @nexus_bg;
   color: @nexus_text;
   border-bottom: 1px solid @nexus_border;
+  box-shadow: none;
+}
+
+.view,
+treeview.view,
+iconview.view,
+textview text {
+  background-color: @nexus_bg;
+  color: @nexus_text;
+}
+
+placessidebar,
+.sidebar,
+stacksidebar list {
+  background-color: @nexus_surface;
+  color: @nexus_text;
+  border-right: 1px solid @nexus_border;
+}
+
+placessidebar row:selected,
+.sidebar row:selected,
+stacksidebar row:selected {
+  background-color: alpha(@nexus_accent, 0.22);
+  border-left: 3px solid @nexus_accent;
+  color: @nexus_text;
+}
+
+entry,
+spinbutton {
+  background-color: @nexus_surface;
+  color: @nexus_text;
+  border: 1px solid @nexus_border;
+  border-radius: 9px;
+}
+
+entry:focus {
+  border-color: @nexus_accent;
+}
+
+button {
+  border-radius: 9px;
 }
 
 button.suggested-action {
   background-color: @nexus_accent;
   color: #141418;
   border-radius: 9px;
+}
+
+notebook > header > tabs > tab:checked {
+  border-bottom: 2px solid @nexus_accent;
+  color: @nexus_text;
+}
+
+menu,
+.menu,
+popover.background {
+  background-color: @nexus_surface;
+  color: @nexus_text;
+  border: 1px solid @nexus_border;
+  border-radius: 12px;
+}
+
+scrollbar slider {
+  background-color: alpha(@nexus_muted, 0.35);
+  border-radius: 99px;
+}
+
+scrollbar slider:hover {
+  background-color: alpha(@nexus_accent, 0.55);
 }
 
 selection,

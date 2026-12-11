@@ -169,12 +169,15 @@ run_gsettings() {
   fi
 }
 
-theme_display_name="$(python3 - "$THEMES_JSON" "$THEME" <<'PY'
+theme_meta="$(python3 - "$THEMES_JSON" "$THEME" <<'PY'
 import json, sys
-data = json.load(open(sys.argv[1], encoding="utf-8"))
-print(data[sys.argv[2]]["displayName"])
+cfg = json.load(open(sys.argv[1], encoding="utf-8"))[sys.argv[2]]
+print(cfg["displayName"])
+print(cfg["baseGtk"])
 PY
 )"
+theme_display_name="$(printf '%s\n' "$theme_meta" | sed -n '1p')"
+theme_base_gtk="$(printf '%s\n' "$theme_meta" | sed -n '2p')"
 
 if [[ "$REVERT" == true ]]; then
   if [[ "$DRY_RUN" == true ]]; then
@@ -246,6 +249,7 @@ fi
 
 run_gsettings org.cinnamon.theme name "'${theme_display_name}'"
 run_gsettings org.cinnamon.desktop.interface gtk-theme "'${theme_display_name}'"
+run_gsettings org.cinnamon.desktop.wm.preferences theme "'${theme_base_gtk}'"
 run_gsettings org.cinnamon.desktop.wm.preferences num-workspaces "$WORKSPACES"
 run_gsettings org.cinnamon.muffin edge-tiling "true"
 run_gsettings org.cinnamon.desktop.notifications display-notifications "true"
@@ -254,6 +258,9 @@ run_gsettings org.cinnamon panels-enabled "['1:0:${DOCK_POSITION}']"
 run_gsettings org.cinnamon panels-height "['1:${PANEL_PX}']"
 run_gsettings org.nemo.desktop show-desktop-icons "$DESKTOP_ICONS"
 run_gsettings org.cinnamon.desktop.background picture-options "'${WALLPAPER_FIT}'"
+run_gsettings org.cinnamon.desktop.background color-shading-type "'vertical'"
+run_gsettings org.cinnamon.desktop.background primary-color "'#0d1424'"
+run_gsettings org.cinnamon.desktop.background secondary-color "'#191a20'"
 
 if [[ -n "$WALLPAPER_URL" ]]; then
   if [[ "$WALLPAPER_URL" =~ ^https:// ]]; then

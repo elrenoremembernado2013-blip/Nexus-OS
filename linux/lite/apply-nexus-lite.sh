@@ -11,6 +11,12 @@ if [[ -d "$SCRIPT_DIR/openbox" ]]; then
 elif [[ -d "/usr/local/share/nexus-os/lite/openbox" ]]; then
   OPENBOX_SRC="/usr/local/share/nexus-os/lite/openbox"
 fi
+THEMES_SRC=""
+if [[ -d "$SCRIPT_DIR/themes/NEXUS-Dark" ]]; then
+  THEMES_SRC="$SCRIPT_DIR/themes/NEXUS-Dark"
+elif [[ -d "/usr/local/share/nexus-os/lite/themes/NEXUS-Dark" ]]; then
+  THEMES_SRC="/usr/local/share/nexus-os/lite/themes/NEXUS-Dark"
+fi
 WALLPAPER_CLI="${NEXUS_WALLPAPER_CLI:-$REPO_ROOT/linux/mint/nexus-wallpaper-cli.sh}"
 if [[ ! -x "$WALLPAPER_CLI" && -x "/usr/local/bin/nexus-wallpaper" ]]; then
   WALLPAPER_CLI="/usr/local/bin/nexus-wallpaper"
@@ -153,6 +159,28 @@ cp -f -- "$OPENBOX_SRC/menu.xml" "$OPENBOX_DIR/menu.xml"
 install -m 0755 "$OPENBOX_SRC/autostart" "$OPENBOX_DIR/autostart"
 cp -f -- "$OPENBOX_SRC/tint2rc" "$TINT2_DIR/tint2rc"
 sed -i "s/#66a3ff/${effective_accent}/g" "$TINT2_DIR/tint2rc"
+
+if [[ -n "$THEMES_SRC" && -r "$THEMES_SRC/openbox-3/themerc" ]]; then
+  user_ob_theme="${XDG_DATA_HOME:-$HOME/.local/share}/themes/NEXUS-Dark/openbox-3"
+  mkdir -p -- "$user_ob_theme" "$HOME/.themes/NEXUS-Dark/openbox-3"
+  cp -f -- "$THEMES_SRC/openbox-3/themerc" "$user_ob_theme/themerc"
+  sed -i "s/#66a3ff/${effective_accent}/g" "$user_ob_theme/themerc"
+  cp -f -- "$user_ob_theme/themerc" "$HOME/.themes/NEXUS-Dark/openbox-3/themerc"
+fi
+
+xdg_cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
+mkdir -p -- "$xdg_cfg/gtk-3.0" "$xdg_cfg/lxterminal"
+cat > "$xdg_cfg/gtk-3.0/settings.ini" <<GTK3
+[Settings]
+gtk-application-prefer-dark-theme=$([[ "$APPEARANCE" == "light" ]] && echo 0 || echo 1)
+gtk-theme-name=$([[ "$APPEARANCE" == "light" ]] && echo "Mint-Y" || echo "Mint-Y-Dark")
+GTK3
+cat > "$xdg_cfg/lxterminal/lxterminal.conf" <<LXT
+[general]
+fontname=Monospace 10
+bgcolor=#0d1424
+fgcolor=#eef4ff
+LXT
 
 ws_count=2
 if [[ -n "$WORKSPACES" ]]; then

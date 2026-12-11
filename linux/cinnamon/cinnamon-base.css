@@ -3,7 +3,7 @@
  */
 
 stage {
-  font-family: "Inter", "Ubuntu", "Noto Sans", sans-serif;
+  font-family: "Inter", "Ubuntu", "Cantarell", "Noto Sans", sans-serif;
   color: __TEXT__;
 }
 
@@ -13,19 +13,42 @@ stage {
 .panel-right {
   background-color: __PANEL__;
   border: 1px solid __BORDER__;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.32);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.36);
   color: __TEXT__;
+  font-size: 9.5pt;
+}
+
+.panel-button,
+.applet-box {
+  border-radius: 10px;
+  padding: 0 7px;
+  margin: 2px 2px;
+  color: __TEXT__;
+  transition-duration: 140ms;
+}
+
+.panel-button:hover,
+.applet-box:hover {
+  background-color: rgba(255, 255, 255, 0.09);
+}
+
+.panel-button:active,
+.panel-button:checked,
+.applet-box:active,
+.applet-box:checked {
+  background-color: __SURFACE__;
+  border-bottom: 2px solid __ACCENT__;
 }
 
 .grouped-window-list-item-box {
-  border-radius: 10px;
-  margin: 2px 3px;
-  padding: 0 6px;
+  border-radius: 11px;
+  margin: 3px 3px;
+  padding: 0 7px;
   transition-duration: 140ms;
 }
 
 .grouped-window-list-item-box:hover {
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: rgba(255, 255, 255, 0.09);
 }
 
 .grouped-window-list-item-box:active,
@@ -40,13 +63,17 @@ stage {
 .popup-menu {
   background-color: __BG__;
   border: 1px solid __BORDER__;
-  border-radius: 14px;
+  border-radius: 16px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.48);
   color: __TEXT__;
+  padding: 6px;
 }
 
-.menu-favorites-box {
+.menu-favorites-box,
+.menu-categories-box {
   background-color: __SURFACE__;
-  border-radius: 10px;
+  border: 1px solid __BORDER__;
+  border-radius: 12px;
   padding: 6px;
 }
 
@@ -54,15 +81,47 @@ stage {
 .popup-menu-item:active {
   background-color: __SURFACE__;
   border: 1px solid __ACCENT__;
-  border-radius: 9px;
+  border-radius: 10px;
+}
+
+.menu-search-entry-icon,
+.menu-search-entry {
+  background-color: __SURFACE__;
+  border: 1px solid __BORDER__;
+  border-radius: 10px;
+  color: __TEXT__;
+  caret-color: __ACCENT__;
+}
+
+.calendar {
+  background-color: __SURFACE__;
+  border: 1px solid __BORDER__;
+  border-radius: 12px;
+  padding: 6px;
+}
+
+.calendar-day-base:selected,
+.calendar-today {
+  background-color: __ACCENT__;
+  color: #141418;
+  border-radius: 8px;
 }
 
 #notification {
   background-color: __BG__;
   border: 1px solid __BORDER__;
   border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
   color: __TEXT__;
   padding: 10px 14px;
+}
+
+.osd-window {
+  background-color: __PANEL__;
+  border: 1px solid __BORDER__;
+  border-radius: 16px;
+  color: __TEXT__;
+  padding: 16px;
 }
 
 .workspace-switcher,

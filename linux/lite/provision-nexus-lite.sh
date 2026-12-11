@@ -162,6 +162,10 @@ run_cmd install -m 0644 "$REPO_ROOT/linux/branding/nexus-logo.svg" /usr/local/sh
 run_cmd install -m 0644 "$REPO_ROOT/linux/config/wallpapers.json" /usr/local/share/nexus-os/wallpapers.json
 run_cmd install -m 0644 "$SCRIPT_DIR/openbox/wallpaper.png" /usr/local/share/nexus-os/lite/wallpaper.png
 run_cmd cp -a "$SCRIPT_DIR/openbox" /usr/local/share/nexus-os/lite/
+run_cmd cp -a "$SCRIPT_DIR/themes" /usr/local/share/nexus-os/lite/
+run_cmd install -d -m 0755 /usr/share/themes/NEXUS-Dark/openbox-3 /etc/skel/.themes/NEXUS-Dark/openbox-3
+run_cmd install -m 0644 "$SCRIPT_DIR/themes/NEXUS-Dark/openbox-3/themerc" /usr/share/themes/NEXUS-Dark/openbox-3/themerc
+run_cmd install -m 0644 "$SCRIPT_DIR/themes/NEXUS-Dark/openbox-3/themerc" /etc/skel/.themes/NEXUS-Dark/openbox-3/themerc
 run_cmd install -d -m 0755 /usr/local/share/nexus-os/ui
 run_cmd install -m 0644 "$REPO_ROOT/index.html" /usr/local/share/nexus-os/ui/index.html
 run_cmd install -m 0644 "$REPO_ROOT/app.js" /usr/local/share/nexus-os/ui/app.js
@@ -201,6 +205,24 @@ else
   done
   printf 'profile=lite-512\n' > /etc/skel/.config/nexus-os/lite-profile
   chmod 0644 /etc/skel/.config/nexus-os/lite-profile
+  install -d -m 0755 /etc/skel/.config/gtk-3.0 /etc/skel/.config/lxterminal
+  cat > /etc/skel/.config/gtk-3.0/settings.ini <<'GTK3'
+[Settings]
+gtk-application-prefer-dark-theme=1
+gtk-theme-name=Mint-Y-Dark
+GTK3
+  chmod 0644 /etc/skel/.config/gtk-3.0/settings.ini
+  cat > /etc/skel/.gtkrc-2.0 <<'GTK2'
+gtk-theme-name="Mint-Y-Dark"
+GTK2
+  chmod 0644 /etc/skel/.gtkrc-2.0
+  cat > /etc/skel/.config/lxterminal/lxterminal.conf <<'LXT'
+[general]
+fontname=Monospace 10
+bgcolor=#0d1424
+fgcolor=#eef4ff
+LXT
+  chmod 0644 /etc/skel/.config/lxterminal/lxterminal.conf
   rm -f -- /etc/lightdm/lightdm.conf.d/50-nexus-lite.conf
   cat > /etc/lightdm/lightdm.conf.d/90-nexus-lite.conf <<'DM'
 [Seat:*]

@@ -1,7 +1,7 @@
 /* NEXUS OS Lite LXQt Dark Glass Theme (lightweight Qt stylesheet, zero compositor dependency) */
 LXQtPanel,
 LXQtPanel #BackgroundWidget {
-    background: rgba(12, 19, 36, 236);
+    background: rgba(12, 19, 36, 240);
     color: #eef4ff;
     border-top: 1px solid rgba(102, 163, 255, 95);
 }
@@ -20,6 +20,20 @@ LXQtPanel #BackgroundWidget {
     background: rgba(59, 130, 246, 95);
 }
 
+#QuickLaunch QToolButton {
+    background: transparent;
+    color: #dbe7ff;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    margin: 3px 2px;
+    padding: 2px 4px;
+}
+
+#QuickLaunch QToolButton:hover {
+    background: rgba(255, 255, 255, 18);
+    border: 1px solid rgba(102, 163, 255, 65);
+}
+
 #TaskBar QToolButton {
     background: rgba(255, 255, 255, 10);
     color: #dbe7ff;
@@ -31,7 +45,7 @@ LXQtPanel #BackgroundWidget {
 
 #TaskBar QToolButton:checked {
     background: rgba(59, 130, 246, 75);
-    border: 1px solid rgba(102, 163, 255, 150);
+    border: 1px solid rgba(102, 163, 255, 160);
     color: #ffffff;
 }
 
@@ -45,11 +59,22 @@ LXQtPanel #BackgroundWidget {
 }
 
 #DesktopSwitch QToolButton:checked {
-    background: rgba(102, 163, 255, 110);
+    background: rgba(102, 163, 255, 125);
+    border: 1px solid rgba(147, 197, 253, 180);
     color: #ffffff;
+}
+
+#Tray,
+#StatusNotifier,
+#ShowDesktop QToolButton {
+    background: transparent;
+    color: #dbe7ff;
+    border: none;
+    padding: 2px 4px;
 }
 
 #Clock {
     color: #eef4ff;
     padding: 0 8px;
+    font-weight: 500;
 }

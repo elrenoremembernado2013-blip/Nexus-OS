@@ -24,6 +24,7 @@ MARKER_FILE="$MARKER_DIR/firstboot-done"
 PROFILE="balanced"
 THEME="dark"
 THEME_PRESET="midnight"
+THEME_PRESET_EXPLICIT=false
 DRY_RUN=false
 CHECK_UPDATES=false
 GAMING_STATUS=false
@@ -67,7 +68,7 @@ while (($#)); do
       THEME="$2"; shift 2 ;;
     --theme-preset)
       [[ $# -ge 2 ]] || { echo '--theme-preset requires an argument' >&2; exit 2; }
-      THEME_PRESET="$2"; shift 2 ;;
+      THEME_PRESET="$2"; THEME_PRESET_EXPLICIT=true; shift 2 ;;
     --check-updates) CHECK_UPDATES=true; shift ;;
     --gaming-status) GAMING_STATUS=true; shift ;;
     --security-summary) SECURITY_SUMMARY=true; shift ;;
@@ -131,6 +132,10 @@ if [[ "$NON_INTERACTIVE" == false && -t 0 ]]; then
     *) THEME="dark" ;;
   esac
   MARK_DONE=true
+fi
+
+if [[ "$THEME_PRESET_EXPLICIT" == false && "${XDG_CURRENT_DESKTOP:-}" == *Cinnamon* ]]; then
+  THEME_PRESET="solar"
 fi
 
 echo "NEXUS First-Boot: preset=$THEME_PRESET, profile=$PROFILE, theme=$THEME"
