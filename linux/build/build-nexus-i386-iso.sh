@@ -247,7 +247,7 @@ chroot "$squash_root" /usr/bin/grub-mkimage \
 cp -f -- "$squash_root/tmp/bootia32.efi" "$iso_root/EFI/BOOT/BOOTIA32.EFI"
 rm -f -- "$squash_root/tmp/early-grub.cfg" "$squash_root/tmp/core.img" "$squash_root/tmp/bootia32.efi"
 
-dd if=/dev/zero of="$iso_root/boot/grub/efi.img" bs=1M count=4 status=none
+dd if=/dev/zero of="$iso_root/boot/grub/efi.img" bs=1M count=16 status=none
 mkfs.vfat -F 16 "$iso_root/boot/grub/efi.img" >/dev/null
 mmd -i "$iso_root/boot/grub/efi.img" ::/EFI ::/EFI/BOOT
 mcopy -i "$iso_root/boot/grub/efi.img" "$iso_root/EFI/BOOT/BOOTIA32.EFI" ::/EFI/BOOT/BOOTIA32.EFI

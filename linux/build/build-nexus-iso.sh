@@ -334,22 +334,37 @@ done
 
 if [[ -n "$ia32_efi_built" && -r "$ia32_efi_built" ]]; then
   CURRENT_STAGE="stage-ia32-efi"
-  if [[ -d "$iso_root/EFI/BOOT" ]]; then
-    cp -f -- "$ia32_efi_built" "$iso_root/EFI/BOOT/BOOTIA32.EFI"
+  existing_iso_boot="$(find "$iso_root" -maxdepth 3 -type d -ipath '*/efi/boot' | head -n 1 || true)"
+  if [[ -n "$existing_iso_boot" ]]; then
+    if [[ -f "$existing_iso_boot/BOOTX64.EFI" ]]; then
+      cp -f -- "$ia32_efi_built" "$existing_iso_boot/BOOTIA32.EFI"
+    else
+      cp -f -- "$ia32_efi_built" "$existing_iso_boot/bootia32.efi"
+    fi
   else
-    mkdir -p -- "$iso_root/EFI/boot"
-    cp -f -- "$ia32_efi_built" "$iso_root/EFI/boot/bootia32.efi"
+    mkdir -p -- "$iso_root/EFI/BOOT"
+    cp -f -- "$ia32_efi_built" "$iso_root/EFI/BOOT/BOOTIA32.EFI"
   fi
-  if [[ -n "$efi_img" ]] && command -v mcopy >/dev/null 2>&1 && command -v mmd >/dev/null 2>&1 && command -v mkfs.vfat >/dev/null 2>&1; then
+  if [[ -n "$efi_img" ]] && command -v mcopy >/dev/null 2>&1 && command -v mkfs.vfat >/dev/null 2>&1; then
     efi_stage="$WORK_DIR/efi-stage"
     rm -rf -- "$efi_stage"
     mkdir -p -- "$efi_stage"
     mcopy -s -n -i "$iso_root/$efi_img" ::/* "$efi_stage/" >/dev/null 2>&1 || true
-    mkdir -p -- "$efi_stage/EFI/BOOT"
-    cp -f -- "$ia32_efi_built" "$efi_stage/EFI/BOOT/BOOTIA32.EFI"
-    dd if=/dev/zero of="$iso_root/$efi_img" bs=1M count=12 status=none
+    chmod -R u+w "$efi_stage" 2>/dev/null || true
+    existing_img_boot="$(find "$efi_stage" -maxdepth 3 -type d -ipath '*/efi/boot' | head -n 1 || true)"
+    if [[ -n "$existing_img_boot" ]]; then
+      if [[ -f "$existing_img_boot/BOOTX64.EFI" ]]; then
+        cp -f -- "$ia32_efi_built" "$existing_img_boot/BOOTIA32.EFI"
+      else
+        cp -f -- "$ia32_efi_built" "$existing_img_boot/bootia32.efi"
+      fi
+    else
+      mkdir -p -- "$efi_stage/EFI/BOOT"
+      cp -f -- "$ia32_efi_built" "$efi_stage/EFI/BOOT/BOOTIA32.EFI"
+    fi
+    dd if=/dev/zero of="$iso_root/$efi_img" bs=1M count=16 status=none
     mkfs.vfat -F 16 "$iso_root/$efi_img" >/dev/null
-    mcopy -s -i "$iso_root/$efi_img" "$efi_stage"/* ::/
+    mcopy -o -s -i "$iso_root/$efi_img" "$efi_stage"/* ::/
     rm -rf -- "$efi_stage"
   fi
   rm -f -- "$ia32_efi_built"

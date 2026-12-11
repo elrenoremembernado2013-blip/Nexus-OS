@@ -254,11 +254,18 @@ jobs:
             [[ "$attempt" -lt 3 ]] || exit 100
             sleep $((attempt * 10))
           done
-          sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends \
-            bash coreutils curl gnupg xorriso squashfs-tools \
-            qemu-system-x86 qemu-utils ovmf shellcheck cpio gzip \
-            initramfs-tools-core zstd xz-utils desktop-file-utils nodejs \
-            debootstrap mtools dosfstools
+          for attempt in 1 2 3; do
+            if sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends \
+              bash coreutils curl gnupg xorriso squashfs-tools \
+              qemu-system-x86 qemu-utils ovmf shellcheck cpio gzip \
+              initramfs-tools-core zstd xz-utils desktop-file-utils nodejs \
+              debootstrap mtools dosfstools; then
+              break
+            fi
+            [[ "$attempt" -lt 3 ]] || exit 100
+            sudo apt-get "${apt_opts[@]}" update --fix-missing || true
+            sleep $((attempt * 10))
+          done
 
       - name: Validate scripts, package manifests, hardware inventory, and security audit
         run: |
@@ -289,6 +296,7 @@ jobs:
       - name: Build and verify NEXUS ${{ matrix.edition }} ISO
         id: build_iso
         run: |
+          mkdir -p build/iso/out build/qemu-test
           if [ "${{ matrix.edition }}" = "lite-i386" ]; then
             out_iso="build/iso/out/nexus-os-12-lite-i386.iso"
             build_cmd="sudo bash linux/build/build-nexus-i386-iso.sh"
@@ -314,7 +322,7 @@ jobs:
               iso_exists="true"
               iso_bytes="$(stat -c %s "$out_iso" 2>/dev/null || echo 0)"
             fi
-            err_tail="$(tail -n 20 /tmp/iso-build.log | tr '\n' ' ' | cut -c1-1000)"
+            err_tail="$(tail -n 25 /tmp/iso-build.log | tr '\n\r' '  ' | tail -c 950)"
             echo "::error title=NEXUS-ISO-BUILD-FAIL-${{ matrix.job_slug }}::edition=${{ matrix.edition }} cmd='${build_cmd}' rc=${build_rc} out_iso=${out_iso} iso_exists=${iso_exists} iso_bytes=${iso_bytes} tail=${err_tail}"
             exit "$build_rc"
           fi
@@ -330,7 +338,7 @@ jobs:
               iso_exists="true"
               iso_bytes="$(stat -c %s "$out_iso" 2>/dev/null || echo 0)"
             fi
-            err_tail="$(tail -n 20 /tmp/iso-verify.log | tr '\n' ' ' | cut -c1-1000)"
+            err_tail="$(tail -n 25 /tmp/iso-verify.log | tr '\n\r' '  ' | tail -c 950)"
             echo "::error title=NEXUS-ISO-VERIFY-FAIL-${{ matrix.job_slug }}::edition=${{ matrix.edition }} rc=${verify_rc} out_iso=${out_iso} iso_exists=${iso_exists} iso_bytes=${iso_bytes} tail=${err_tail}"
             exit "$verify_rc"
           fi
