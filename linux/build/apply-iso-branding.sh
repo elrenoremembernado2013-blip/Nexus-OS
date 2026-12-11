@@ -81,13 +81,17 @@ cp -a "$REPO_ROOT/apps" "$SQUASH_ROOT/usr/local/share/nexus-os/ui/"
 cp -a "$REPO_ROOT/assets" "$SQUASH_ROOT/usr/local/share/nexus-os/ui/"
 
 if [[ "$EDITION" == "lite" ]]; then
-  install -d -m 0755 "$SQUASH_ROOT/usr/local/share/nexus-os/lite"
+  install -d -m 0755 "$SQUASH_ROOT/usr/local/share/nexus-os/lite" "$SQUASH_ROOT/usr/share/themes/NEXUS-Dark/openbox-3"
   cp -a "$REPO_ROOT/linux/lite/openbox" "$SQUASH_ROOT/usr/local/share/nexus-os/lite/"
+  cp -a "$REPO_ROOT/linux/lite/themes" "$SQUASH_ROOT/usr/local/share/nexus-os/lite/"
+  install -m 0644 "$REPO_ROOT/linux/lite/themes/NEXUS-Dark/openbox-3/themerc" "$SQUASH_ROOT/usr/share/themes/NEXUS-Dark/openbox-3/themerc"
   install -m 0644 "$REPO_ROOT/linux/lite/openbox/wallpaper.png" "$SQUASH_ROOT/usr/local/share/nexus-os/lite/wallpaper.png"
   install -m 0644 "$REPO_ROOT/docs/NEXUS_LITE.md" "$SQUASH_ROOT/usr/local/share/nexus-os/docs/NEXUS_LITE.md"
 elif [[ "$EDITION" == "lite-lxqt" ]]; then
-  install -d -m 0755 "$SQUASH_ROOT/usr/local/share/nexus-os/lite" "$SQUASH_ROOT/usr/local/share/nexus-os/lite-lxqt"
+  install -d -m 0755 "$SQUASH_ROOT/usr/local/share/nexus-os/lite" "$SQUASH_ROOT/usr/local/share/nexus-os/lite-lxqt" "$SQUASH_ROOT/usr/share/themes/NEXUS-Dark/openbox-3"
   cp -a "$REPO_ROOT/linux/lite/lxqt" "$SQUASH_ROOT/usr/local/share/nexus-os/lite-lxqt/"
+  cp -a "$REPO_ROOT/linux/lite/themes" "$SQUASH_ROOT/usr/local/share/nexus-os/lite/"
+  install -m 0644 "$REPO_ROOT/linux/lite/themes/NEXUS-Dark/openbox-3/themerc" "$SQUASH_ROOT/usr/share/themes/NEXUS-Dark/openbox-3/themerc"
   install -m 0644 "$REPO_ROOT/linux/lite/lxqt/wallpaper-nexus-obsidian.png" "$SQUASH_ROOT/usr/local/share/nexus-os/lite/wallpaper-nexus-obsidian.png"
   install -m 0644 "$REPO_ROOT/docs/NEXUS_LITE.md" "$SQUASH_ROOT/usr/local/share/nexus-os/docs/NEXUS_LITE.md"
 else

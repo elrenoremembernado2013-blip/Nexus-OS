@@ -184,6 +184,11 @@ run_cmd install -m 0644 "$REPO_ROOT/linux/config/wallpapers.json" /usr/local/sha
 run_cmd install -m 0644 "$LXQT_DIR/wallpaper-nexus-obsidian.png" /usr/local/share/nexus-os/lite/wallpaper-nexus-obsidian.png
 run_cmd install -m 0644 "$LXQT_DIR/wallpaper-nexus-obsidian.svg" /usr/local/share/nexus-os/lite/wallpaper-nexus-obsidian.svg
 run_cmd install -m 0644 "$LXQT_DIR/theme/nexus-dark/lxqt-panel.qss" /usr/local/share/lxqt/themes/nexus-dark/lxqt-panel.qss
+run_cmd install -d -m 0755 /usr/share/qtermwidget5/color-schemes /usr/share/themes/NEXUS-Dark/openbox-3 /etc/skel/.themes/NEXUS-Dark/openbox-3 /usr/local/share/nexus-os/lite/themes
+run_cmd install -m 0644 "$LXQT_DIR/theme/NEXUS-Dark.colorscheme" /usr/share/qtermwidget5/color-schemes/NEXUS-Dark.colorscheme
+run_cmd cp -a "$REPO_ROOT/linux/lite/themes/NEXUS-Dark" /usr/local/share/nexus-os/lite/themes/
+run_cmd install -m 0644 "$REPO_ROOT/linux/lite/themes/NEXUS-Dark/openbox-3/themerc" /usr/share/themes/NEXUS-Dark/openbox-3/themerc
+run_cmd install -m 0644 "$REPO_ROOT/linux/lite/themes/NEXUS-Dark/openbox-3/themerc" /etc/skel/.themes/NEXUS-Dark/openbox-3/themerc
 run_cmd cp -a "$LXQT_DIR" /usr/local/share/nexus-os/lite-lxqt/
 run_cmd install -d -m 0755 /usr/local/share/nexus-os/ui
 run_cmd install -m 0644 "$REPO_ROOT/index.html" /usr/local/share/nexus-os/ui/index.html
@@ -220,6 +225,8 @@ for cfg_root in /etc/skel/.config /etc/xdg; do
   run_cmd install -m 0644 "$LXQT_DIR/pcmanfm-qt/settings.conf" "$cfg_root/pcmanfm-qt/lxqt/settings.conf"
 done
 run_cmd install -m 0644 "$LXQT_DIR/qterminal.ini" /etc/skel/.config/qterminal.org/qterminal.ini
+run_cmd install -d -m 0755 /etc/skel/.config/qterminal.org/color-schemes /etc/skel/.config/gtk-3.0
+run_cmd install -m 0644 "$LXQT_DIR/theme/NEXUS-Dark.colorscheme" /etc/skel/.config/qterminal.org/color-schemes/NEXUS-Dark.colorscheme
 
 if [[ "$DRY_RUN" == true ]]; then
   echo '[dry-run] Disable identical heavy XDG tray autostart bloat in /etc/skel/.config/autostart/'
@@ -237,6 +244,11 @@ else
   done
   printf 'profile=lite-1g\ndesktop=lxqt\n' > /etc/skel/.config/nexus-os/lite-profile
   chmod 0644 /etc/skel/.config/nexus-os/lite-profile
+  cat > /etc/skel/.config/gtk-3.0/settings.ini <<'GTK3'
+[Settings]
+gtk-application-prefer-dark-theme=1
+GTK3
+  chmod 0644 /etc/skel/.config/gtk-3.0/settings.ini
 
   rm -f -- /etc/lightdm/lightdm.conf.d/90-nexus-lite.conf /etc/lightdm/lightdm.conf.d/50-nexus-lite.conf
   cat > /etc/lightdm/lightdm.conf.d/90-nexus-lite-lxqt.conf <<'DM'

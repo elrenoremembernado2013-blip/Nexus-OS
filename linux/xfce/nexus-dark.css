@@ -1,27 +1,64 @@
 /* NEXUS OS GTK3 desktop styling for Linux Mint 22.3 Xfce (Xfce 4.18)
- * Target palette matches the NEXUS browser prototype (dark slate + #ffad7a copper).
+ * Target palette matches the NEXUS Xfce dark slate aesthetic.
  * Installed into ~/.config/gtk-3.0/gtk.css by linux/mint/apply-nexus-xfce.sh.
  */
 
-@define-color nexus_bg #191a20;
-@define-color nexus_panel rgba(29, 30, 38, 0.90);
-@define-color nexus_surface #252630;
-@define-color nexus_border rgba(255, 255, 255, 0.14);
-@define-color nexus_text #f4f0ed;
-@define-color nexus_muted #bcb5ba;
-@define-color nexus_accent #ffad7a;
+@define-color nexus_bg #0d1424;
+@define-color nexus_panel rgba(13, 20, 36, 0.94);
+@define-color nexus_surface #162038;
+@define-color nexus_border rgba(148, 197, 255, 0.18);
+@define-color nexus_text #eef4ff;
+@define-color nexus_muted #9fb3d1;
+@define-color nexus_accent #66a3ff;
+
+window.background,
+dialog.background,
+.background {
+  background-color: @nexus_bg;
+  color: @nexus_text;
+}
+
+headerbar,
+.titlebar {
+  background-color: @nexus_bg;
+  color: @nexus_text;
+  border-bottom: 1px solid @nexus_border;
+}
+
+.thunar .view,
+.thunar treeview.view,
+.thunar iconview.view,
+treeview.view,
+iconview.view {
+  background-color: @nexus_bg;
+  color: @nexus_text;
+}
+
+.thunar .sidebar,
+.thunar .sidebar treeview.view,
+placessidebar {
+  background-color: @nexus_surface;
+  color: @nexus_text;
+  border-right: 1px solid @nexus_border;
+}
+
+.thunar .sidebar treeview.view:selected,
+placessidebar row:selected {
+  background-color: alpha(@nexus_accent, 0.24);
+  color: @nexus_text;
+}
 
 .xfce4-panel,
 .xfce4-panel background {
   background-color: @nexus_panel;
   color: @nexus_text;
-  border-color: @nexus_border;
+  border-top: 1px solid @nexus_border;
 }
 
 .xfce4-panel button,
 .xfce4-panel .tasklist button {
   color: @nexus_text;
-  border-radius: 9px;
+  border-radius: 7px;
   margin: 2px;
   padding: 2px 8px;
   transition: background-color 140ms ease, border-color 140ms ease;
@@ -34,8 +71,8 @@
 
 .xfce4-panel button:checked,
 .xfce4-panel .tasklist button:checked {
-  background-color: alpha(@nexus_accent, 0.22);
-  border: 1px solid alpha(@nexus_accent, 0.55);
+  background-color: alpha(@nexus_accent, 0.20);
+  border-bottom: 2px solid @nexus_accent;
   color: @nexus_text;
 }
 
@@ -43,14 +80,14 @@
   background-color: @nexus_bg;
   color: @nexus_text;
   border: 1px solid @nexus_border;
-  border-radius: 14px;
+  border-radius: 12px;
 }
 
 #whiskermenu-window entry {
   background-color: @nexus_surface;
   color: @nexus_text;
   border: 1px solid @nexus_border;
-  border-radius: 10px;
+  border-radius: 9px;
   padding: 6px 10px;
 }
 
@@ -60,12 +97,44 @@
   color: @nexus_text;
 }
 
+entry,
+spinbutton {
+  background-color: @nexus_surface;
+  color: @nexus_text;
+  border: 1px solid @nexus_border;
+  border-radius: 7px;
+}
+
+button.suggested-action {
+  background-color: @nexus_accent;
+  color: #0b1020;
+  border-radius: 7px;
+}
+
+menu,
+.menu,
+menubar > menuitem > menu {
+  background-color: @nexus_surface;
+  color: @nexus_text;
+  border: 1px solid @nexus_border;
+}
+
+menuitem:hover {
+  background-color: alpha(@nexus_accent, 0.22);
+  color: @nexus_text;
+}
+
+scrollbar slider {
+  background-color: alpha(@nexus_muted, 0.35);
+  border-radius: 99px;
+}
+
 .xfce4-panel #genmon-button,
 .xfce4-panel .genmon_value {
   color: @nexus_text;
   background-color: rgba(255, 255, 255, 0.05);
   border: 1px solid @nexus_border;
-  border-radius: 10px;
+  border-radius: 8px;
   padding: 2px 10px;
   font-weight: 500;
 }

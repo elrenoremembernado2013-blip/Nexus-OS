@@ -264,7 +264,7 @@ for desktop_file in "$REPO_ROOT"/linux/branding/applications/*.desktop; do
 done
 
 if [[ "$DRY_RUN" == true ]]; then
-  printf '[dry-run] Write /etc/nexus-os-release (preserving /etc/os-release)\n'
+  printf '[dry-run] Write /etc/nexus-os-release (preserving /etc/os-release) and stage edition desktop dark defaults\n'
 else
   detected_de="xfce"
   if command -v cinnamon-session >/dev/null 2>&1; then
@@ -280,6 +280,46 @@ NEXUS_GAMING_PROVISIONED="$WITH_GAMING"
 NEXUS_DEV_PROVISIONED="$WITH_DEV"
 META
   chmod 0644 /etc/nexus-os-release
+
+  if [[ "$detected_de" == "cinnamon" ]]; then
+    install -d -m 0755 /etc/dconf/profile /etc/dconf/db/local.d
+    if [[ ! -f /etc/dconf/profile/user ]]; then
+      printf 'user-db:user\nsystem-db:local\n' > /etc/dconf/profile/user
+      chmod 0644 /etc/dconf/profile/user
+    fi
+    cat > /etc/dconf/db/local.d/00-nexus-cinnamon <<'DCONF'
+[org/cinnamon/desktop/interface]
+gtk-theme='Mint-Y-Dark-Sand'
+
+[org/cinnamon/desktop/wm/preferences]
+theme='Mint-Y-Dark-Sand'
+num-workspaces=4
+
+[org/cinnamon/desktop/background]
+color-shading-type='vertical'
+primary-color='#0d1424'
+secondary-color='#191a20'
+DCONF
+    chmod 0644 /etc/dconf/db/local.d/00-nexus-cinnamon
+    if command -v dconf >/dev/null 2>&1; then
+      dconf update || true
+    fi
+  else
+    install -d -m 0755 /etc/skel/.config/gtk-3.0 /etc/skel/.config/xfce4/terminal
+    install -m 0644 "$REPO_ROOT/linux/xfce/nexus-dark.css" /etc/skel/.config/gtk-3.0/gtk.css
+    cat > /etc/skel/.config/xfce4/terminal/terminalrc <<'TERM'
+[Configuration]
+ColorForeground=#eef4ff
+ColorBackground=#0d1424
+ColorCursor=#66a3ff
+ColorUseTheme=FALSE
+MiscAlwaysShowTabs=FALSE
+MiscMenubarDefault=TRUE
+MiscBordersDefault=TRUE
+ScrollingBar=TERMINAL_SCROLLBAR_RIGHT
+TERM
+    chmod 0644 /etc/skel/.config/xfce4/terminal/terminalrc
+  fi
 fi
 
 if [[ "$AUTOSTART_FIRSTBOOT" == true ]]; then

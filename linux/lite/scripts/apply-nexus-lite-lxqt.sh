@@ -11,6 +11,12 @@ if [[ -d "$REPO_ROOT/linux/lite/lxqt" ]]; then
 elif [[ -d "/usr/local/share/nexus-os/lite-lxqt/lxqt" ]]; then
   LXQT_SRC="/usr/local/share/nexus-os/lite-lxqt/lxqt"
 fi
+THEMES_SRC=""
+if [[ -d "$REPO_ROOT/linux/lite/themes/NEXUS-Dark" ]]; then
+  THEMES_SRC="$REPO_ROOT/linux/lite/themes/NEXUS-Dark"
+elif [[ -d "/usr/local/share/nexus-os/lite/themes/NEXUS-Dark" ]]; then
+  THEMES_SRC="/usr/local/share/nexus-os/lite/themes/NEXUS-Dark"
+fi
 WALLPAPER_CLI="${NEXUS_WALLPAPER_CLI:-$REPO_ROOT/linux/mint/nexus-wallpaper-cli.sh}"
 if [[ ! -x "$WALLPAPER_CLI" && -x "/usr/local/bin/nexus-wallpaper" ]]; then
   WALLPAPER_CLI="/usr/local/bin/nexus-wallpaper"
@@ -131,6 +137,23 @@ cp -f -- "$LXQT_SRC/session.conf" "$LXQT_DIR/session.conf"
 cp -f -- "$LXQT_SRC/openbox-rc.xml" "$OB_DIR/lxqt-openbox-rc.xml"
 cp -f -- "$LXQT_SRC/pcmanfm-qt/settings.conf" "$PCMAN_DIR/settings.conf"
 cp -f -- "$LXQT_SRC/qterminal.ini" "$XDG_CFG/qterminal.org/qterminal.ini"
+
+if [[ -n "$THEMES_SRC" && -r "$THEMES_SRC/openbox-3/themerc" ]]; then
+  user_ob_theme="${XDG_DATA_HOME:-$HOME/.local/share}/themes/NEXUS-Dark/openbox-3"
+  mkdir -p -- "$user_ob_theme" "$HOME/.themes/NEXUS-Dark/openbox-3"
+  cp -f -- "$THEMES_SRC/openbox-3/themerc" "$user_ob_theme/themerc"
+  sed -i "s/#66a3ff/${effective_accent}/g" "$user_ob_theme/themerc"
+  cp -f -- "$user_ob_theme/themerc" "$HOME/.themes/NEXUS-Dark/openbox-3/themerc"
+fi
+if [[ -r "$LXQT_SRC/theme/NEXUS-Dark.colorscheme" ]]; then
+  mkdir -p -- "$XDG_CFG/qterminal.org/color-schemes"
+  cp -f -- "$LXQT_SRC/theme/NEXUS-Dark.colorscheme" "$XDG_CFG/qterminal.org/color-schemes/NEXUS-Dark.colorscheme"
+fi
+mkdir -p -- "$XDG_CFG/gtk-3.0"
+cat > "$XDG_CFG/gtk-3.0/settings.ini" <<GTK3
+[Settings]
+gtk-application-prefer-dark-theme=$([[ "$APPEARANCE" == "light" ]] && echo 0 || echo 1)
+GTK3
 
 python3 - "$LXQT_DIR/lxqt.conf" "$effective_accent" "$APPEARANCE" <<'PY'
 from pathlib import Path
