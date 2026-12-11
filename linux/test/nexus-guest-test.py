@@ -849,7 +849,7 @@ def verify_preinstalled_apps_and_launchers(sess, edition, ram_mib=0, boot_num=1,
     # 2. Verify nexus-launch-app --dry-run across all core edition categories
     launcher_bin = shutil.which("nexus-launch-app") or "/usr/local/bin/nexus-launch-app"
     core_cats = ["files", "terminal", "monitor", "settings", "store", "firstboot", "gaming", "security", "wallpaper", "performance", "compatibility"]
-    if edition in ("cinnamon", "xfce") or shutil.which("firefox") or shutil.which("falkon"):
+    if edition in ("cinnamon", "xfce") or shutil.which("firefox") or shutil.which("firefox-esr") or shutil.which("falkon"):
         core_cats.extend(["browser", "quantum"])
     launcher_failures = []
     if Path(launcher_bin).is_file():

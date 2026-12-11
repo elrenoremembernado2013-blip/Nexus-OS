@@ -210,6 +210,7 @@ payload = {
             "binder_ready": binder_ready,
             "wayland_ready": session_type == "wayland" or nested_wayland,
             "nested_wayland_tool": "weston" if shutil.which("weston") else ("cage" if shutil.which("cage") else None),
+            "adb_installed": shutil.which("adb") is not None,
             "gms_included": gms_supported,
             "recommended_for_host": not low_ram and not is_lite_edition,
             "status": "Containerised (Waydroid)" if waydroid_bin else "Optional runtime not installed",
@@ -223,6 +224,13 @@ payload = {
         "apple": {
             "direct_execution_supported": False,
             "status": "Unsupported",
+            "interoperability": {
+                "libimobiledevice": shutil.which("ideviceinfo") is not None,
+                "ifuse": shutil.which("ifuse") is not None,
+                "heif_support": Path("/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders/libpixbufloader-heif.so").exists() or shutil.which("heif-convert") is not None,
+                "hfsprogs": shutil.which("fsck.hfsplus") is not None,
+                "intel_mac_dual_efi": True,
+            },
             "reasons": [
                 "macOS (.app, .dmg, .pkg) and iOS (.ipa) binaries use Darwin/XNU Mach-O ABIs, proprietary frameworks, FairPlay/App Store signing, and Apple licensing terms that forbid running macOS on non-Apple hardware.",
                 "NEXUS OS does not attempt to bypass Apple licensing, signing, or security protections.",
@@ -716,11 +724,13 @@ PY
   install-runtime)
     rt="${1:-}"
     case "$rt" in
-      wine) pkg="wine" ;;
-      waydroid) pkg="waydroid" ;;
-      flatpak) pkg="flatpak" ;;
-      appimage-fuse) pkg="libfuse2t64" ;;
-      *) echo "Unsupported runtime id: $rt (expected wine, waydroid, flatpak, appimage-fuse)" >&2; exit 2 ;;
+      wine) pkgs=(wine) ;;
+      waydroid) pkgs=(waydroid) ;;
+      flatpak) pkgs=(flatpak) ;;
+      appimage-fuse) pkgs=(libfuse2t64) ;;
+      android-tools) pkgs=(adb weston) ;;
+      apple-tools) pkgs=(libimobiledevice-utils ifuse heif-gdk-pixbuf hfsprogs) ;;
+      *) echo "Unsupported runtime id: $rt (expected wine, waydroid, flatpak, appimage-fuse, android-tools, apple-tools)" >&2; exit 2 ;;
     esac
 
     if [[ "$rt" == "waydroid" && "$FORCE_LOW_RAM" == false ]]; then
@@ -737,10 +747,29 @@ PY
     fi
 
     [[ -n "$STORE_CLI" ]] || { echo "nexus-store-cli not found" >&2; exit 1; }
-    args=(--json)
-    [[ "$DRY_RUN" == true ]] && args+=(--dry-run)
-    args+=(install apt "$pkg")
-    exec "$STORE_CLI" "${args[@]}"
+    base_args=(--json)
+    [[ "$DRY_RUN" == true ]] && base_args+=(--dry-run)
+    if ((${#pkgs[@]} == 1)); then
+      exec "$STORE_CLI" "${base_args[@]}" install apt "${pkgs[0]}"
+    fi
+    results=()
+    for p in "${pkgs[@]}"; do
+      results+=("$("$STORE_CLI" "${base_args[@]}" install apt "$p")")
+    done
+    python3 - "$rt" "${pkgs[@]}" "${results[@]}" <<'PY'
+import json, sys
+rt = sys.argv[1]
+n = (len(sys.argv) - 2) // 2
+pkgs = sys.argv[2:2 + n]
+raw = sys.argv[2 + n:]
+items = []
+for p, r in zip(pkgs, raw):
+    try:
+        items.append({"package": p, "result": json.loads(r)})
+    except Exception:
+        items.append({"package": p, "raw": r})
+print(json.dumps({"ok": True, "runtime": rt, "packages": pkgs, "steps": items}, indent=2))
+PY
     ;;
 
   launch)

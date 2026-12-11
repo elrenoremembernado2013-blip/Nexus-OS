@@ -168,6 +168,25 @@ echo "Provisioning NEXUS OS Mint baseline (host=$os_id, codename=$os_codename, g
 apt_retry update
 apt_retry install -y --no-install-recommends "${packages[@]}"
 
+if [[ "$DRY_RUN" == true ]]; then
+  echo '[dry-run] Enable i386 multiarch and opportunistically install wine32:i386 + winetricks + Flathub remote'
+else
+  if command -v dpkg >/dev/null 2>&1 && [[ "$(dpkg --print-architecture)" == "amd64" ]]; then
+    if ! dpkg --print-foreign-architectures | grep -qx 'i386'; then
+      dpkg --add-architecture i386 || true
+      apt_retry update || true
+    fi
+    for compat_pkg in wine32:i386 winetricks; do
+      if apt-cache show "$compat_pkg" >/dev/null 2>&1; then
+        apt_retry install -y --no-install-recommends "$compat_pkg" || true
+      fi
+    done
+  fi
+  if command -v flatpak >/dev/null 2>&1; then
+    timeout 15 flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo >/dev/null 2>&1 || true
+  fi
+fi
+
 if [[ "$UFW_OFFLINE" == true ]]; then
   if [[ "$DRY_RUN" == true ]]; then
     echo '[dry-run] Configure offline UFW (/etc/ufw/ufw.conf ENABLED=yes, /etc/default/ufw DROP incoming, enable ufw.service) and zram-tools (zstd)'

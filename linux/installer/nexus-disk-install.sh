@@ -752,6 +752,21 @@ else
     elif [[ -f "$TARGET/boot/efi/EFI/BOOT/grubx64.efi" ]]; then
       cp -f -- "$TARGET/boot/efi/EFI/BOOT/grubx64.efi" "$TARGET/boot/efi/EFI/BOOT/BOOTX64.EFI"
     fi
+    # Also stage 32-bit IA32 UEFI fallback if i386-efi modules are installed so the disk stays dual-UEFI portable
+    if [[ -d "$TARGET/usr/lib/grub/i386-efi" && -x "$TARGET/usr/bin/grub-mkimage" ]]; then
+      cat > "$TARGET/tmp/early-ia32-disk.cfg" <<EARLY
+search --no-floppy --fs-uuid --set=root ${uuid_root}
+set prefix=(\$root)/boot/grub
+configfile (\$root)/boot/grub/grub.cfg
+EARLY
+      chroot "$TARGET" /usr/bin/grub-mkimage \
+        -O i386-efi \
+        -p /boot/grub \
+        -c /tmp/early-ia32-disk.cfg \
+        -o /boot/efi/EFI/BOOT/BOOTIA32.EFI \
+        part_gpt part_msdos fat ext2 search search_fs_uuid linux normal configfile all_video efi_gop efi_uga || true
+      rm -f -- "$TARGET/tmp/early-ia32-disk.cfg"
+    fi
   fi
 fi
 

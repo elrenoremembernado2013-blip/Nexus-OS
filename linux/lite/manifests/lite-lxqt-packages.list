@@ -15,6 +15,7 @@ core:grub2-common
 core:grub-pc-bin
 core:grub-efi-amd64-bin
 core:grub-efi-amd64-signed
+core:grub-efi-ia32-bin
 core:shim-signed
 core:mokutil
 core:efibootmgr

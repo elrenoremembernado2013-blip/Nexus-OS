@@ -298,12 +298,62 @@ chroot "$squash_root" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin \
   apt-get clean
 rm -rf -- "$squash_root/tmp/nexus-repo"
 
+ia32_efi_built=""
+if [[ -d "$squash_root/usr/lib/grub/i386-efi" && -x "$squash_root/usr/bin/grub-mkimage" ]]; then
+  CURRENT_STAGE="build-ia32-efi"
+  cat > "$squash_root/tmp/early-grub-ia32.cfg" <<'EARLY'
+search --no-floppy --file --set=root /.disk/info
+set prefix=($root)/boot/grub
+configfile ($root)/boot/grub/grub.cfg
+EARLY
+  chroot "$squash_root" /usr/bin/grub-mkimage \
+    -O i386-efi \
+    -p /boot/grub \
+    -c /tmp/early-grub-ia32.cfg \
+    -o /tmp/bootia32.efi \
+    part_gpt part_msdos fat iso9660 ext2 linux normal configfile search search_fs_file search_fs_uuid search_label ls cat echo test all_video efi_gop efi_uga
+  rm -f -- "$squash_root/tmp/early-grub-ia32.cfg"
+  ia32_efi_built="$WORK_DIR/bootia32.efi"
+  mv -f -- "$squash_root/tmp/bootia32.efi" "$ia32_efi_built"
+fi
+
 CURRENT_STAGE="unmount-chroot"
 cleanup
 mounted_chroot=false
 
 CURRENT_STAGE="apply-iso-branding"
 bash "$BRANDING_SCRIPT" --iso-root "$iso_root" --squash-root "$squash_root" --edition "$out_slug"
+
+efi_img=""
+for cand in "boot/grub/efi.img" "efi.img"; do
+  if [[ -f "$iso_root/$cand" ]]; then
+    efi_img="$cand"
+    break
+  fi
+done
+
+if [[ -n "$ia32_efi_built" && -r "$ia32_efi_built" ]]; then
+  CURRENT_STAGE="stage-ia32-efi"
+  if [[ -d "$iso_root/EFI/BOOT" ]]; then
+    cp -f -- "$ia32_efi_built" "$iso_root/EFI/BOOT/BOOTIA32.EFI"
+  else
+    mkdir -p -- "$iso_root/EFI/boot"
+    cp -f -- "$ia32_efi_built" "$iso_root/EFI/boot/bootia32.efi"
+  fi
+  if [[ -n "$efi_img" ]] && command -v mcopy >/dev/null 2>&1 && command -v mmd >/dev/null 2>&1 && command -v mkfs.vfat >/dev/null 2>&1; then
+    efi_stage="$WORK_DIR/efi-stage"
+    rm -rf -- "$efi_stage"
+    mkdir -p -- "$efi_stage"
+    mcopy -s -n -i "$iso_root/$efi_img" ::/* "$efi_stage/" >/dev/null 2>&1 || true
+    mkdir -p -- "$efi_stage/EFI/BOOT"
+    cp -f -- "$ia32_efi_built" "$efi_stage/EFI/BOOT/BOOTIA32.EFI"
+    dd if=/dev/zero of="$iso_root/$efi_img" bs=1M count=12 status=none
+    mkfs.vfat -F 16 "$iso_root/$efi_img" >/dev/null
+    mcopy -s -i "$iso_root/$efi_img" "$efi_stage"/* ::/
+    rm -rf -- "$efi_stage"
+  fi
+  rm -f -- "$ia32_efi_built"
+fi
 
 CURRENT_STAGE="mksquashfs"
 rm -f -- "$iso_root/casper/filesystem.squashfs"
@@ -316,14 +366,6 @@ CURRENT_STAGE="md5sum-manifest"
   rm -f md5sum.txt
   find . -type f ! -path './isolinux/*' ! -path './boot/grub/*' -print0 | xargs -0 md5sum > md5sum.txt
 )
-
-efi_img=""
-for cand in "boot/grub/efi.img" "efi.img"; do
-  if [[ -f "$iso_root/$cand" ]]; then
-    efi_img="$cand"
-    break
-  fi
-done
 
 mkisofs_args=(
   -iso-level 3
