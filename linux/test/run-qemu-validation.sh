@@ -33,7 +33,7 @@ Runs UEFI/OVMF and Legacy BIOS ISO boot checks, graphical live tests, disposable
 and post-install multi-reboot validation without the live ISO.
 
 Options:
-  --edition NAME            lite | lite-lxqt | cinnamon | xfce (default: lite)
+  --edition NAME            lite | lite-lxqt | lite-i386 | cinnamon | xfce (default: lite)
   --iso PATH                Override ISO file path
   --ram-matrix LIST         Space-separated MiB list (default: "512 768 1024 2048 4096")
   --install-ram-matrix LIST Optional subset of MiB tiers to install + 3-reboot test
@@ -80,21 +80,33 @@ if [[ -z "$ISO_PATH" ]]; then
   case "$EDITION" in
     lite) ISO_PATH="$OUT_DIR/nexus-os-22.3-lite-amd64.iso" ;;
     lite-lxqt) ISO_PATH="$OUT_DIR/nexus-os-22.3-lite-lxqt-amd64.iso" ;;
+    lite-i386) ISO_PATH="$OUT_DIR/nexus-os-12-lite-i386.iso" ;;
     cinnamon|standard) ISO_PATH="$OUT_DIR/nexus-os-22.3-cinnamon-amd64.iso" ;;
     xfce) ISO_PATH="$OUT_DIR/nexus-os-22.3-xfce-amd64.iso" ;;
     *) printf 'Unsupported --edition: %s\n' "$EDITION" >&2; exit 2 ;;
   esac
 fi
 
+QEMU_BIN="qemu-system-x86_64"
+QEMU_MACHINE="q35"
+QEMU_CPU="max"
+BOOT_APPEND="boot=casper cdrom-detect/try-usb=true noprompt console=ttyS0,115200 rcutree.rcu_cpu_stall_timeout=60 ---"
+if [[ "$EDITION" == "lite-i386" ]]; then
+  QEMU_BIN="qemu-system-i386"
+  QEMU_MACHINE="pc"
+  QEMU_CPU="qemu32"
+  BOOT_APPEND="boot=live components noprompt console=ttyS0,115200 rcutree.rcu_cpu_stall_timeout=60 ---"
+fi
+
 if [[ "$DRY_RUN" == true ]]; then
   echo "NEXUS QEMU Multi-RAM Validation Plan (dry-run)"
-  echo "  Edition: $EDITION (vga=$VGA_MODE)"
+  echo "  Edition: $EDITION (qemu=$QEMU_BIN machine=$QEMU_MACHINE cpu=$QEMU_CPU vga=$VGA_MODE)"
   echo "  Firmware modes: UEFI (OVMF) + Legacy BIOS (SeaBIOS, policy=$BIOS_CHECK)"
   echo "  Graphical mode: $GRAPHICAL | Install+3-Reboot mode: $INSTALL_TEST | BIOS install test: $BIOS_INSTALL_TEST | Reliability repeats: $RELIABILITY"
   echo "  ISO: $ISO_PATH"
   echo "  RAM matrix (MiB): $RAM_LIST"
   echo "  Disposable work dir: $TEST_DIR"
-  for bin in qemu-system-x86_64 qemu-img xorriso cpio gzip unmkinitramfs; do
+  for bin in "$QEMU_BIN" qemu-img xorriso cpio gzip unmkinitramfs; do
     if command -v "$bin" >/dev/null 2>&1; then
       echo "    [OK] $bin"
     else
@@ -104,7 +116,7 @@ if [[ "$DRY_RUN" == true ]]; then
   exit 0
 fi
 
-for bin in qemu-system-x86_64 qemu-img xorriso cpio gzip python3 unmkinitramfs; do
+for bin in "$QEMU_BIN" qemu-img xorriso cpio gzip python3 unmkinitramfs; do
   command -v "$bin" >/dev/null 2>&1 || {
     printf 'Missing %s. On Ubuntu/Debian install: sudo apt install -y qemu-system-x86 qemu-utils ovmf xorriso initramfs-tools-core zstd xz-utils\n' "$bin" >&2
     exit 1
@@ -114,16 +126,28 @@ done
 
 OVMF_CODE=""
 OVMF_VARS=""
-for code in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/x64/OVMF_CODE.fd; do
-  [[ -r "$code" ]] || continue
-  vars="${code/CODE/VARS}"
-  if [[ -r "$vars" ]]; then
-    OVMF_CODE="$code"
-    OVMF_VARS="$vars"
-    break
-  fi
-done
-[[ -n "$OVMF_CODE" ]] || { echo 'Missing OVMF firmware (install ovmf package).' >&2; exit 1; }
+if [[ "$EDITION" == "lite-i386" ]]; then
+  for code in /usr/share/OVMF/OVMF32_CODE_4M.fd /usr/share/OVMF/IA32/OVMF_CODE.fd /usr/share/edk2/ia32/OVMF_CODE.fd; do
+    [[ -r "$code" ]] || continue
+    vars="${code/CODE/VARS}"
+    if [[ -r "$vars" ]]; then
+      OVMF_CODE="$code"
+      OVMF_VARS="$vars"
+      break
+    fi
+  done
+else
+  for code in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/x64/OVMF_CODE.fd; do
+    [[ -r "$code" ]] || continue
+    vars="${code/CODE/VARS}"
+    if [[ -r "$vars" ]]; then
+      OVMF_CODE="$code"
+      OVMF_VARS="$vars"
+      break
+    fi
+  done
+  [[ -n "$OVMF_CODE" ]] || { echo 'Missing OVMF firmware (install ovmf package).' >&2; exit 1; }
+fi
 
 ACCEL="tcg"
 [[ -w /dev/kvm ]] && ACCEL="kvm"
@@ -146,34 +170,43 @@ if [[ "$GRAPHICAL" == true ]]; then
   overlay_dir="$TEST_DIR/initrd-${EDITION}"
   rm -rf -- "$overlay_dir"
   mkdir -p -- "$overlay_dir/unpacked"
-  casper_list="$(xorriso -indev "$ISO_PATH" -find /casper -maxdepth 1 2>/dev/null || true)"
+  live_prefix="/casper"
+  live_list="$(xorriso -indev "$ISO_PATH" -find /casper -maxdepth 1 2>/dev/null || true)"
+  if [[ -z "$live_list" ]] || ! printf '%s\n' "$live_list" | grep -q 'vmlinuz'; then
+    live_prefix="/live"
+    live_list="$(xorriso -indev "$ISO_PATH" -find /live -maxdepth 1 2>/dev/null || true)"
+  fi
   initrd_name=""
-  for cand in initrd.lz initrd.gz initrd.xz initrd; do
-    if printf '%s\n' "$casper_list" | grep -qE "/${cand}('|$)"; then
+  for cand in initrd.lz initrd.gz initrd.xz initrd.img initrd; do
+    if printf '%s\n' "$live_list" | grep -qE "/${cand}('|$)"; then
       initrd_name="$cand"
       break
     fi
   done
-  [[ -n "$initrd_name" ]] || { printf 'Could not locate /casper/initrd* inside %s\n' "$ISO_PATH" >&2; exit 1; }
-  xorriso -osirrox on -indev "$ISO_PATH" -extract /casper/vmlinuz "$overlay_dir/vmlinuz" >/dev/null 2>&1
-  xorriso -osirrox on -indev "$ISO_PATH" -extract "/casper/${initrd_name}" "$overlay_dir/orig-initrd" >/dev/null 2>&1
+  [[ -n "$initrd_name" ]] || { printf 'Could not locate %s/initrd* inside %s\n' "$live_prefix" "$ISO_PATH" >&2; exit 1; }
+  xorriso -osirrox on -indev "$ISO_PATH" -extract "${live_prefix}/vmlinuz" "$overlay_dir/vmlinuz" >/dev/null 2>&1
+  xorriso -osirrox on -indev "$ISO_PATH" -extract "${live_prefix}/${initrd_name}" "$overlay_dir/orig-initrd" >/dev/null 2>&1
 
   unmkinitramfs "$overlay_dir/orig-initrd" "$overlay_dir/unpacked"
   main_dir="$overlay_dir/unpacked"
   [[ -d "$overlay_dir/unpacked/main" ]] && main_dir="$overlay_dir/unpacked/main"
 
-  mkdir -p -- "$main_dir/scripts/casper-bottom" "$main_dir/nexus-test"
-  cp -f -- "$SCRIPT_DIR/casper-test-hook.sh" "$main_dir/scripts/casper-bottom/99nexus_test_harness"
+  bottom_dir="scripts/casper-bottom"
+  if [[ "$live_prefix" == "/live" ]]; then
+    bottom_dir="scripts/live-bottom"
+  fi
+  mkdir -p -- "$main_dir/$bottom_dir" "$main_dir/nexus-test"
+  cp -f -- "$SCRIPT_DIR/casper-test-hook.sh" "$main_dir/$bottom_dir/99nexus_test_harness"
   cp -f -- "$SCRIPT_DIR/guest-mem-probe.sh" "$main_dir/nexus-test/guest-mem-probe.sh"
   cp -f -- "$SCRIPT_DIR/test-zram-pressure.sh" "$main_dir/nexus-test/test-zram-pressure.sh"
   cp -f -- "$SCRIPT_DIR/nexus-guest-test.py" "$main_dir/nexus-test/nexus-guest-test.py"
   [[ -f "$SCRIPT_DIR/nexus-browser-bench.py" ]] && cp -f -- "$SCRIPT_DIR/nexus-browser-bench.py" "$main_dir/nexus-test/nexus-browser-bench.py"
-  chmod 0755 "$main_dir/scripts/casper-bottom/99nexus_test_harness" "$main_dir/nexus-test/"*
-  if [[ -f "$main_dir/scripts/casper-bottom/ORDER" ]]; then
+  chmod 0755 "$main_dir/$bottom_dir/99nexus_test_harness" "$main_dir/nexus-test/"*
+  if [[ -f "$main_dir/$bottom_dir/ORDER" ]]; then
     {
-      printf '/scripts/casper-bottom/99nexus_test_harness "$@"\n'
+      printf '/%s/99nexus_test_harness "$@"\n' "$bottom_dir"
       printf '[ -e /conf/param.conf ] && . /conf/param.conf\n'
-    } >> "$main_dir/scripts/casper-bottom/ORDER"
+    } >> "$main_dir/$bottom_dir/ORDER"
   fi
 
   : > "$overlay_dir/test-initrd.img"
@@ -189,7 +222,7 @@ fi
 
 is_primary_tier() {
   local ed="$1" rm="$2"
-  [[ ( "$ed" == "lite" || "$ed" == "lite-lxqt" ) && "$rm" == "1024" ]] && return 0
+  [[ ( "$ed" == "lite" || "$ed" == "lite-lxqt" || "$ed" == "lite-i386" ) && "$rm" == "1024" ]] && return 0
   [[ "$ed" == "cinnamon" && "$rm" == "4096" ]] && return 0
   [[ "$ed" == "xfce" && "$rm" == "4096" ]] && return 0
   return 1
@@ -210,13 +243,13 @@ should_install_ram() {
 }
 
 run_live_cmd_json() {
-  python3 - "$ACCEL" "$QEMU_SMP" "$1" "$2" "$ISO_PATH" "$test_vmlinuz" "$test_initrd" "$3" "$4" "$5" "$6" <<'PY'
+  python3 - "$QEMU_BIN" "$QEMU_MACHINE" "$QEMU_CPU" "$ACCEL" "$QEMU_SMP" "$1" "$2" "$ISO_PATH" "$test_vmlinuz" "$test_initrd" "$BOOT_APPEND" "$3" "$4" "$5" "$6" <<'PY'
 import json, sys
-accel, smp, ram, disk, iso, vml, initrd, slog, qmp, vs, vga = sys.argv[1:]
+qbin, qmach, qcpu, accel, smp, ram, disk, iso, vml, initrd, append_str, slog, qmp, vs, vga = sys.argv[1:]
 print(json.dumps([
-    "qemu-system-x86_64",
-    "-machine", f"q35,accel={accel}",
-    "-cpu", "max", "-smp", smp, "-m", ram,
+    qbin,
+    "-machine", f"{qmach},accel={accel}",
+    "-cpu", qcpu, "-smp", smp, "-m", ram,
     "-drive", f"file={disk},if=virtio,format=qcow2,cache=unsafe",
     "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0",
     "-vga", vga, "-display", "none",
@@ -226,20 +259,20 @@ print(json.dumps([
     "-chardev", f"socket,path={vs},server=on,wait=off,id=nexus_ch",
     "-device", "virtserialport,chardev=nexus_ch,name=org.nexus.test.0",
     "-kernel", vml, "-initrd", initrd,
-    "-append", "boot=casper cdrom-detect/try-usb=true noprompt console=ttyS0,115200 rcutree.rcu_cpu_stall_timeout=60 ---",
+    "-append", append_str,
     "-cdrom", iso,
 ]))
 PY
 }
 
 run_installed_cmd_json() {
-  python3 - "$ACCEL" "$QEMU_SMP" "$1" "$2" "$OVMF_CODE" "$3" "$4" "$5" "$6" "$7" <<'PY'
+  python3 - "$QEMU_BIN" "$QEMU_MACHINE" "$QEMU_CPU" "$ACCEL" "$QEMU_SMP" "$1" "$2" "$OVMF_CODE" "$3" "$4" "$5" "$6" "$7" <<'PY'
 import json, sys
-accel, smp, ram, disk, ovmf_code, ovmf_vars, slog, qmp, vs, vga = sys.argv[1:]
+qbin, qmach, qcpu, accel, smp, ram, disk, ovmf_code, ovmf_vars, slog, qmp, vs, vga = sys.argv[1:]
 print(json.dumps([
-    "qemu-system-x86_64",
-    "-machine", f"q35,accel={accel}",
-    "-cpu", "max", "-smp", smp, "-m", ram,
+    qbin,
+    "-machine", f"{qmach},accel={accel}",
+    "-cpu", qcpu, "-smp", smp, "-m", ram,
     "-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={ovmf_code}",
     "-drive", f"if=pflash,format=raw,unit=1,file={ovmf_vars}",
     "-drive", f"file={disk},if=virtio,format=qcow2,cache=unsafe",
@@ -256,13 +289,13 @@ PY
 }
 
 run_installed_bios_cmd_json() {
-  python3 - "$ACCEL" "$QEMU_SMP" "$1" "$2" "$3" "$4" "$5" "$6" <<'PY'
+  python3 - "$QEMU_BIN" "$QEMU_MACHINE" "$QEMU_CPU" "$ACCEL" "$QEMU_SMP" "$1" "$2" "$3" "$4" "$5" "$6" <<'PY'
 import json, sys
-accel, smp, ram, disk, slog, qmp, vs, vga = sys.argv[1:]
+qbin, qmach, qcpu, accel, smp, ram, disk, slog, qmp, vs, vga = sys.argv[1:]
 print(json.dumps([
-    "qemu-system-x86_64",
-    "-machine", f"q35,accel={accel}",
-    "-cpu", "max", "-smp", smp, "-m", ram,
+    qbin,
+    "-machine", f"{qmach},accel={accel}",
+    "-cpu", qcpu, "-smp", smp, "-m", ram,
     "-drive", f"file={disk},if=virtio,format=qcow2,cache=unsafe",
     "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0",
     "-vga", vga, "-display", "none",
@@ -286,26 +319,27 @@ for ram_mb in $RAM_LIST; do
   screendump_ppm="$run_dir/uefi_boot.ppm"
   screendump_png="$run_dir/uefi_boot.png"
   qemu-img create -f qcow2 "$disk" 20G >/dev/null
-  cp -f -- "$OVMF_VARS" "$vars_copy"
-  rm -f -- "$qmp_sock" "$screendump_ppm" "$screendump_png"
-
-  # Stage 1: UEFI/OVMF direct ISO boot check
-  qemu-system-x86_64 \
-    -machine "q35,accel=${ACCEL}" -cpu max -smp 2 -m "$ram_mb" \
-    -drive "if=pflash,format=raw,unit=0,readonly=on,file=${OVMF_CODE}" \
-    -drive "if=pflash,format=raw,unit=1,file=${vars_copy}" \
-    -drive "file=${disk},if=virtio,format=qcow2" \
-    -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
-    -vga "$VGA_MODE" -display none -serial "file:${serial_log}" \
-    -qmp "unix:${qmp_sock},server,nowait" \
-    -cdrom "$ISO_PATH" -boot order=d >/dev/null 2>&1 &
-  qemu_pid=$!
-  sleep "$BOOT_SECONDS"
-
+  # Stage 1: UEFI/OVMF direct ISO boot check (skipped only if no OVMF firmware for 32-bit IA32)
+  uefi_tested=false
   uefi_alive=false
-  if kill -0 "$qemu_pid" 2>/dev/null; then
-    uefi_alive=true
-    python3 - "$qmp_sock" "$screendump_ppm" <<'PY' 2>/dev/null || true
+  if [[ -n "$OVMF_CODE" ]]; then
+    uefi_tested=true
+    cp -f -- "$OVMF_VARS" "$vars_copy"
+    "$QEMU_BIN" \
+      -machine "${QEMU_MACHINE},accel=${ACCEL}" -cpu "$QEMU_CPU" -smp 2 -m "$ram_mb" \
+      -drive "if=pflash,format=raw,unit=0,readonly=on,file=${OVMF_CODE}" \
+      -drive "if=pflash,format=raw,unit=1,file=${vars_copy}" \
+      -drive "file=${disk},if=virtio,format=qcow2" \
+      -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
+      -vga "$VGA_MODE" -display none -serial "file:${serial_log}" \
+      -qmp "unix:${qmp_sock},server,nowait" \
+      -cdrom "$ISO_PATH" -boot order=d >/dev/null 2>&1 &
+    qemu_pid=$!
+    sleep "$BOOT_SECONDS"
+
+    if kill -0 "$qemu_pid" 2>/dev/null; then
+      uefi_alive=true
+      python3 - "$qmp_sock" "$screendump_ppm" <<'PY' 2>/dev/null || true
 import json, socket, sys
 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
     s.settimeout(5); s.connect(sys.argv[1]); s.recv(4096)
@@ -313,10 +347,11 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
     s.sendall(json.dumps({"execute":"screendump","arguments":{"filename":sys.argv[2]}}).encode()+b"\n"); s.recv(4096)
     s.sendall(b'{"execute":"quit"}\n')
 PY
-    sleep 2
-    kill "$qemu_pid" 2>/dev/null || true
+      sleep 2
+      kill "$qemu_pid" 2>/dev/null || true
+    fi
+    wait "$qemu_pid" 2>/dev/null || true
   fi
-  wait "$qemu_pid" 2>/dev/null || true
 
   # Stage 1b: Legacy BIOS (SeaBIOS) ISO boot check (ISOLINUX / El Torito boot verification)
   bios_tested=false
@@ -326,10 +361,10 @@ PY
   bios_ppm="$run_dir/bios_boot.ppm"
   bios_png="$run_dir/bios_boot.png"
   rm -f -- "$bios_qmp_sock" "$bios_ppm" "$bios_png"
-  if [[ "$BIOS_CHECK" == "always" ]] || { [[ "$BIOS_CHECK" == "auto" ]] && is_primary_tier "$EDITION" "$ram_mb"; }; then
+  if [[ "$uefi_tested" == false || "$BIOS_CHECK" == "always" ]] || { [[ "$BIOS_CHECK" == "auto" ]] && is_primary_tier "$EDITION" "$ram_mb"; }; then
     bios_tested=true
-    qemu-system-x86_64 \
-      -machine "q35,accel=${ACCEL}" -cpu max -smp 2 -m "$ram_mb" \
+    "$QEMU_BIN" \
+      -machine "${QEMU_MACHINE},accel=${ACCEL}" -cpu "$QEMU_CPU" -smp 2 -m "$ram_mb" \
       -drive "file=${disk},if=virtio,format=qcow2" \
       -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
       -vga "$VGA_MODE" -display none -serial "file:${bios_serial_log}" \
@@ -355,9 +390,9 @@ PY
 
   # Determine idle & repeat counts
   idle_sec="$IDLE_SECONDS"
-  if [[ ( "$EDITION" == "lite" || "$EDITION" == "lite-lxqt" ) && ( "$ram_mb" == "512" || "$ram_mb" == "1024" ) ]]; then
+  if [[ ( "$EDITION" == "lite" || "$EDITION" == "lite-lxqt" || "$EDITION" == "lite-i386" ) && ( "$ram_mb" == "512" || "$ram_mb" == "1024" ) ]]; then
     idle_sec="$PRIMARY_IDLE_SECONDS"
-  elif [[ "$EDITION" != "lite" && "$EDITION" != "lite-lxqt" && "$ram_mb" == "4096" ]]; then
+  elif [[ "$EDITION" != "lite" && "$EDITION" != "lite-lxqt" && "$EDITION" != "lite-i386" && "$ram_mb" == "4096" ]]; then
     idle_sec="$PRIMARY_IDLE_SECONDS"
   fi
   live_repeats=1
@@ -365,11 +400,11 @@ PY
   if [[ "$RELIABILITY" == true ]] && is_primary_tier "$EDITION" "$ram_mb"; then
     live_repeats=3
     install_repeats=2
-  elif [[ "$RELIABILITY" == true && ( "$EDITION" == "lite" || "$EDITION" == "lite-lxqt" ) && "$ram_mb" == "512" ]]; then
+  elif [[ "$RELIABILITY" == true && ( "$EDITION" == "lite" || "$EDITION" == "lite-lxqt" || "$EDITION" == "lite-i386" ) && "$ram_mb" == "512" ]]; then
     live_repeats=3
     install_repeats=2
   fi
-  if [[ ( "$EDITION" == "lite" || "$EDITION" == "lite-lxqt" ) && "$ram_mb" == "1024" ]]; then
+  if [[ ( "$EDITION" == "lite" || "$EDITION" == "lite-lxqt" || "$EDITION" == "lite-i386" ) && "$ram_mb" == "1024" ]]; then
     install_repeats=1
   fi
   do_install_tier=false
@@ -416,18 +451,33 @@ PY
       rm -f -- "$vserial_sock" "$gqmp_sock" "$gserial_log" "$rep_json" "$rep_disk"
       qemu-img create -f qcow2 "$rep_disk" 20G >/dev/null
       cmd_json="$(run_live_cmd_json "$ram_mb" "$rep_disk" "$gserial_log" "$gqmp_sock" "$vserial_sock" "$VGA_MODE")"
-      python3 "$SCRIPT_DIR/qemu-graphical-runner.py" \
-        --qemu-cmd-json "$cmd_json" \
-        --qmp-sock "$gqmp_sock" \
-        --vserial-sock "$vserial_sock" \
-        --serial-log "$gserial_log" \
-        --out-dir "$rep_dir" \
-        --idle-seconds "$rep_idle" \
-        --panel-wait-sec 120 \
-        --boot-timeout-seconds 600 \
-        --boot-mode uefi \
-        --timeout-seconds "$timeout_sec" \
-        "${install_flag[@]}" > "$rep_json" || true
+      if [[ -n "$OVMF_CODE" ]]; then
+        python3 "$SCRIPT_DIR/qemu-graphical-runner.py" \
+          --qemu-cmd-json "$cmd_json" \
+          --qmp-sock "$gqmp_sock" \
+          --vserial-sock "$vserial_sock" \
+          --serial-log "$gserial_log" \
+          --out-dir "$rep_dir" \
+          --idle-seconds "$rep_idle" \
+          --panel-wait-sec 120 \
+          --boot-timeout-seconds 600 \
+          --boot-mode uefi \
+          --timeout-seconds "$timeout_sec" \
+          "${install_flag[@]}" > "$rep_json" || true
+      else
+        python3 "$SCRIPT_DIR/qemu-graphical-runner.py" \
+          --qemu-cmd-json "$cmd_json" \
+          --qmp-sock "$gqmp_sock" \
+          --vserial-sock "$vserial_sock" \
+          --serial-log "$gserial_log" \
+          --out-dir "$rep_dir" \
+          --idle-seconds "$rep_idle" \
+          --panel-wait-sec 120 \
+          --boot-timeout-seconds 600 \
+          --boot-mode bios \
+          --timeout-seconds "$timeout_sec" \
+          "${install_flag[@]}" > "$rep_json" || true
+      fi
       retry_boot_stall="$(python3 -c 'import json,sys
 try:
  d=json.load(open(sys.argv[1]))
@@ -494,8 +544,12 @@ except Exception: print("0")' "$rep_json")"
     # budget 900s/boot (1800s total) and --panel-wait-sec 120 matching inst_cold and live.
     for (( warm_try=1; warm_try<=max_stage3_attempts; warm_try++ )); do
       rm -f -- "$inst_dir/warm/serial.log" "$inst_dir/warm/qmp.sock" "$inst_dir/warm/vs.sock" "$inst_warm_json"
-      cp -f -- "$OVMF_VARS" "$inst_dir/warm/OVMF_VARS.fd"
-      cmd_warm="$(run_installed_cmd_json "$ram_mb" "$disk" "$inst_dir/warm/OVMF_VARS.fd" "$inst_dir/warm/serial.log" "$inst_dir/warm/qmp.sock" "$inst_dir/warm/vs.sock" "$VGA_MODE")"
+      if [[ -n "$OVMF_CODE" ]]; then
+        cp -f -- "$OVMF_VARS" "$inst_dir/warm/OVMF_VARS.fd"
+        cmd_warm="$(run_installed_cmd_json "$ram_mb" "$disk" "$inst_dir/warm/OVMF_VARS.fd" "$inst_dir/warm/serial.log" "$inst_dir/warm/qmp.sock" "$inst_dir/warm/vs.sock" "$VGA_MODE")"
+      else
+        cmd_warm="$(run_installed_bios_cmd_json "$ram_mb" "$disk" "$inst_dir/warm/serial.log" "$inst_dir/warm/qmp.sock" "$inst_dir/warm/vs.sock" "$VGA_MODE")"
+      fi
       python3 "$SCRIPT_DIR/qemu-graphical-runner.py" \
         --qemu-cmd-json "$cmd_warm" \
         --qmp-sock "$inst_dir/warm/qmp.sock" \
@@ -526,8 +580,12 @@ except Exception: print("0")' "$inst_warm_json")"
     # Boot 3 (cold power-on after clean shutdown, still NO ISO)
     for (( cold_try=1; cold_try<=max_stage3_attempts; cold_try++ )); do
       rm -f -- "$inst_dir/cold/serial.log" "$inst_dir/cold/qmp.sock" "$inst_dir/cold/vs.sock" "$inst_cold_json"
-      cp -f -- "$OVMF_VARS" "$inst_dir/cold/OVMF_VARS.fd"
-      cmd_cold="$(run_installed_cmd_json "$ram_mb" "$disk" "$inst_dir/cold/OVMF_VARS.fd" "$inst_dir/cold/serial.log" "$inst_dir/cold/qmp.sock" "$inst_dir/cold/vs.sock" "$VGA_MODE")"
+      if [[ -n "$OVMF_CODE" ]]; then
+        cp -f -- "$OVMF_VARS" "$inst_dir/cold/OVMF_VARS.fd"
+        cmd_cold="$(run_installed_cmd_json "$ram_mb" "$disk" "$inst_dir/cold/OVMF_VARS.fd" "$inst_dir/cold/serial.log" "$inst_dir/cold/qmp.sock" "$inst_dir/cold/vs.sock" "$VGA_MODE")"
+      else
+        cmd_cold="$(run_installed_bios_cmd_json "$ram_mb" "$disk" "$inst_dir/cold/serial.log" "$inst_dir/cold/qmp.sock" "$inst_dir/cold/vs.sock" "$VGA_MODE")"
+      fi
       python3 "$SCRIPT_DIR/qemu-graphical-runner.py" \
         --qemu-cmd-json "$cmd_cold" \
         --qmp-sock "$inst_dir/cold/qmp.sock" \
@@ -594,7 +652,7 @@ except Exception: print("0")' "$inst_cold_json")"
     rm -f -- "$bios_disk"
   fi
 
-  python3 - "$SUMMARY" "$ram_mb" "$uefi_alive" "$serial_log" "$screendump_ppm" "$screendump_png" "$live_runs_dir" "$inst_warm_json" "$inst_cold_json" "$cinn_virtio_json" "$SCRIPT_DIR" "$bios_tested" "$bios_alive" "$bios_serial_log" "$bios_ppm" "$bios_png" "$bios_inst_live_json" "$bios_inst_boot_json" <<'PY'
+  python3 - "$SUMMARY" "$ram_mb" "$uefi_alive" "$serial_log" "$screendump_ppm" "$screendump_png" "$live_runs_dir" "$inst_warm_json" "$inst_cold_json" "$cinn_virtio_json" "$SCRIPT_DIR" "$bios_tested" "$bios_alive" "$bios_serial_log" "$bios_ppm" "$bios_png" "$bios_inst_live_json" "$bios_inst_boot_json" "$uefi_tested" <<'PY'
 import importlib.util, json, sys
 from pathlib import Path
 
@@ -617,6 +675,7 @@ bios_serial_log = Path(sys.argv[14])
 bios_ppm, bios_png = Path(sys.argv[15]), Path(sys.argv[16])
 bios_inst_live_json = Path(sys.argv[17])
 bios_inst_boot_json = Path(sys.argv[18])
+uefi_tested = sys.argv[19] == "true"
 
 def load_json(p):
     if p.is_file() and p.read_text(encoding="utf-8").strip():
@@ -785,8 +844,9 @@ def diag_for(src_path, expected_boots=1):
 
 entry = {
     "ram_mib": ram_mb,
-    "uefi_boot_success": uefi_alive and (uefi_shot.get("non_black_pct", 0) > 0),
-    "uefi_boot_screenshot": uefi_shot,
+    "uefi_boot_tested": uefi_tested,
+    "uefi_boot_success": (uefi_alive and (uefi_shot.get("non_black_pct", 0) > 0)) if uefi_tested else None,
+    "uefi_boot_screenshot": uefi_shot if uefi_tested else None,
     "bios_boot_tested": bios_tested,
     "bios_boot_success": (bios_alive and (bios_shot.get("non_black_pct", 0) > 0)) if bios_tested else None,
     "bios_boot_screenshot": bios_shot if bios_tested else None,
@@ -839,7 +899,7 @@ if not runs:
 bad = []
 for r in runs:
     ram = r.get("ram_mib")
-    if not r.get("uefi_boot_success"):
+    if r.get("uefi_boot_tested", True) and not r.get("uefi_boot_success"):
         bad.append(f"{ram}M:uefi_boot")
     if r.get("bios_boot_tested") and not r.get("bios_boot_success"):
         bad.append(f"{ram}M:bios_boot")

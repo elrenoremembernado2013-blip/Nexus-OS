@@ -172,9 +172,9 @@ fi
 [[ "$(id -u)" -eq 0 ]] || { echo 'Installation requires root privileges (sudo).' >&2; exit 1; }
 [[ -b "$DISK" ]] || { printf 'Target is not a block device: %s\n' "$DISK" >&2; exit 1; }
 
-# Safety check: refuse if target disk holds /, /rofs, /cdrom, or any active host mount
+# Safety check: refuse if target disk holds /, /rofs, /cdrom, /run/live, /lib/live, or any active host mount
 disk_mountpoints="$(lsblk -n -o MOUNTPOINT "$DISK" 2>/dev/null || true)"
-if grep -qE '^(/|/rofs|/cdrom|/boot|/home)$' <<< "$disk_mountpoints"; then
+if grep -qE '^(/|/rofs|/cdrom|/run/live|/lib/live|/boot|/home)' <<< "$disk_mountpoints"; then
   printf 'SAFETY ABORT: %s contains active system/host mountpoints.\n' "$DISK" >&2
   exit 1
 fi
@@ -183,15 +183,28 @@ disk_type="$(lsblk -n -d -o TYPE "$DISK" 2>/dev/null || true)"
 disk_bytes="$(lsblk -n -d -b -o SIZE "$DISK" 2>/dev/null || echo 0)"
 (( disk_bytes >= 10737418240 )) || { printf 'SAFETY ABORT: %s is < 10 GiB (%s bytes).\n' "$DISK" "$disk_bytes" >&2; exit 1; }
 
-# Determine live source
+# Determine live source (supports Linux Mint/casper and Debian/live-boot)
 SOURCE_MODE=""
-SQUASH_FILE="/cdrom/casper/filesystem.squashfs"
-if [[ -d /rofs/etc && -d /rofs/usr ]]; then
-  SOURCE_MODE="rofs"
-elif [[ -r "$SQUASH_FILE" ]]; then
-  SOURCE_MODE="squashfs"
-else
-  echo 'Neither /rofs nor /cdrom/casper/filesystem.squashfs is available; run from a live NEXUS ISO.' >&2
+ROFS_DIR=""
+SQUASH_FILE=""
+for rofs_cand in /rofs /run/live/rootfs/filesystem.squashfs /lib/live/mount/rootfs/filesystem.squashfs /run/live/rootfs /lib/live/mount/rootfs; do
+  if [[ -d "$rofs_cand/etc" && -d "$rofs_cand/usr" ]]; then
+    SOURCE_MODE="rofs"
+    ROFS_DIR="$rofs_cand"
+    break
+  fi
+done
+if [[ -z "$SOURCE_MODE" ]]; then
+  for sq_cand in /cdrom/casper/filesystem.squashfs /cdrom/live/filesystem.squashfs /run/live/medium/live/filesystem.squashfs /lib/live/mount/medium/live/filesystem.squashfs; do
+    if [[ -r "$sq_cand" ]]; then
+      SOURCE_MODE="squashfs"
+      SQUASH_FILE="$sq_cand"
+      break
+    fi
+  done
+fi
+if [[ -z "$SOURCE_MODE" ]]; then
+  echo 'Neither live rootfs (/rofs, /run/live/rootfs) nor squashfs (/cdrom/casper, /run/live/medium/live) is available; run from a live NEXUS ISO.' >&2
   exit 1
 fi
 
@@ -512,7 +525,7 @@ CURRENT_STAGE="filesystem_copy"
 write_status "filesystem_copy" 4 "running"
 log_msg "Copying live filesystem ($SOURCE_MODE) to $TARGET"
 if [[ "$SOURCE_MODE" == "rofs" ]]; then
-  cp -a /rofs/. "$TARGET/"
+  cp -a "$ROFS_DIR/." "$TARGET/"
 else
   unsquashfs -f -d "$TARGET" "$SQUASH_FILE"
 fi
@@ -596,14 +609,16 @@ else
   log_msg "Warning: timezone /usr/share/zoneinfo/$TIMEZONE_NEW not found; preserving default timezone."
 fi
 
-# Remove live-only casper artifacts and ensure zero test services leak
+# Remove live-only casper / live-boot artifacts and ensure zero test services leak
 rm -f -- "$TARGET/etc/casper.conf" \
+  "$TARGET/etc/live/config.conf.d/nexus-live.conf" \
+  "$TARGET/etc/sudoers.d/nexus-live" \
   "$TARGET/etc/systemd/system/nexus-test-agent.service" \
   "$TARGET/etc/systemd/system/multi-user.target.wants/nexus-test-agent.service"
 rm -rf -- "$TARGET/usr/local/libexec/nexus-test"
 
-# Remove live user autologin overrides from casper if present (keep session defaults)
-rm -f -- "$TARGET/etc/lightdm/lightdm.conf.d/casper.conf" || true
+# Remove live user autologin overrides from casper / live-config if present (keep session defaults)
+rm -f -- "$TARGET/etc/lightdm/lightdm.conf.d/casper.conf" "$TARGET/etc/lightdm/lightdm.conf.d/live-autologin.conf" || true
 for dm_cfg in "$TARGET/etc/lightdm/lightdm.conf" "$TARGET/etc/lightdm/lightdm.conf.d/70-linuxmint.conf"; do
   if [[ -f "$dm_cfg" ]]; then
     sed -i '/^autologin-user=/d;/^autologin-user-timeout=/d' "$dm_cfg" || true
@@ -612,6 +627,12 @@ done
 
 # Create target user (never hardcoding passwords in script)
 chroot "$TARGET" /usr/sbin/userdel -r mint >/dev/null 2>&1 || true
+if [[ "$USERNAME_NEW" != "live" ]]; then
+  chroot "$TARGET" /usr/sbin/userdel -r live >/dev/null 2>&1 || true
+fi
+if [[ "$USERNAME_NEW" != "nexus" ]]; then
+  chroot "$TARGET" /usr/sbin/userdel -r nexus >/dev/null 2>&1 || true
+fi
 if ! chroot "$TARGET" /usr/bin/id "$USERNAME_NEW" >/dev/null 2>&1; then
   chroot "$TARGET" /usr/sbin/useradd -m -s /bin/bash -G sudo,adm,cdrom,dip,plugdev "$USERNAME_NEW"
 fi
@@ -632,15 +653,18 @@ fi
 
 CURRENT_STAGE="initramfs"
 write_status "initramfs" 6 "running"
-# Remove casper/ubiquity live-only packages before regenerating initramfs
-chroot "$TARGET" env DEBIAN_FRONTEND=noninteractive dpkg --purge --no-triggers casper lupin-casper >/dev/null 2>&1 || true
+# Remove casper/ubiquity/live-boot live-only packages before regenerating initramfs
+chroot "$TARGET" env DEBIAN_FRONTEND=noninteractive dpkg --purge --no-triggers casper lupin-casper live-boot live-boot-initramfs-tools live-config live-config-systemd >/dev/null 2>&1 || true
 
 # Ensure kernel & initramfs are present in /boot for update-grub
 if ! compgen -G "$TARGET/boot/vmlinuz-*" >/dev/null; then
-  if [[ -r /cdrom/casper/vmlinuz ]]; then
-    kver="$(find "$TARGET/lib/modules" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | head -n1)"
-    cp -f /cdrom/casper/vmlinuz "$TARGET/boot/vmlinuz-${kver}"
-  fi
+  for live_vmlinuz in /cdrom/casper/vmlinuz /cdrom/live/vmlinuz /run/live/medium/live/vmlinuz /lib/live/mount/medium/live/vmlinuz; do
+    if [[ -r "$live_vmlinuz" ]]; then
+      kver="$(find "$TARGET/lib/modules" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | head -n1)"
+      cp -f "$live_vmlinuz" "$TARGET/boot/vmlinuz-${kver}"
+      break
+    fi
+  done
 fi
 initrd_speed_conf="$TARGET/etc/initramfs-tools/conf.d/99-nexus-fast-initrd.conf"
 mkdir -p -- "$TARGET/etc/initramfs-tools/conf.d"
@@ -672,39 +696,62 @@ if [[ "$EFFECTIVE_BOOT_MODE" == "bios" ]]; then
     --recheck \
     "$DISK"
 else
-  # Install UEFI GRUB bootloader + fallback EFI/BOOT/BOOTX64.EFI
-  log_msg "Installing UEFI GRUB bootloader onto $DISK ($PART_EFI)"
-  chroot "$TARGET" /usr/sbin/grub-install \
-    --target=x86_64-efi \
-    --efi-directory=/boot/efi \
-    --bootloader-id=nexus \
-    --recheck \
-    --no-nvram
+  target_arch="$(chroot "$TARGET" /usr/bin/dpkg --print-architecture 2>/dev/null || echo amd64)"
+  fw_bits="64"
+  if [[ -r /sys/firmware/efi/fw_platform_size ]]; then
+    fw_bits="$(cat /sys/firmware/efi/fw_platform_size 2>/dev/null || echo 64)"
+  fi
+  if [[ "$target_arch" == "i386" || "$fw_bits" == "32" ]]; then
+    # Install 32-bit IA32 UEFI GRUB bootloader + fallback EFI/BOOT/BOOTIA32.EFI
+    log_msg "Installing 32-bit IA32 UEFI GRUB bootloader onto $DISK ($PART_EFI)"
+    chroot "$TARGET" /usr/sbin/grub-install \
+      --target=i386-efi \
+      --efi-directory=/boot/efi \
+      --bootloader-id=nexus \
+      --recheck \
+      --no-nvram
 
-  mkdir -p -- "$TARGET/boot/efi/EFI/BOOT" "$TARGET/boot/efi/EFI/ubuntu"
-  cp -a "$TARGET/boot/efi/EFI/nexus/." "$TARGET/boot/efi/EFI/BOOT/"
-  # Signed Ubuntu/Mint grubx64.efi looks for /EFI/ubuntu/grub.cfg even when --bootloader-id=nexus
-  cp -a "$TARGET/boot/efi/EFI/nexus/." "$TARGET/boot/efi/EFI/ubuntu/"
-  # Ensure signed UEFI Secure Boot chain (shimx64.efi -> grubx64.efi -> signed kernel) when available
-  if [[ -f "$TARGET/boot/efi/EFI/BOOT/shimx64.efi" ]]; then
-    mv -f -- "$TARGET/boot/efi/EFI/BOOT/shimx64.efi" "$TARGET/boot/efi/EFI/BOOT/BOOTX64.EFI"
-  elif [[ -f "$TARGET/usr/lib/shim/shimx64.efi.signed" ]]; then
-    cp -f -- "$TARGET/usr/lib/shim/shimx64.efi.signed" "$TARGET/boot/efi/EFI/BOOT/BOOTX64.EFI"
-    cp -f -- "$TARGET/usr/lib/shim/shimx64.efi.signed" "$TARGET/boot/efi/EFI/nexus/shimx64.efi"
-    cp -f -- "$TARGET/usr/lib/shim/shimx64.efi.signed" "$TARGET/boot/efi/EFI/ubuntu/shimx64.efi"
-    if [[ -f "$TARGET/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed" ]]; then
-      cp -f -- "$TARGET/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed" "$TARGET/boot/efi/EFI/BOOT/grubx64.efi"
-      cp -f -- "$TARGET/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed" "$TARGET/boot/efi/EFI/nexus/grubx64.efi"
-      cp -f -- "$TARGET/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed" "$TARGET/boot/efi/EFI/ubuntu/grubx64.efi"
+    mkdir -p -- "$TARGET/boot/efi/EFI/BOOT" "$TARGET/boot/efi/EFI/debian"
+    cp -a "$TARGET/boot/efi/EFI/nexus/." "$TARGET/boot/efi/EFI/BOOT/"
+    cp -a "$TARGET/boot/efi/EFI/nexus/." "$TARGET/boot/efi/EFI/debian/"
+    if [[ -f "$TARGET/boot/efi/EFI/BOOT/grubia32.efi" ]]; then
+      cp -f -- "$TARGET/boot/efi/EFI/BOOT/grubia32.efi" "$TARGET/boot/efi/EFI/BOOT/BOOTIA32.EFI"
     fi
-    for aux_efi in mmx64.efi fbx64.efi; do
-      if [[ -f "$TARGET/usr/lib/shim/$aux_efi" ]]; then
-        cp -f -- "$TARGET/usr/lib/shim/$aux_efi" "$TARGET/boot/efi/EFI/BOOT/$aux_efi"
-        cp -f -- "$TARGET/usr/lib/shim/$aux_efi" "$TARGET/boot/efi/EFI/ubuntu/$aux_efi"
+  else
+    # Install 64-bit UEFI GRUB bootloader + fallback EFI/BOOT/BOOTX64.EFI
+    log_msg "Installing UEFI GRUB bootloader onto $DISK ($PART_EFI)"
+    chroot "$TARGET" /usr/sbin/grub-install \
+      --target=x86_64-efi \
+      --efi-directory=/boot/efi \
+      --bootloader-id=nexus \
+      --recheck \
+      --no-nvram
+
+    mkdir -p -- "$TARGET/boot/efi/EFI/BOOT" "$TARGET/boot/efi/EFI/ubuntu"
+    cp -a "$TARGET/boot/efi/EFI/nexus/." "$TARGET/boot/efi/EFI/BOOT/"
+    # Signed Ubuntu/Mint grubx64.efi looks for /EFI/ubuntu/grub.cfg even when --bootloader-id=nexus
+    cp -a "$TARGET/boot/efi/EFI/nexus/." "$TARGET/boot/efi/EFI/ubuntu/"
+    # Ensure signed UEFI Secure Boot chain (shimx64.efi -> grubx64.efi -> signed kernel) when available
+    if [[ -f "$TARGET/boot/efi/EFI/BOOT/shimx64.efi" ]]; then
+      mv -f -- "$TARGET/boot/efi/EFI/BOOT/shimx64.efi" "$TARGET/boot/efi/EFI/BOOT/BOOTX64.EFI"
+    elif [[ -f "$TARGET/usr/lib/shim/shimx64.efi.signed" ]]; then
+      cp -f -- "$TARGET/usr/lib/shim/shimx64.efi.signed" "$TARGET/boot/efi/EFI/BOOT/BOOTX64.EFI"
+      cp -f -- "$TARGET/usr/lib/shim/shimx64.efi.signed" "$TARGET/boot/efi/EFI/nexus/shimx64.efi"
+      cp -f -- "$TARGET/usr/lib/shim/shimx64.efi.signed" "$TARGET/boot/efi/EFI/ubuntu/shimx64.efi"
+      if [[ -f "$TARGET/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed" ]]; then
+        cp -f -- "$TARGET/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed" "$TARGET/boot/efi/EFI/BOOT/grubx64.efi"
+        cp -f -- "$TARGET/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed" "$TARGET/boot/efi/EFI/nexus/grubx64.efi"
+        cp -f -- "$TARGET/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed" "$TARGET/boot/efi/EFI/ubuntu/grubx64.efi"
       fi
-    done
-  elif [[ -f "$TARGET/boot/efi/EFI/BOOT/grubx64.efi" ]]; then
-    cp -f -- "$TARGET/boot/efi/EFI/BOOT/grubx64.efi" "$TARGET/boot/efi/EFI/BOOT/BOOTX64.EFI"
+      for aux_efi in mmx64.efi fbx64.efi; do
+        if [[ -f "$TARGET/usr/lib/shim/$aux_efi" ]]; then
+          cp -f -- "$TARGET/usr/lib/shim/$aux_efi" "$TARGET/boot/efi/EFI/BOOT/$aux_efi"
+          cp -f -- "$TARGET/usr/lib/shim/$aux_efi" "$TARGET/boot/efi/EFI/ubuntu/$aux_efi"
+        fi
+      done
+    elif [[ -f "$TARGET/boot/efi/EFI/BOOT/grubx64.efi" ]]; then
+      cp -f -- "$TARGET/boot/efi/EFI/BOOT/grubx64.efi" "$TARGET/boot/efi/EFI/BOOT/BOOTX64.EFI"
+    fi
   fi
 fi
 

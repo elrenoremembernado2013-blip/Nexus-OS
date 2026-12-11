@@ -13,6 +13,7 @@ on:
           - phase130
           - lite
           - lite-lxqt
+          - lite-i386
           - cinnamon
           - xfce
         required: true
@@ -202,6 +203,16 @@ jobs:
                   "phase125_flags": "",
                   "upload_iso": True,
               },
+              {
+                  "job_slug": "lite-i386",
+                  "edition": "lite-i386",
+                  "base_edition": "debian-i386",
+                  "mode": "matrix",
+                  "ram_matrix": "512 1024",
+                  "install_ram_matrix": "1024",
+                  "phase125_flags": "",
+                  "upload_iso": True,
+              },
           ]
           if selected == "lite-pair":
               entries = [e for e in entries if e["edition"] in ("lite", "lite-lxqt") and e["mode"] == "matrix"]
@@ -246,7 +257,8 @@ jobs:
           sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends \
             bash coreutils curl gnupg xorriso squashfs-tools \
             qemu-system-x86 qemu-utils ovmf shellcheck cpio gzip \
-            initramfs-tools-core zstd xz-utils desktop-file-utils nodejs
+            initramfs-tools-core zstd xz-utils desktop-file-utils nodejs \
+            debootstrap mtools dosfstools
 
       - name: Validate scripts, package manifests, hardware inventory, and security audit
         run: |
@@ -259,6 +271,7 @@ jobs:
           bash linux/build/validate-packages.sh linux/lite/lite-packages.list
           bash linux/build/validate-packages.sh linux/lite/manifests/lite-openbox-packages.list
           bash linux/build/validate-packages.sh linux/lite/manifests/lite-lxqt-packages.list
+          bash linux/build/validate-packages.sh linux/lite/manifests/lite-i386-packages.list
           bash linux/hardware/nexus-hw-inventory.sh --json >/dev/null
           bash linux/hardware/nexus-hw-diagnostics.sh --json >/dev/null
           bash linux/hardware/nexus-hw-diagnostics.sh --contribute-template >/dev/null
@@ -270,17 +283,23 @@ jobs:
           node scripts/check-phase23-validation.js
 
       - name: Download and GPG-verify Linux Mint 22.3 base ISO (${{ matrix.base_edition }})
+        if: matrix.base_edition != 'debian-i386'
         run: bash scripts/download-linux-mint.sh --edition "${{ matrix.base_edition }}"
 
       - name: Build and verify NEXUS ${{ matrix.edition }} ISO
+        id: build_iso
         run: |
-          out_iso="build/iso/out/nexus-os-22.3-${{ matrix.edition }}-amd64.iso"
-          build_cmd=""
-          if [ "${{ matrix.edition }}" = "lite" ]; then
+          if [ "${{ matrix.edition }}" = "lite-i386" ]; then
+            out_iso="build/iso/out/nexus-os-12-lite-i386.iso"
+            build_cmd="sudo bash linux/build/build-nexus-i386-iso.sh"
+          elif [ "${{ matrix.edition }}" = "lite" ]; then
+            out_iso="build/iso/out/nexus-os-22.3-${{ matrix.edition }}-amd64.iso"
             build_cmd="sudo bash linux/lite/build-nexus-lite-iso.sh"
           elif [ "${{ matrix.edition }}" = "lite-lxqt" ]; then
+            out_iso="build/iso/out/nexus-os-22.3-${{ matrix.edition }}-amd64.iso"
             build_cmd="sudo bash linux/lite/scripts/build-nexus-lite-lxqt-iso.sh"
           else
+            out_iso="build/iso/out/nexus-os-22.3-${{ matrix.edition }}-amd64.iso"
             build_cmd="sudo bash linux/build/build-nexus-iso.sh --edition ${{ matrix.edition }}"
           fi
           set +e
@@ -315,10 +334,14 @@ jobs:
             echo "::error title=NEXUS-ISO-VERIFY-FAIL-${{ matrix.job_slug }}::edition=${{ matrix.edition }} rc=${verify_rc} out_iso=${out_iso} iso_exists=${iso_exists} iso_bytes=${iso_bytes} tail=${err_tail}"
             exit "$verify_rc"
           fi
-          (cd build/iso/out && sha256sum -c "nexus-os-22.3-${{ matrix.edition }}-amd64.iso.sha256")
-          iso_sha="$(awk '{print $1}' "build/iso/out/nexus-os-22.3-${{ matrix.edition }}-amd64.iso.sha256")"
+          iso_base="$(basename "$out_iso")"
+          (cd build/iso/out && sha256sum -c "${iso_base}.sha256")
+          iso_sha="$(awk '{print $1}' "${out_iso}.sha256")"
           iso_bytes="$(stat -c %s "$out_iso")"
-          echo "::notice title=NEXUS-ISO-${{ matrix.job_slug }}::file=nexus-os-22.3-${{ matrix.edition }}-amd64.iso bytes=${iso_bytes} sha256=${iso_sha}"
+          echo "iso_path=${out_iso}" >> "$GITHUB_OUTPUT"
+          echo "iso_sha=${out_iso}.sha256" >> "$GITHUB_OUTPUT"
+          echo "iso_info=${out_iso}.build-info.json" >> "$GITHUB_OUTPUT"
+          echo "::notice title=NEXUS-ISO-${{ matrix.job_slug }}::file=${iso_base} bytes=${iso_bytes} sha256=${iso_sha}"
           sudo rm -rf "build/iso/work-${{ matrix.edition }}" build/downloads/*.iso
 
       - name: Run Graphical + Install + 3-Reboot QEMU RAM matrix (${{ matrix.ram_matrix }} MiB)
@@ -515,9 +538,9 @@ jobs:
           name: nexus-iso-${{ matrix.edition }}
           if-no-files-found: error
           path: |
-            build/iso/out/nexus-os-22.3-${{ matrix.edition }}-amd64.iso
-            build/iso/out/nexus-os-22.3-${{ matrix.edition }}-amd64.iso.sha256
-            build/iso/out/nexus-os-22.3-${{ matrix.edition }}-amd64.iso.build-info.json
+            ${{ steps.build_iso.outputs.iso_path }}
+            ${{ steps.build_iso.outputs.iso_sha }}
+            ${{ steps.build_iso.outputs.iso_info }}
 
       - name: Stage QEMU diagnostics (regular files only)
         if: always()

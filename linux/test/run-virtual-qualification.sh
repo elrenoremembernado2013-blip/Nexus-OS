@@ -29,7 +29,7 @@ Evaluates installer, build, ISO, VM profile, and virtual qualification checks
 without faking results. Distinguishes PASS, FAIL, BLOCKED, and NOT TESTED.
 
 Options:
-  --edition NAME          cinnamon | xfce | lite | lite-lxqt (default: lite-lxqt)
+  --edition NAME          cinnamon | xfce | lite | lite-lxqt | lite-i386 (default: lite-lxqt)
   --profile NAME          minimum (2 vCPU/4G/30G) | recommended (4 vCPU/8G/50G)
   --iso PATH              Override built ISO path to verify
   --from-qemu-json PATH   Score VM checks from an existing run-qemu-validation.sh JSON output
@@ -58,7 +58,7 @@ done
 
 case "$EDITION" in
   standard) EDITION="cinnamon" ;;
-  cinnamon|xfce|lite|lite-lxqt) ;;
+  cinnamon|xfce|lite|lite-lxqt|lite-i386) ;;
   *) printf 'Unsupported --edition: %s\n' "$EDITION" >&2; exit 2 ;;
 esac
 case "$PROFILE" in
@@ -68,7 +68,11 @@ case "$PROFILE" in
 esac
 
 if [[ -z "$ISO_PATH" ]]; then
-  ISO_PATH="$REPO_ROOT/build/iso/out/nexus-os-22.3-${EDITION}-amd64.iso"
+  if [[ "$EDITION" == "lite-i386" ]]; then
+    ISO_PATH="$REPO_ROOT/build/iso/out/nexus-os-12-lite-i386.iso"
+  else
+    ISO_PATH="$REPO_ROOT/build/iso/out/nexus-os-22.3-${EDITION}-amd64.iso"
+  fi
 fi
 
 mkdir -p -- "$OUT_DIR"
@@ -252,15 +256,20 @@ def eval_vm_checks():
         nm_state = str(net_src.get("nmcli_state") or "")
         net_ok = ("connected" in nm_state.lower()) or bool(net_src.get("ipv4"))
 
+        uefi_tested = run0.get("uefi_boot_tested", True)
         results = {
-            "vm_iso_boot": pf(bool(run0.get("uefi_boot_success")), f"uefi_boot_success={run0.get('uefi_boot_success')}"),
-            "vm_uefi_boot": pf(bool(ic0.get("efi_boot_ok") or run0.get("uefi_boot_success")), f"efi_boot_ok={ic0.get('efi_boot_ok')}"),
+            "vm_iso_boot": pf(bool(run0.get("uefi_boot_success") or (bios_run and bios_run.get("bios_boot_success"))), f"uefi_boot_success={run0.get('uefi_boot_success')}, bios_boot_success={bios_run.get('bios_boot_success') if bios_run else None}"),
+            "vm_uefi_boot": (
+                pf(bool(ic0.get("efi_boot_ok") or run0.get("uefi_boot_success")), f"efi_boot_ok={ic0.get('efi_boot_ok')}")
+                if uefi_tested
+                else ("NOT TESTED", ["32-bit IA32 OVMF not installed on runner; Legacy BIOS boot verified instead"])
+            ),
             "vm_bios_boot": (
                 pf(bool(bios_run.get("bios_boot_success")), f"bios_boot_success={bios_run.get('bios_boot_success')}")
                 if bios_run is not None
                 else ("NOT TESTED", ["Legacy BIOS boot check not executed for this run"])
             ),
-            "vm_bootloader": pf(bool(ic0.get("grub_cfg_ok") and ic0.get("efi_boot_ok")), f"grub_cfg_ok={ic0.get('grub_cfg_ok')}"),
+            "vm_bootloader": pf(bool(ic0.get("grub_cfg_ok") and (ic0.get("efi_boot_ok") or not uefi_tested)), f"grub_cfg_ok={ic0.get('grub_cfg_ok')}"),
             "vm_installer_launch": (
                 ("PASS", [f"ubiquity_tier={ub_ui.get('qualification_tier')}, launcher_verified={ub_ui.get('launcher_verified')}, real_window_mapped={ub_mapped}"]) if ub_ok
                 else ("NOT TESTED", ["Ubiquity GUI check skipped (low RAM or disabled)"]) if ub_ok is None

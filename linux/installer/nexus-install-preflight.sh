@@ -140,11 +140,13 @@ shim_present = any(safe_is_file(p) for p in (
     "/boot/efi/EFI/ubuntu/shimx64.efi",
     "/boot/efi/EFI/nexus/shimx64.efi",
     "/boot/efi/EFI/BOOT/BOOTX64.EFI",
+    "/boot/efi/EFI/BOOT/BOOTIA32.EFI",
 ))
 grub_efi_signed_present = any(safe_is_file(p) for p in (
     "/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed",
     "/boot/efi/EFI/ubuntu/grubx64.efi",
     "/boot/efi/EFI/nexus/grubx64.efi",
+    "/boot/efi/EFI/nexus/grubia32.efi",
 ))
 grub_pc_available = Path("/usr/lib/grub/i386-pc").is_dir()
 
@@ -332,7 +334,14 @@ os_prober_path = shutil.which("os-prober")
 cryptsetup_path = shutil.which("cryptsetup")
 lvm_path = shutil.which("lvm")
 dm_crypt_loaded = Path("/sys/module/dm_crypt").is_dir() or Path("/proc/crypto").is_file()
-live_session = Path("/rofs").is_dir() or Path("/cdrom/casper/filesystem.squashfs").is_file()
+live_session = any(Path(p).is_dir() for p in ("/rofs", "/run/live/rootfs", "/lib/live/mount/rootfs")) or any(
+    safe_is_file(p) for p in (
+        "/cdrom/casper/filesystem.squashfs",
+        "/cdrom/live/filesystem.squashfs",
+        "/run/live/medium/live/filesystem.squashfs",
+        "/lib/live/mount/medium/live/filesystem.squashfs",
+    )
+)
 
 required_tools = {
     "parted": shutil.which("parted") is not None,
