@@ -53,7 +53,7 @@ Options:
   --password-hash HASH          Pre-hashed password (e.g. from openssl passwd -6)
   --password-file PATH          File containing plaintext password (read & hashed at runtime, never logged)
   --autologin                   Configure LightDM autologin for the created user
-  --edition NAME                Override edition metadata (lite | lite-lxqt | cinnamon | xfce)
+  --edition NAME                Override edition metadata (lite | lite-lxqt | lite-i386 | cinnamon | xfce)
   --status-file PATH            Write real stage-by-stage JSON progress to PATH
   --validate-only               Validate all installer options without touching disks
   --yes-erase-disk              Required confirmation to format/install onto target
@@ -103,8 +103,8 @@ esac
 if [[ -n "$EDITION_OVERRIDE" ]]; then
   case "$EDITION_OVERRIDE" in
     standard) EDITION_OVERRIDE="cinnamon" ;;
-    cinnamon|xfce|lite|lite-lxqt) ;;
-    *) printf 'Unsupported --edition: %s (expected cinnamon | xfce | lite | lite-lxqt)\n' "$EDITION_OVERRIDE" >&2; exit 2 ;;
+    cinnamon|xfce|lite|lite-lxqt|lite-i386) ;;
+    *) printf 'Unsupported --edition: %s (expected cinnamon | xfce | lite | lite-lxqt | lite-i386)\n' "$EDITION_OVERRIDE" >&2; exit 2 ;;
   esac
 fi
 
@@ -291,14 +291,14 @@ PY
 
 cleanup() {
   if [[ "$mounted" == true ]]; then
-    umount -lf "$TARGET/dev/pts" 2>/dev/null || true
-    umount -lf "$TARGET/dev" 2>/dev/null || true
-    umount -lf "$TARGET/proc" 2>/dev/null || true
-    umount -lf "$TARGET/sys" 2>/dev/null || true
-    umount -lf "$TARGET/run" 2>/dev/null || true
-    umount -lf "$TARGET/boot/efi" 2>/dev/null || true
-    umount -lf "$TARGET/boot" 2>/dev/null || true
-    umount -lf "$TARGET" 2>/dev/null || true
+    sync || true
+    local mp
+    for mp in "$TARGET/dev/pts" "$TARGET/dev" "$TARGET/proc" "$TARGET/sys" "$TARGET/run" "$TARGET/boot/efi" "$TARGET/boot" "$TARGET"; do
+      if mountpoint -q "$mp" 2>/dev/null; then
+        umount "$mp" 2>/dev/null || { sleep 1; umount "$mp" 2>/dev/null; } || umount -lf "$mp" 2>/dev/null || true
+      fi
+    done
+    udevadm settle 2>/dev/null || true
     mounted=false
   fi
   if [[ "$crypt_opened" == true ]] && command -v cryptsetup >/dev/null 2>&1; then

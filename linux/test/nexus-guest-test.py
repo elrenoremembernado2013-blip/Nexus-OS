@@ -611,6 +611,23 @@ def safe_unmount(mount_point, retries=5, delay=0.5):
     return res_lazy.returncode == 0 or not Path(mp).is_mount()
 
 
+def mount_with_retry(device, mount_point, retries=5, delay=1.0):
+    dev = str(device)
+    mp = str(mount_point)
+    last_err = None
+    for attempt in range(max(1, retries)):
+        subprocess.run(["udevadm", "settle"], capture_output=True, check=False)
+        res = subprocess.run(["mount", dev, mp], capture_output=True, text=True)
+        if res.returncode == 0:
+            return
+        last_err = res
+        if attempt + 1 < retries:
+            time.sleep(delay)
+    raise RuntimeError(
+        f"Command '['mount', {dev!r}, {mp!r}]' returned non-zero exit status {last_err.returncode}: {(last_err.stderr or '').strip()}"
+    )
+
+
 def x11_resolution(sess):
     if not shutil.which("xdpyinfo"):
         return None
@@ -1517,15 +1534,15 @@ def perform_install_and_stage_test_agent(edition, port_fd, port_file, sess, inst
             if luks_pw_file is not None:
                 luks_pw_file.unlink(missing_ok=True)
             crypt_opened_here = True
-            subprocess.run(["mount", "/dev/mapper/nexus_crypt", str(mnt)], check=True)
+            mount_with_retry("/dev/mapper/nexus_crypt", mnt)
             root_mounted_here = True
-            subprocess.run(["mount", "/dev/vda2", str(mnt / "boot")], check=True)
+            mount_with_retry("/dev/vda2", mnt / "boot")
             boot_mounted_here = True
         elif install_mode == "dualboot":
-            subprocess.run(["mount", "/dev/vda3", str(mnt)], check=True)
+            mount_with_retry("/dev/vda3", mnt)
             root_mounted_here = True
         else:
-            subprocess.run(["mount", "/dev/vda2", str(mnt)], check=True)
+            mount_with_retry("/dev/vda2", mnt)
             root_mounted_here = True
 
         installed_meta = read_installed_metadata(mnt)
@@ -1540,7 +1557,7 @@ def perform_install_and_stage_test_agent(edition, port_fd, port_file, sess, inst
         if effective_boot_mode == "uefi":
             if vda1_fstype != "vfat":
                 raise RuntimeError(f"UEFI mode expected vfat ESP on /dev/vda1, got {vda1_fstype or 'unformatted'}")
-            subprocess.run(["mount", "/dev/vda1", str(mnt / "boot" / "efi")], check=True)
+            mount_with_retry("/dev/vda1", mnt / "boot" / "efi")
             efi_mounted_here = True
             efi_ok = (mnt / "boot/efi/EFI/BOOT/BOOTX64.EFI").is_file() or (mnt / "boot/efi/EFI/BOOT/BOOTIA32.EFI").is_file()
             efi_dir_files = sorted(str(p.relative_to(mnt / "boot/efi")) for p in (mnt / "boot/efi").rglob("*") if p.is_file())

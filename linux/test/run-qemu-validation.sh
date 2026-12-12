@@ -94,8 +94,8 @@ BOOT_APPEND="boot=casper cdrom-detect/try-usb=true noprompt console=ttyS0,115200
 if [[ "$EDITION" == "lite-i386" ]]; then
   QEMU_BIN="qemu-system-i386"
   QEMU_MACHINE="pc"
-  QEMU_CPU="qemu32"
-  BOOT_APPEND="boot=live components noprompt console=ttyS0,115200 rcutree.rcu_cpu_stall_timeout=60 ---"
+  QEMU_CPU="max"
+  BOOT_APPEND="boot=live components noprompt console=tty1 console=ttyS0,115200 rcutree.rcu_cpu_stall_timeout=60 ---"
 fi
 
 if [[ "$DRY_RUN" == true ]]; then
@@ -193,7 +193,13 @@ if [[ "$GRAPHICAL" == true ]]; then
 
   bottom_dir="scripts/casper-bottom"
   if [[ "$live_prefix" == "/live" ]]; then
-    bottom_dir="scripts/live-bottom"
+    if [[ -f "$main_dir/scripts/live-bottom/ORDER" ]]; then
+      bottom_dir="scripts/live-bottom"
+    elif [[ -f "$main_dir/scripts/init-bottom/ORDER" ]]; then
+      bottom_dir="scripts/init-bottom"
+    else
+      bottom_dir="scripts/live-bottom"
+    fi
   fi
   mkdir -p -- "$main_dir/$bottom_dir" "$main_dir/nexus-test"
   cp -f -- "$SCRIPT_DIR/casper-test-hook.sh" "$main_dir/$bottom_dir/99nexus_test_harness"

@@ -25,7 +25,7 @@ expect_fail() {
 echo "=== NEXUS Phase 13.1 Installer Safety, Failure & Recovery Tests ==="
 
 # 1. Preflight structured warnings & edition-aware checks
-for ed in cinnamon xfce lite lite-lxqt; do
+for ed in cinnamon xfce lite lite-lxqt lite-i386; do
   bash "$PREFLIGHT" --edition "$ed" --json | python3 -c '
 import json, sys
 ed = sys.argv[1]

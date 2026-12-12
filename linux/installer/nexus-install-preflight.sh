@@ -20,7 +20,7 @@ Strictly read-only.
 Options:
   --json            Print JSON output (default)
   --summary         Print human-readable preflight summary instead of JSON
-  --edition NAME    Override detected edition (cinnamon | xfce | lite | lite-lxqt)
+  --edition NAME    Override detected edition (cinnamon | xfce | lite | lite-lxqt | lite-i386)
   --help, -h        Show this help message
 USAGE
 }
@@ -363,7 +363,7 @@ eligible_disks_ge_10gib = [d for d in eligible_disks if (d.get("size_gib") or 0)
 
 edition_min_ram = 2048
 edition_rec_ram = 4096
-if edition == "lite":
+if edition in ("lite", "lite-i386"):
     edition_min_ram = 512
     edition_rec_ram = 1024
 elif edition == "lite-lxqt":
@@ -384,14 +384,15 @@ def add_warning(wid, severity, problem, why_it_matters, can_continue, recommende
     })
 
 
-if arch != "x86_64":
+allowed_arches = ("x86_64", "i686", "i586", "i486", "i386") if edition == "lite-i386" else ("x86_64",)
+if arch not in allowed_arches:
     add_warning(
         "unsupported_arch",
         "blocker",
         f"Unsupported CPU architecture ({arch}).",
-        "NEXUS OS ISOs, kernels, and signed EFI bootloaders target x86_64 (amd64) only.",
+        "Selected NEXUS OS edition does not match this CPU architecture.",
         False,
-        "Boot on an x86_64 PC or QEMU x86_64 virtual machine.",
+        "Boot on an x86_64 PC (or use NEXUS Lite 32-bit for pure 32-bit x86 hardware).",
     )
 
 if ram_total_mib is not None:

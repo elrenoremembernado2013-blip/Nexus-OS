@@ -312,7 +312,7 @@ def build_annotations(data, slug, vq_rc=0, max_bytes=DEFAULT_MAX_BYTES):
             }
             if r.get("live_successes", 0) < r.get("live_attempts", 0):
                 live_diag_list = []
-                for lr in (r.get("live_reps") or []):
+                for idx, lr in enumerate(r.get("live_reps") or []):
                     lr_entry = {
                         "rep": lr.get("rep"),
                         "login": lr.get("login_success"),
@@ -332,7 +332,11 @@ def build_annotations(data, slug, vq_rc=0, max_bytes=DEFAULT_MAX_BYTES):
                         if lr.get("vm_exited_cleanly") is not None:
                             lr_entry["vm_exited_cleanly"] = lr.get("vm_exited_cleanly")
                         if lr.get("serial_tail"):
-                            lr_entry["serial_tail"] = _trim_lines(lr.get("serial_tail") or [], max_lines=8, max_chars=160)
+                            lr_entry["serial_tail"] = _trim_lines(
+                                lr.get("serial_tail") or [],
+                                max_lines=20 if idx == 0 else 4,
+                                max_chars=180,
+                            )
                     failed_apps = _compact_failed_apps(lr.get("apps"))
                     if failed_apps and not lr.get("application_test_success"):
                         lr_entry["apps_diag"] = failed_apps

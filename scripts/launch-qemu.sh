@@ -42,7 +42,7 @@ Options:
   --profile NAME       VM hardware profile:
                          minimum     2 vCPUs, 4096 MiB RAM, 30G disposable disk
                          recommended 4 vCPUs, 8192 MiB RAM, 50G disposable disk
-  --edition NAME       Select built NEXUS ISO: cinnamon | xfce | lite | lite-lxqt
+  --edition NAME       Select built NEXUS ISO: cinnamon | xfce | lite | lite-lxqt | lite-i386
                        (omit to use stock Linux Mint 22.3 Xfce ISO)
   --installer-first    Require ISO media and boot installer first (order=d)
   --disk-only          Detach ISO; boot directly from the installed virtual disk (order=c)
@@ -147,10 +147,14 @@ fi
 if [[ -n "$EDITION" ]]; then
   case "$EDITION" in
     standard) EDITION="cinnamon" ;;
-    cinnamon|xfce|lite|lite-lxqt) ;;
-    *) printf 'Unsupported --edition: %s (expected cinnamon | xfce | lite | lite-lxqt)\n' "$EDITION" >&2; exit 2 ;;
+    cinnamon|xfce|lite|lite-lxqt|lite-i386) ;;
+    *) printf 'Unsupported --edition: %s (expected cinnamon | xfce | lite | lite-lxqt | lite-i386)\n' "$EDITION" >&2; exit 2 ;;
   esac
-  DEFAULT_ISO_PATH="$ISO_OUT_DIR/nexus-os-22.3-${EDITION}-amd64.iso"
+  if [[ "$EDITION" == "lite-i386" ]]; then
+    DEFAULT_ISO_PATH="$ISO_OUT_DIR/nexus-os-12-lite-i386.iso"
+  else
+    DEFAULT_ISO_PATH="$ISO_OUT_DIR/nexus-os-22.3-${EDITION}-amd64.iso"
+  fi
   DEFAULT_DISK_PATH="$BUILD_DIR/images/nexus-${EDITION}-${PROFILE_LABEL}.qcow2"
 else
   DEFAULT_ISO_PATH="$DOWNLOAD_DIR/linuxmint-22.3-xfce-64bit.iso"
@@ -190,7 +194,11 @@ elif [[ "$(uname -s)" == Darwin ]]; then
 else
   DISPLAY_BACKEND=gtk
 fi
-QEMU="${QEMU_SYSTEM_X86_64:-qemu-system-x86_64}"
+if [[ "$EDITION" == "lite-i386" ]]; then
+  QEMU="${QEMU_SYSTEM_I386:-qemu-system-i386}"
+else
+  QEMU="${QEMU_SYSTEM_X86_64:-qemu-system-x86_64}"
+fi
 
 [[ "$RAM_MB" =~ ^[1-9][0-9]*$ ]] || { echo 'NEXUS_RAM_MB must be a positive integer.' >&2; exit 2; }
 [[ "$CPUS" =~ ^[1-9][0-9]*$ ]] || { echo 'NEXUS_CPUS must be a positive integer.' >&2; exit 2; }
@@ -200,12 +208,17 @@ QEMU="${QEMU_SYSTEM_X86_64:-qemu-system-x86_64}"
 
 find_firmware_pair() {
   local code vars
-  for code in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/x64/OVMF_CODE.4m.fd /usr/share/edk2/x64/OVMF_CODE.fd /opt/homebrew/share/qemu/edk2-x86_64-code.fd /usr/local/share/qemu/edk2-x86_64-code.fd; do
+  local candidates=(/usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/x64/OVMF_CODE.4m.fd /usr/share/edk2/x64/OVMF_CODE.fd /opt/homebrew/share/qemu/edk2-x86_64-code.fd /usr/local/share/qemu/edk2-x86_64-code.fd)
+  if [[ "$EDITION" == "lite-i386" ]]; then
+    candidates=(/usr/share/OVMF/OVMF32_CODE_4M.fd /usr/share/OVMF/IA32/OVMF_CODE.fd /usr/share/edk2/ia32/OVMF_CODE.fd /opt/homebrew/share/qemu/edk2-i386-code.fd /usr/local/share/qemu/edk2-i386-code.fd)
+  fi
+  for code in "${candidates[@]}"; do
     [[ -r "$code" ]] || continue
     case "$code" in
       *_4M.fd) vars="${code%CODE_4M.fd}VARS_4M.fd" ;;
       *.4m.fd) vars="${code%CODE.4m.fd}VARS.4m.fd" ;;
       *edk2-x86_64-code.fd) vars="${code%edk2-x86_64-code.fd}edk2-i386-vars.fd" ;;
+      *edk2-i386-code.fd) vars="${code%edk2-i386-code.fd}edk2-i386-vars.fd" ;;
       *) vars="${code%CODE.fd}VARS.fd" ;;
     esac
     if [[ -r "$vars" ]]; then printf '%s\n%s\n' "$code" "$vars"; return 0; fi
@@ -296,7 +309,11 @@ fi
 
 rm -f -- "$MONITOR_SOCK" "$QMP_SOCK"
 
-MACHINE_OPT="q35,accel=$ACCEL"
+if [[ "$EDITION" == "lite-i386" ]]; then
+  MACHINE_OPT="pc,accel=$ACCEL"
+else
+  MACHINE_OPT="q35,accel=$ACCEL"
+fi
 PFLASH_CODE_OPT="if=pflash,format=raw,unit=0,readonly=on,file=$OVMF_CODE"
 PFLASH_VARS_OPT="if=pflash,format=raw,unit=1,file=$VARS_PATH"
 DISK_DRIVE_OPT="file=$DISK_PATH,if=virtio,format=qcow2"

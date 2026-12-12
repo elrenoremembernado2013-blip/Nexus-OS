@@ -266,6 +266,9 @@ jobs:
             sudo apt-get "${apt_opts[@]}" update --fix-missing || true
             sleep $((attempt * 10))
           done
+          if [ "${{ matrix.edition }}" = "lite-i386" ]; then
+            sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends ovmf-ia32 || true
+          fi
 
       - name: Validate scripts, package manifests, hardware inventory, and security audit
         run: |

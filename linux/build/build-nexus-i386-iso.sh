@@ -160,7 +160,7 @@ CURRENT_STAGE="debootstrap-i386"
 debootstrap \
   --arch="$conf_arch" \
   --variant=minbase \
-  --include=ca-certificates,gnupg,locales,systemd-sysv,sudo,dbus \
+  --include=ca-certificates,gnupg,locales,systemd-sysv,sudo,dbus,kmod,udev \
   "$conf_codename" \
   "$squash_root" \
   "$DEBIAN_MIRROR"
@@ -271,7 +271,7 @@ set timeout=5
 set default=0
 
 menuentry "Start NEXUS OS Lite 32-bit (Openbox)" {
-  linux /live/vmlinuz boot=live components quiet splash
+  linux /live/vmlinuz boot=live components
   initrd /live/initrd.img
 }
 
