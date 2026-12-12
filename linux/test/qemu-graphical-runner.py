@@ -322,8 +322,9 @@ def main():
                 if any(m in low for m in ("bad password", "no key available", "try again", "failed to setup")):
                     luks_diag["wrong_passphrase_rejected"] = True
             # Detect LUKS passphrase prompt (each prompt in current boot increments prompts_seen_this_boot)
-            prompt_hits = sum(serial_buf.count(p) for p in ("Please unlock disk", "Enter passphrase for"))
-            if prompt_hits > prompts_seen_this_boot and serial_buf.rstrip().endswith(":"):
+            clean_serial = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", serial_buf)
+            prompt_hits = len(re.findall(r"(?:Please unlock disk|Enter passphrase for)[^\r\n:]*:", clean_serial))
+            if prompt_hits > prompts_seen_this_boot:
                 luks_diag["prompt_seen"] = True
                 prompts_seen_this_boot = prompt_hits
                 luks_diag["prompts_count"] += 1
@@ -474,6 +475,7 @@ def main():
                                 boot_shot_taken = False
                                 serial_buf = ""
                                 prompts_seen_this_boot = 0
+                                serial_buf = ""
                                 wrong_sent_this_boot = False
                                 correct_sent_this_boot = False
                                 start_t = time.time()

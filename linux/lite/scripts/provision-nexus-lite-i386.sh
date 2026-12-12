@@ -260,10 +260,30 @@ AUTOLOGIN
   install -d -m 0755 /etc/systemd/system/lightdm.service.d
   cat > /etc/systemd/system/lightdm.service.d/10-nexus-live-config.conf <<'DMWAIT'
 [Unit]
-After=live-config.service
-Wants=live-config.service
+After=live-config.service nexus-live-user-fallback.service
+Wants=live-config.service nexus-live-user-fallback.service
 DMWAIT
   chmod 0644 /etc/systemd/system/lightdm.service.d/10-nexus-live-config.conf
+
+  cat > /etc/systemd/system/nexus-live-user-fallback.service <<'LIVEUSER'
+[Unit]
+Description=Ensure NEXUS live user exists before LightDM starts
+After=live-config.service systemd-user-sessions.service
+Before=lightdm.service display-manager.service
+ConditionPathExists=/etc/live/config.conf.d/nexus-live.conf
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'if ! id -u nexus >/dev/null 2>&1; then useradd -m -s /bin/bash -G audio,cdrom,dip,video,plugdev,netdev,sudo -c "NEXUS Live" nexus && passwd -d nexus; fi; install -d -m 0755 -o nexus -g nexus /home/nexus; cp -a /etc/skel/. /home/nexus/ 2>/dev/null || true; chown -R nexus:nexus /home/nexus'
+
+[Install]
+WantedBy=multi-user.target
+LIVEUSER
+  chmod 0644 /etc/systemd/system/nexus-live-user-fallback.service
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl enable nexus-live-user-fallback.service >/dev/null 2>&1 || true
+  fi
 
   if [[ -f /etc/lightdm/lightdm-gtk-greeter.conf ]]; then
     cat > /etc/lightdm/lightdm-gtk-greeter.conf <<'GREETER'

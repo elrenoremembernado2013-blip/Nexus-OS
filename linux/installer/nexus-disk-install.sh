@@ -615,6 +615,8 @@ rm -f -- "$TARGET/etc/casper.conf" \
   "$TARGET/etc/live/config.conf.d/nexus-live.conf" \
   "$TARGET/etc/sudoers.d/nexus-live" \
   "$TARGET/etc/systemd/system/lightdm.service.d/10-nexus-live-config.conf" \
+  "$TARGET/etc/systemd/system/nexus-live-user-fallback.service" \
+  "$TARGET/etc/systemd/system/multi-user.target.wants/nexus-live-user-fallback.service" \
   "$TARGET/etc/systemd/system/nexus-test-agent.service" \
   "$TARGET/etc/systemd/system/multi-user.target.wants/nexus-test-agent.service"
 rm -rf -- "$TARGET/usr/local/libexec/nexus-test"

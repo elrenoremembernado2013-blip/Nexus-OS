@@ -7,6 +7,8 @@ core:linux-image-686
 core:live-boot
 core:live-config
 core:live-config-systemd
+core:user-setup
+core:adduser
 core:systemd-sysv
 core:libpam-systemd
 core:libnss-systemd
