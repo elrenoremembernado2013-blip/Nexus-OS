@@ -110,8 +110,10 @@ See [Standard vs. Lite Editions](docs/STANDARD_VS_LITE_EDITIONS.md), [NEXUS Lite
 
 ## 4. How to Get or Build a NEXUS OS ISO
 
-### Option A — Download CI-built ISOs
-From a passing **Build NEXUS ISOs and QEMU RAM Matrix** workflow run in GitHub Actions, download the artifact you want (`nexus-iso-cinnamon`, `nexus-iso-xfce`, `nexus-iso-lite-lxqt`, `nexus-iso-lite`, or `nexus-iso-lite-i386`), extract it, and verify its checksum:
+### Option A — Download CI-built ISOs (Easy Step-by-Step Guide)
+See **[Easy Download & USB Flash Guide](docs/DOWNLOAD_AND_USB_FLASH_GUIDE.md)** for a plain-English walkthrough covering edition picking, SHA-256 verification, safe USB flashing (`linux/installer/nexus-usb-flash.sh`, Rufus DD mode, balenaEtcher), and Legacy BIOS / 64-bit UEFI / 32-bit IA32 UEFI booting.
+
+Quick terminal check from a passing **Build NEXUS ISOs and QEMU RAM Matrix** workflow run (`48996946928`):
 
 ```sh
 sha256sum -c nexus-os-*.iso.sha256
