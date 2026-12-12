@@ -1,36 +1,35 @@
-# NEXUS OS Release Readiness Dashboard (Phase 13.2)
+# NEXUS OS Release Readiness Dashboard
 
-**Current Release Stage:** `Development` / `Alpha` (Phase 13.0 QEMU/OVMF baseline `45919673389` passed **12/12 jobs** across all 4 edition ISOs, RAM matrices, LUKS2 cold-boot unlock, simulated dual-boot `--keep-efi` + NTFS preservation, and enforced OVMF Secure Boot; Phase 13.1/13.2 add hardened preflight structured warnings, `nexus-lite-install` cross-edition fix, `nexus-disk-install` locale/keymap/timezone/stage-progress/partition guards, `nexus-recovery` + `RECOVERY_AND_BOOT.md`, reproducible `minimum`/`recommended` QEMU profiles, `test-installer-safety.sh`, and `run-virtual-qualification.sh`).
-**Note on CI Run `45975265101` (`cffc55f`):** Failed in Step 5 (`Validate scripts`) due to `SC2319` (`if ! pkexec ...; then rc=$?`) in `nexus-installer-launcher.sh`, fixed in Phase 13.2.
-**Stable Release Decision:** **HOLD — Not eligible for `Beta` or `Stable`.** QEMU/OVMF passes do not substitute for physical bare-metal hardware qualification (Intel/AMD/NVIDIA GPUs, Wi-Fi/Bluetooth, SOF audio, touchpads, battery/suspend, physical NVMe/eMMC, physical-GPU browser runs, full interactive Ubiquity GUI installation, and physical OEM Secure Boot all remain **`NOT TESTED`** on physical computers).
+**Current Release Stage:** `Alpha` / `Pre-Release Beta Candidate (Virtual Only)` — Full 5-edition CI matrix run [`48996946928`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/48996946928) (`8b80f7c`, merged to `main` at `5fefe0b94d707150653e6ad65eb1285c591f4ac2`, post-merge checks [`49022532159`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49022532159) `success`) passed **16/16 jobs** across all **5 editions** (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, `lite-i386`), covering UEFI x64, Legacy BIOS, RAM matrices (`512M`–`4096M`), LUKS2 cold-boot unlock, simulated dual-boot `--keep-efi` + NTFS preservation, enforced OVMF Secure Boot, browser benchmarks, and `NEXUS-16-SVC` native telemetry.
+**Release Automation & USB Tooling:** Added `.github/workflows/release-isos.yml` (tag/manual 5-ISO release builder with unified `SHA256SUMS`), `linux/installer/nexus-usb-flash.sh` (removable-drive-guarded USB flasher + SHA-256 verifier), and live 5-edition hardware-to-edition advisor in `apps/welcome.js` and `apps/hardware-centre.js`.
+**Stable Release Decision:** **HOLD — Not eligible for `Stable`.** QEMU/OVMF/SeaBIOS passes do not substitute for physical bare-metal hardware qualification (Intel/AMD/NVIDIA GPUs, Wi-Fi/Bluetooth, SOF audio, touchpads, battery/suspend, physical NVMe/eMMC, 32-bit IA32 UEFI Bay Trail tablets/netbooks, physical-GPU browser runs, full interactive Ubiquity GUI installation, and physical OEM Secure Boot all remain **`NOT TESTED`** on physical computers).
 
-## Edition Maturity Classification Matrix
+## 5-Edition Maturity Classification Matrix
 
-| Edition | Target RAM | QEMU/OVMF Status (`45919673389`) | Physical Bare-Metal Status | Assigned Maturity |
-|---|---|---|---|---|
-| **NEXUS Standard (Cinnamon)** | `2048 MiB` floor / `4096 MiB` rec | `3/3` live (`4G`), `2/2` inst (`4G`, `1585.0s`), `1/1` live & `1/1` inst (`2G`, `1541.5s`), `3/3` ISO-free boots (`4G` & `2G`), `persist=true` | `NOT TESTED` | `Development` (`2G`) / `Alpha` (`4G`) |
-| **MADOO Xfce Baseline** | `4096 MiB` | `3/3` live, `2/2` inst (`1687.9s`), `3/3` ISO-free boots, `persist=true` | `NOT TESTED` | `Alpha` |
-| **NEXUS Lite LXQt** (`lite-lxqt`) | `1024 MiB+` primary (`512–768 MiB` fallback) | `512/768/1024/2048/4096M` live+ZRAM PASS; `512/768/1024/2048M` inst + `12/12` boots PASS; manual, recovery, LUKS2 cold-boot unlock, dual-boot `--keep-efi` + NTFS, enforced OVMF Secure Boot, & Firefox `6`-tab `1G/2G/4G` PASS | `NOT TESTED` | `Experimental` (`512M`) / `Development` (`768M`) / `Alpha` (`1G+`) |
-| **NEXUS Lite Openbox** (`lite`) | `512–768 MiB` fallback / `1024 MiB+` | `512/768/1024/2048/4096M` live+ZRAM PASS; `1024M` inst (`1213.7s`) + `3/3` boots PASS; Firefox `6`-tab `1G/2G/4G` PASS | `NOT TESTED` | `Experimental` (`512M`) / `Development` (`768M`) / `Alpha` (`1G+`) |
+| Edition | Base & Arch | Target RAM | QEMU Status (`48996946928`) | Physical Bare-Metal Status | Assigned Maturity |
+|---|---|---|---|---|---|
+| **NEXUS Standard (Cinnamon)** (`cinnamon`) | Mint 22.3 / Ubuntu 24.04 (`amd64`) | `2048 MiB` floor / `4096 MiB` rec | `3/3` live (`4G`), `2/2` inst (`4G`), `1/1` live & `1/1` inst (`2G`), `3/3` ISO-free boots (`4G` & `2G`), `persist=true`, `bios=true` | `NOT TESTED` | `Alpha` (`4G`) / `Development` (`2G`) |
+| **NEXUS Desktop (Xfce)** (`xfce`) | Mint 22.3 / Ubuntu 24.04 (`amd64`) | `2048 MiB` floor / `4096 MiB` rec | `3/3` live, `2/2` inst, `3/3` ISO-free boots, `persist=true`, `bios=true` | `NOT TESTED` | `Alpha` |
+| **NEXUS Lite LXQt** (`lite-lxqt`) | Mint 22.3 / Ubuntu 24.04 (`amd64`) | `1024 MiB+` primary (`512–768 MiB` fallback) | `512/768/1024/2048/4096M` live+ZRAM PASS; `512/768/1024/2048M` inst + `12/12` boots PASS; BIOS install, manual, recovery, LUKS2 cold-boot unlock, dual-boot `--keep-efi` + NTFS, enforced OVMF Secure Boot, & Firefox `6`-tab `1G/2G/4G` PASS | `NOT TESTED` | `Experimental` (`512M`) / `Development` (`768M`) / `Alpha` (`1G+`) |
+| **NEXUS Lite Openbox 64-bit** (`lite`) | Mint 22.3 / Ubuntu 24.04 (`amd64`) | `512–768 MiB` fallback / `1024 MiB+` | `512/768/1024/2048/4096M` live+ZRAM PASS; `1024M` inst + `3/3` boots PASS; Firefox/Falkon `6`-tab `1G/2G/4G` PASS | `NOT TESTED` | `Experimental` (`512M`) / `Development` (`768M`) / `Alpha` (`1G+`) |
+| **NEXUS Lite 32-bit Openbox** (`lite-i386`) | Debian 12 Bookworm (`i386` non-PAE & PAE `linux-image-686`) | `512 MiB+` | `nexus-os-12-lite-i386.iso` (`663,588,864` B): `512M` live `3/3` (`140` MiB idle, `tint2` `6.51` MiB RSS, `zram: PASS`, `bios: true`) + `1024M` BIOS install (`418.0s`) & `3/3` ISO-free reboots (`persist=true`, `0` failed units, `vq_rc=0`); `BOOTIA32.EFI` built (`verify-nexus-iso.sh`), IA32 OVMF runtime untested on runner lacking IA32 OVMF | `NOT TESTED` | `Alpha` (BIOS) / `Experimental` (`IA32 UEFI` unbooted in CI) |
 
-## Installer, Recovery, Dual-Boot & Secure Boot Qualification Matrix
+## Installer, Recovery, Dual-Boot, Secure Boot & USB Matrix
 
 | Test Stream | Environment | Status | Notes |
 |---|---|---|---|
-| **Preflight, Failure Refusal, Edition Consistency & Recovery (`test-installer-safety.sh`)** | Local / CI Static | **PASS** | Verifies structured warnings, refusal without `--yes-erase-disk`, invalid manual/dual-boot/LUKS arg rejections, `lite-lxqt` preservation, `nexus-recovery` UUID redaction & `--fsck-dry-run --confirm` guard. |
-| **Unencrypted Guided (`lite`, `lite-lxqt`, `cinnamon`, `xfce`)** | Disposable QEMU/OVMF | **PASS (`45919673389`)** | All 4 editions installed to `/dev/vda` via `nexus-disk-install.sh` and completed `3/3` ISO-free boots (`persist=true`, `0` failed units). |
-| **Unencrypted Manual Partitioning (`lite-lxqt`)** | Disposable QEMU/OVMF | **PASS (`45919673389`)** | `1669.4s`; `/dev/vda3` preserved during & after installed boot (`0` failed units). |
-| **Interrupted-Install Recovery (`lite-lxqt`)** | Disposable QEMU/OVMF | **PASS (`45919673389`)** | Unconfirmed run refused; stale mounted `/mnt/nexus-install-target` cleanly recovered (`1693.6s`). |
-| **Separate LUKS2 Cold-Boot Unlock (`lite-lxqt`)** | Disposable QEMU/OVMF | **PASS (`45919673389`)** | Wrong passphrase rejected (`prompts_count: 3`), valid ephemeral passphrase unlocked `boot1` & `boot2` (`persist=true`, `1867.5s`). |
-| **Simulated Dual-Boot / NTFS / `--keep-efi` (`--dualboot-test`)** | Disposable QEMU/OVMF | **PASS (`45919673389`)** | `dualboot_preflight_detected: true`, `dualboot_efi_preserved_after_boot: true`, `dualboot_os_part_preserved_after_boot: true`, `0` failed units (`lite-lxqt`). |
-| **Enforced OVMF Secure Boot Signed Chain (`--secure-boot-test`)** | Disposable QEMU/OVMF SB | **PASS (`45919673389`)** | Installed `lite-lxqt` booted under `OVMF_CODE_4M.secboot.fd` + `OVMF_VARS_4M.ms.fd` (`smm=on`) with `secure_boot_state: "enabled"`, `efi_boot_ok: true`, `0` failed units. |
-| **Ubiquity GTK Window Launch** | Disposable QEMU/OVMF | **PASS (`45919673389`)** | `ubiquity gtk_ui` window mapped across all 4 editions (`>= 1024 MiB`). |
-| **Ubiquity Multi-Screen Navigation (`01_language`..`04_partman`)** | Disposable QEMU/OVMF | **Implemented, awaiting CI run** | QMP `send-key` + `/var/log/installer/debug` step inspection added in Phase 13.1. |
-| **Complete Ubiquity GUI Install + Reboot** | Interactive GUI | **`NOT TESTED`** | Full click-through GUI install & Legacy BIOS/MBR remain untested/unsupported in CLI path. |
-| **Physical-GPU Browser & Bare-Metal Hardware Qualification** | Bare Metal | **`NOT TESTED`** | Stage A/B hardware (`nexus-hw-qualify`) & physical-GPU browser (`nexus-browser-qualify`) runs awaited. |
+| **Preflight, Refusal, USB Flash Guard & Recovery (`test-installer-safety.sh`, `nexus-usb-flash.sh`)** | Local / CI Static | **PASS** | Verifies `--yes-erase-disk` / `--yes-erase-usb` refusals, removable-disk-only `lsblk` guard, SHA-256 verification, empty `--password-file` refusal, and `nexus-recovery` UUID redaction. |
+| **Unencrypted Guided (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, `lite-i386`)** | Disposable QEMU | **PASS (`48996946928`)** | All 5 editions installed to `/dev/vda` via `nexus-disk-install.sh` and completed `3/3` ISO-free boots (`persist=true`, `0` failed units). |
+| **Unencrypted Manual Partitioning (`lite-lxqt`)** | Disposable QEMU/OVMF | **PASS (`48996946928`)** | `/dev/vda3` preserved during & after installed boot (`0` failed units). |
+| **Interrupted-Install Recovery (`lite-lxqt`)** | Disposable QEMU/OVMF | **PASS (`48996946928`)** | Unconfirmed run refused; stale mounted `/mnt/nexus-install-target` cleanly recovered. |
+| **Separate LUKS2 Cold-Boot Unlock (`lite-lxqt`)** | Disposable QEMU/OVMF | **PASS (`48996946928`)** | Wrong passphrase rejected, valid ephemeral passphrase unlocked `boot1` & `boot2` (`persist=true`; ANSI CSI strip + regex fix verified). |
+| **Simulated Dual-Boot / NTFS / `--keep-efi` (`--dualboot-test`)** | Disposable QEMU/OVMF | **PASS (`48996946928`)** | `dualboot_preflight_detected: true`, `dualboot_efi_preserved_after_boot: true`, `dualboot_os_part_preserved_after_boot: true`, `0` failed units (`lite-lxqt`). |
+| **Enforced OVMF Secure Boot Signed Chain (`--secure-boot-test`)** | Disposable QEMU/OVMF SB | **PASS (`48996946928`)** | Installed `lite-lxqt` booted under `OVMF_CODE_4M.secboot.fd` + `OVMF_VARS_4M.ms.fd` (`smm=on`) with `secure_boot_state: "enabled"`, `efi_boot_ok: true`, `0` failed units. |
+| **Complete Ubiquity GUI Install + Reboot** | Interactive GUI | **`NOT TESTED`** | Launch (`ubiquity gtk_ui`) & navigation verified; full click-through GUI install remains untested in automated CI. |
+| **Physical-GPU Browser & Bare-Metal Hardware Qualification** | Bare Metal | **`NOT TESTED`** | Stage A/B hardware (`nexus-hw-qualify`), IA32 UEFI Bay Trail boot, and physical-GPU browser (`nexus-browser-qualify`) runs awaited. |
 
-## Remaining Gates Before `Beta` / `Stable`
+## Remaining Gates Before `Stable`
 
-1. Bare-metal Stage A & Stage B hardware qualification (`docs/HARDWARE_TESTING_GUIDE.md`) across Intel, AMD, NVIDIA, Wi-Fi/BT, SOF audio, touchpads, battery, suspend/resume, internal NVMe/eMMC, and physical OEM UEFI Secure Boot (`NOT TESTED`).
-2. Physical GPU-accelerated browser verification across all 4 editions (`NOT TESTED`) and complete interactive Ubiquity GUI wizard walkthrough on spare test disks (`NOT TESTED`).
-3. Community hardware compatibility review via `nexus-hw-diagnostics --contribute-template` (human review mandatory; zero automatic uploads).
+1. Bare-metal Stage A & Stage B hardware qualification (`docs/HARDWARE_TESTING_GUIDE.md`) across Intel, AMD, NVIDIA, Wi-Fi/BT, SOF audio, touchpads, battery, suspend/resume, internal NVMe/eMMC, 32-bit IA32 UEFI (`BOOTIA32.EFI`), and physical OEM UEFI Secure Boot (`NOT TESTED`).
+2. Physical GPU-accelerated browser verification across all 5 editions (`NOT TESTED`) and complete interactive Ubiquity GUI wizard walkthrough on spare test disks (`NOT TESTED`).
+3. Signed GPG release checksums (`SHA256SUMS.gpg`) for GA distribution (`.github/workflows/release-isos.yml` currently publishes unsigned SHA-256 `SHA256SUMS` pre-releases).

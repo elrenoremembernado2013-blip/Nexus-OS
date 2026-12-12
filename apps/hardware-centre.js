@@ -3,8 +3,95 @@
     { id: "cinnamon", label: "NEXUS Standard (Cinnamon)" },
     { id: "xfce", label: "NEXUS Desktop (Xfce)" },
     { id: "lite-lxqt", label: "NEXUS Lite (LXQt)" },
-    { id: "lite", label: "NEXUS Lite (Openbox)" }
+    { id: "lite", label: "NEXUS Lite (Openbox)" },
+    { id: "lite-i386", label: "NEXUS Lite 32-bit (Openbox i386)" }
   ];
+
+  const EDITION_CATALOG = [
+    {
+      id: "cinnamon",
+      label: "NEXUS Standard (Cinnamon)",
+      arch: "amd64 (x86_64)",
+      minRamMib: 2048,
+      recRamMib: 4096,
+      firmware: "UEFI x64 & Legacy BIOS",
+      isoFile: "nexus-os-22.3-cinnamon-amd64.iso",
+      summary: "Full Cinnamon desktop with modern visuals and complete productivity suite."
+    },
+    {
+      id: "xfce",
+      label: "NEXUS Desktop (Xfce)",
+      arch: "amd64 (x86_64)",
+      minRamMib: 2048,
+      recRamMib: 4096,
+      firmware: "UEFI x64 & Legacy BIOS",
+      isoFile: "nexus-os-22.3-xfce-amd64.iso",
+      summary: "Fast, traditional Xfce desktop for everyday laptops and modest GPUs."
+    },
+    {
+      id: "lite-lxqt",
+      label: "NEXUS Lite (LXQt)",
+      arch: "amd64 (x86_64)",
+      minRamMib: 512,
+      recRamMib: 1024,
+      firmware: "UEFI x64 & Legacy BIOS",
+      isoFile: "nexus-os-22.3-lite-lxqt-amd64.iso",
+      summary: "Friendly lightweight Qt desktop with ZRAM swap, tuned for 1 GB+ PCs and 512 MB fallback."
+    },
+    {
+      id: "lite",
+      label: "NEXUS Lite (Openbox 64-bit)",
+      arch: "amd64 (x86_64)",
+      minRamMib: 512,
+      recRamMib: 1024,
+      firmware: "UEFI x64 & Legacy BIOS",
+      isoFile: "nexus-os-22.3-lite-amd64.iso",
+      summary: "Minimal Openbox + tint2 shell for 512–1024 MiB 64-bit systems."
+    },
+    {
+      id: "lite-i386",
+      label: "NEXUS Lite 32-bit (Openbox i386)",
+      arch: "i386 (32-bit non-PAE/PAE)",
+      minRamMib: 512,
+      recRamMib: 512,
+      firmware: "Legacy BIOS & 32-bit UEFI (BOOTIA32.EFI)",
+      isoFile: "nexus-os-12-lite-i386.iso",
+      summary: "Debian 12 32-bit Openbox edition for pure 32-bit CPUs, Atom Bay Trail 32-bit UEFI, and 512 MiB+ legacy PCs."
+    }
+  ];
+
+  function recommendEditionForSpecs(specs = {}) {
+    const rawArch = String(specs.arch || "x86_64").toLowerCase();
+    const is32Bit = specs.is32Bit === true || rawArch === "i386" || rawArch === "i686" || rawArch === "x86";
+    const ramMib = Number(specs.ramMib) || 2048;
+    const firmware = String(specs.firmware || "uefi-x64").toLowerCase();
+    const softwareGpu = Boolean(specs.softwareGpu);
+
+    let recId = "cinnamon";
+    let reason = "64-bit CPU with >= 4 GiB RAM supports the full Cinnamon flagship desktop.";
+
+    if (is32Bit || firmware === "uefi-ia32") {
+      recId = "lite-i386";
+      reason = firmware === "uefi-ia32"
+        ? "32-bit IA32 UEFI firmware requires BOOTIA32.EFI and the 32-bit kernel included in NEXUS Lite 32-bit."
+        : "32-bit CPU detected — requires the i386 non-PAE/PAE kernel in NEXUS Lite 32-bit (140 MiB idle RAM).";
+    } else if (ramMib < 1024) {
+      recId = "lite";
+      reason = `${ramMib} MiB RAM on 64-bit hardware fits best with Openbox + tint2 + ZRAM (512 MiB floor).`;
+    } else if (ramMib < 2048) {
+      recId = "lite-lxqt";
+      reason = `${ramMib} MiB RAM pairs well with NEXUS Lite (LXQt) + ZRAM for low overhead with full GUI conveniences.`;
+    } else if (ramMib < 3584 || softwareGpu) {
+      recId = "xfce";
+      reason = softwareGpu
+        ? `${ramMib} MiB RAM with software/basic GPU acceleration runs snappiest on NEXUS Desktop (Xfce).`
+        : `${ramMib} MiB RAM is ideal for NEXUS Desktop (Xfce) while keeping plenty of headroom for apps.`;
+    }
+
+    const recommended = EDITION_CATALOG.find(e => e.id === recId) || EDITION_CATALOG[0];
+    const alternatives = EDITION_CATALOG.filter(e => e.id !== recId).slice(0, 2);
+    return { recommended, reason, alternatives };
+  }
 
   const ISSUE_CATEGORIES = [
     "Hardware & Drivers",
@@ -170,6 +257,12 @@
       attachDiagnostics: true
     };
 
+    const advisorProfile = {
+      arch: "x86_64",
+      ramMib: 2048,
+      firmware: "uefi-x64"
+    };
+
     const setStatus = (msg, isError = false) => {
       if (!statusEl) return;
       statusEl.textContent = msg;
@@ -312,7 +405,83 @@
       exportRow.append(jsonBtn, mdBtn, refreshBtn);
       matrixCard.append(exportRow);
 
-      panel.append(specsCard, matrixCard);
+      const advisorCard = node("article", "content-card");
+      advisorCard.style.marginTop = "12px";
+      const liveArch = String(inv?.cpu?.arch || "").toLowerCase();
+      const live32 = liveArch === "i386" || liveArch === "i686";
+      const advisorSpecs = available
+        ? {
+            arch: liveArch || "x86_64",
+            is32Bit: live32,
+            ramMib: Number(inv?.memory?.ram_total_mib) || 2048,
+            firmware: String(inv?.firmware?.mode || "").toLowerCase().includes("bios") ? "bios" : "uefi-x64",
+            softwareGpu: String(inv?.graphics_qualification?.hardware_acceleration || "").includes("software")
+          }
+        : {
+            arch: advisorProfile.arch,
+            is32Bit: advisorProfile.arch === "i386",
+            ramMib: advisorProfile.ramMib,
+            firmware: advisorProfile.firmware,
+            softwareGpu: false
+          };
+      const advice = recommendEditionForSpecs(advisorSpecs);
+      advisorCard.append(
+        node("h3", "", "Hardware-to-Edition Advisor"),
+        node(
+          "p",
+          "settings-hint",
+          available
+            ? "Recommendation computed from live detected CPU architecture, RAM, firmware, and GPU rendering."
+            : "Browser preview simulator — choose a target machine profile below to find the right NEXUS OS ISO."
+        )
+      );
+      if (!available) {
+        const simRow = node("div", "");
+        simRow.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin:8px 0";
+        const archSel = document.createElement("select");
+        archSel.id = "hwAdvisorArch";
+        if (typeof archSel.setAttribute === "function") archSel.setAttribute("aria-label", "Target CPU architecture");
+        [["x86_64", "64-bit (x86_64)"], ["i386", "32-bit (i386 / i686)"]].forEach(([v, lbl]) => {
+          const o = document.createElement("option");
+          o.value = v;
+          o.textContent = lbl;
+          if (v === advisorProfile.arch) o.selected = true;
+          archSel.append(o);
+        });
+        const ramSel = document.createElement("select");
+        ramSel.id = "hwAdvisorRam";
+        if (typeof ramSel.setAttribute === "function") ramSel.setAttribute("aria-label", "Target RAM tier");
+        [[512, "512 MiB RAM"], [1024, "1024 MiB (1 GiB) RAM"], [2048, "2048 MiB (2 GiB) RAM"], [4096, "4096+ MiB (4+ GiB) RAM"]].forEach(([v, lbl]) => {
+          const o = document.createElement("option");
+          o.value = String(v);
+          o.textContent = lbl;
+          if (v === advisorProfile.ramMib) o.selected = true;
+          ramSel.append(o);
+        });
+        const fwSel = document.createElement("select");
+        fwSel.id = "hwAdvisorFw";
+        if (typeof fwSel.setAttribute === "function") fwSel.setAttribute("aria-label", "Target firmware");
+        [["uefi-x64", "UEFI (64-bit)"], ["uefi-ia32", "UEFI IA32 (32-bit)"], ["bios", "Legacy BIOS"]].forEach(([v, lbl]) => {
+          const o = document.createElement("option");
+          o.value = v;
+          o.textContent = lbl;
+          if (v === advisorProfile.firmware) o.selected = true;
+          fwSel.append(o);
+        });
+        const applySimBtn = node("button", "action-button secondary-button", "Update Recommendation");
+        applySimBtn.type = "button";
+        applySimBtn.dataset.hwAction = "update-advisor";
+        simRow.append(archSel, ramSel, fwSel, applySimBtn);
+        advisorCard.append(simRow);
+      }
+      const recBox = node("aside", "store-trust-note");
+      recBox.append(
+        node("strong", "", `Recommended: ${advice.recommended.label} (${advice.recommended.isoFile})`),
+        node("p", "", `${advice.reason} Architecture: ${advice.recommended.arch} · Firmware: ${advice.recommended.firmware} · Min RAM: ${advice.recommended.minRamMib} MiB.`)
+      );
+      advisorCard.append(recBox);
+
+      panel.append(specsCard, matrixCard, advisorCard);
     };
 
     const drawDiagnostics = () => {
@@ -526,6 +695,15 @@
       if (action === "refresh-hw") {
         cachedInv = null;
         draw();
+      } else if (action === "update-advisor") {
+        const aEl = root.querySelector("#hwAdvisorArch");
+        const rEl = root.querySelector("#hwAdvisorRam");
+        const fEl = root.querySelector("#hwAdvisorFw");
+        if (aEl) advisorProfile.arch = aEl.value;
+        if (rEl) advisorProfile.ramMib = Number(rEl.value) || 2048;
+        if (fEl) advisorProfile.firmware = fEl.value;
+        draw();
+        setStatus(`Updated edition recommendation for ${advisorProfile.arch} / ${advisorProfile.ramMib} MiB / ${advisorProfile.firmware}.`);
       } else if (action === "refresh-diag") {
         cachedDiag = null;
         draw();
@@ -588,6 +766,8 @@
   window.NexusAppRegistry.register({ id: "hardware", name: "Hardware & Beta Centre", render, mount });
   window.NexusHardwareReportUtils = Object.freeze({
     formatCompatibilityMarkdown,
-    buildBugReportPayload
+    buildBugReportPayload,
+    recommendEditionForSpecs,
+    EDITION_CATALOG
   });
 })();

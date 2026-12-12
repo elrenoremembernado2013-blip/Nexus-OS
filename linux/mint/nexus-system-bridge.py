@@ -1256,6 +1256,39 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
                     self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
                     return
                 self._run_cli_json(cmd)
+            elif parsed.path == "/api/installer/usb-devices":
+                try:
+                    cmd = resolve_helper("linux/installer/nexus-usb-flash.sh", "nexus-usb-flash") + ["--list-usb", "--json"]
+                except FileNotFoundError as err:
+                    self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
+                    return
+                self._run_cli_json(cmd, timeout=10.0)
+            elif parsed.path == "/api/installer/verify-iso":
+                qs = urllib.parse.parse_qs(parsed.query)
+                path_arg = (qs.get("path") or [""])[0]
+                sha_arg = (qs.get("sha256") or [""])[0].strip()
+                if sha_arg and not re.fullmatch(r"[0-9A-Fa-f]{64}", sha_arg):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid SHA-256 hex digest (expected 64 hex chars)."})
+                    return
+                try:
+                    resolved = files_mgr._resolve_in_home(path_arg, allow_root=False)
+                except PermissionError as err:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(err)})
+                    return
+                except OSError as err:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(err)})
+                    return
+                if not resolved.is_file():
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "ISO file not found inside home directory"})
+                    return
+                try:
+                    cmd = resolve_helper("linux/installer/nexus-usb-flash.sh", "nexus-usb-flash") + ["--verify-iso", "--iso", str(resolved), "--json"]
+                    if sha_arg:
+                        cmd.extend(["--sha256", sha_arg])
+                except FileNotFoundError as err:
+                    self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
+                    return
+                self._run_cli_json(cmd, timeout=60.0)
             elif parsed.path == "/api/hardware/inventory":
                 try:
                     cmd = resolve_helper("linux/hardware/nexus-hw-inventory.sh", "nexus-hw-inventory") + ["--json"]

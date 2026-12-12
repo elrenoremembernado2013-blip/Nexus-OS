@@ -15,6 +15,7 @@ NEXUS OS uses **Linux Mint 22.3** (Ubuntu 24.04 LTS Noble package base, `x86_64`
   - `xfce`: MADOO Xfce desktop (`linux/config/mint-packages.list`), tuned for 4 GiB RAM / 32 GiB eMMC targets.
   - `lite`: Ultra-low-RAM Openbox + `tint2` + `zram` desktop (`linux/lite/lite-packages.list` / `linux/lite/manifests/lite-openbox-packages.list`).
   - `lite-lxqt`: Curated Lubuntu/Ubuntu Noble LXQt + Openbox + `zram` desktop (`linux/lite/manifests/lite-lxqt-packages.list`).
+  - `lite-i386`: Debian 12 Bookworm (`i386`, non-PAE & PAE `linux-image-686`) Openbox + `tint2` + `zram` desktop with hybrid Legacy BIOS + 32-bit IA32 UEFI (`BOOTIA32.EFI`) (`linux/lite/manifests/lite-i386-packages.list`, `linux/build/build-nexus-i386-iso.sh`).
 - **Offline UEFI Install Readiness:** All four package manifests include `grub2-common`, `grub-efi-amd64-bin`, `grub-efi-amd64-signed`, `shim-signed`, `mokutil`, `efibootmgr`, `parted`, and `dosfstools` under `core:` so `nexus-disk-install` works offline without network access.
 - **Boot & Init:** Hybrid BIOS+UEFI ISO (`boot/grub/efi.img` + `OVMF` tested) + GRUB bootloader + `systemd`.
 - **Production/Test Separation:** Production ISOs contain **zero** QEMU test agents, **zero** `org.nexus.test.0` units, and **zero** test listeners. During QEMU CI runs, `run-qemu-validation.sh` extracts `/casper/initrd*` into a temporary host-side copy and injects `casper-test-hook.sh` strictly into RAM for the test run; `verify-nexus-iso.sh` unpacks every built ISO's `initrd` (`unmkinitramfs`) and SquashFS manifest (`unsquashfs -l`) and fails the build if any test artifact leaks.
@@ -54,13 +55,31 @@ Recommended free disk space: at least 12–15 GiB under `build/` (ignored by Git
    sudo bash linux/build/build-nexus-iso.sh --edition xfce # or cinnamon
    sudo bash linux/lite/build-nexus-lite-iso.sh            # for lite
    sudo bash linux/lite/scripts/build-nexus-lite-lxqt-iso.sh # for lite-lxqt
+   sudo bash linux/build/build-nexus-i386-iso.sh           # for lite-i386 (Debian 12 i386)
    bash linux/build/verify-nexus-iso.sh --edition lite-lxqt
    ```
 
 3. Release artifacts under ignored `build/iso/out/`:
-   - `nexus-os-22.3-<edition>-amd64.iso`
-   - `nexus-os-22.3-<edition>-amd64.iso.sha256`
-   - `nexus-os-22.3-<edition>-amd64.iso.build-info.json`
+   - `nexus-os-22.3-<edition>-amd64.iso` (or `nexus-os-12-lite-i386.iso`)
+   - `<iso>.sha256`
+   - `<iso>.build-info.json`
+
+## Automated 5-Edition GitHub Release & Safe USB Flashing
+
+- **Automated GitHub Releases:** `.github/workflows/release-isos.yml` builds all 5 editions on `v*` tag pushes or manual `workflow_dispatch`, verifies checksums via `linux/build/prepare-release.sh`, generates unified `SHA256SUMS`, and publishes assets to GitHub Releases.
+- **Safe USB Flashing & SHA-256 Verification:** Use `linux/installer/nexus-usb-flash.sh` (installed as `nexus-usb-flash`):
+
+   ```sh
+   # 1. List removable USB/SD drives safely (internal OS disks are hidden/protected)
+   nexus-usb-flash --list-usb
+
+   # 2. Verify ISO SHA-256 against SHA256SUMS or .sha256
+   nexus-usb-flash --verify-iso --iso ~/Downloads/nexus-os-12-lite-i386.iso --sha256 ~/Downloads/SHA256SUMS
+
+   # 3. Preview flash plan (--dry-run), then write with explicit --yes-erase-usb
+   nexus-usb-flash --flash --iso ~/Downloads/nexus-os-12-lite-i386.iso --device /dev/sdX --dry-run
+   sudo nexus-usb-flash --flash --iso ~/Downloads/nexus-os-12-lite-i386.iso --device /dev/sdX --sha256 ~/Downloads/SHA256SUMS --yes-erase-usb
+   ```
 
 ## How to Launch the Installer & Test First Boot in QEMU
 
@@ -104,5 +123,5 @@ bash linux/test/run-virtual-qualification.sh --edition lite-lxqt --profile minim
 
 - **QEMU TCG slowness / timeouts:** Software emulation (`NEXUS_QEMU_ACCEL=tcg`) is portable but slow; use KVM (`NEXUS_QEMU_ACCEL=kvm`) when `/dev/kvm` is available.
 - **Missing local QEMU / OVMF / ISO:** Without `qemu-system-x86_64`, `ovmf`, and a built ISO under `build/iso/out/`, `run-virtual-qualification.sh --run-vm` marks VM checks `BLOCKED` and exits `3` rather than faking results.
-- **Legacy BIOS / MBR:** `nexus-disk-install.sh` enforces UEFI GPT + FAT32 ESP (`x86_64-efi`); Legacy BIOS/MBR remains unsupported in the CLI path (`NOT TESTED`).
+- **Legacy BIOS / MBR & 32-bit IA32 UEFI:** `nexus-disk-install.sh --boot-mode bios` supports Legacy BIOS GRUB (`i386-pc`) and passed QEMU BIOS install + 3-reboot verification on `lite-lxqt` and `lite-i386` in CI (`48996946928`). `lite-i386` also builds `BOOTIA32.EFI` (`verify-nexus-iso.sh`), though live 32-bit IA32 UEFI firmware boot remains `NOT TESTED` on physical hardware.
 - **Complete Ubiquity GUI install & physical bare-metal hardware:** Full click-through Ubiquity GUI installation and bare-metal GPU/Wi-Fi/audio/NVMe/OEM Secure Boot tests remain `NOT TESTED` (`docs/HARDWARE_TESTING_GUIDE.md`, `docs/RECOVERY_AND_BOOT.md`).

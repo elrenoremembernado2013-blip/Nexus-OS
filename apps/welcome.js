@@ -39,6 +39,83 @@
     }
   ];
 
+  const EDITIONS = [
+    {
+      id: "cinnamon",
+      label: "NEXUS Standard (Cinnamon)",
+      arch: "amd64",
+      minRamMib: 2048,
+      recRamMib: 4096,
+      firmware: "UEFI x64 & Legacy BIOS",
+      iso: "nexus-os-22.3-cinnamon-amd64.iso",
+      notes: "Flagship Cinnamon desktop, Mint 22.3 base, full visual & gaming suite."
+    },
+    {
+      id: "xfce",
+      label: "NEXUS Desktop (Xfce)",
+      arch: "amd64",
+      minRamMib: 2048,
+      recRamMib: 4096,
+      firmware: "UEFI x64 & Legacy BIOS",
+      iso: "nexus-os-22.3-xfce-amd64.iso",
+      notes: "Balanced Xfce desktop for everyday 64-bit laptops and modest GPUs."
+    },
+    {
+      id: "lite-lxqt",
+      label: "NEXUS Lite (LXQt)",
+      arch: "amd64",
+      minRamMib: 512,
+      recRamMib: 1024,
+      firmware: "UEFI x64 & Legacy BIOS",
+      iso: "nexus-os-22.3-lite-lxqt-amd64.iso",
+      notes: "Friendly lightweight LXQt desktop with ZRAM swap; boots in 512 MiB+."
+    },
+    {
+      id: "lite",
+      label: "NEXUS Lite (Openbox 64-bit)",
+      arch: "amd64",
+      minRamMib: 512,
+      recRamMib: 1024,
+      firmware: "UEFI x64 & Legacy BIOS",
+      iso: "nexus-os-22.3-lite-amd64.iso",
+      notes: "Ultra-lean Openbox + tint2 shell for 512–1024 MiB 64-bit hardware."
+    },
+    {
+      id: "lite-i386",
+      label: "NEXUS Lite 32-bit (Openbox i386)",
+      arch: "i386",
+      minRamMib: 512,
+      recRamMib: 512,
+      firmware: "Legacy BIOS & 32-bit IA32 UEFI (BOOTIA32.EFI)",
+      iso: "nexus-os-12-lite-i386.iso",
+      notes: "Debian 12 32-bit Openbox edition (140 MiB idle RAM) for legacy BIOS & Bay Trail 32-bit UEFI."
+    }
+  ];
+
+  function recommendEdition(specs = {}) {
+    const arch = String(specs.arch || "x86_64").toLowerCase();
+    const ram = Number(specs.ramMib) || 2048;
+    const fw = String(specs.firmware || "uefi-x64").toLowerCase();
+    if (arch === "i386" || arch === "i686" || fw === "uefi-ia32") {
+      return {
+        edition: EDITIONS.find(e => e.id === "lite-i386"),
+        reason: fw === "uefi-ia32"
+          ? "32-bit IA32 UEFI firmware requires BOOTIA32.EFI and 32-bit Debian kernel."
+          : "32-bit CPU detected — requires the i386 kernel in NEXUS Lite 32-bit."
+      };
+    }
+    if (ram < 1024) {
+      return { edition: EDITIONS.find(e => e.id === "lite"), reason: `${ram} MiB 64-bit RAM fits best with Openbox + ZRAM.` };
+    }
+    if (ram < 2048) {
+      return { edition: EDITIONS.find(e => e.id === "lite-lxqt"), reason: `${ram} MiB 64-bit RAM pairs well with LXQt + ZRAM.` };
+    }
+    if (ram < 3584) {
+      return { edition: EDITIONS.find(e => e.id === "xfce"), reason: `${ram} MiB RAM gives crisp Xfce performance with headroom.` };
+    }
+    return { edition: EDITIONS.find(e => e.id === "cinnamon"), reason: `${ram} MiB 64-bit RAM supports the flagship Cinnamon desktop.` };
+  }
+
   function installerServiceAvailable() {
     try {
       return Boolean(window.NexusNativeServices?.status("installer")?.available);
@@ -94,6 +171,7 @@
         </header>
         <div class="quantum-tabs" role="tablist" aria-label="Welcome and Installer modes">
           <button type="button" class="quantum-tab active" data-welcome-mode="firstboot">First-Boot Setup</button>
+          <button type="button" class="quantum-tab" data-welcome-mode="editions">Editions &amp; USB Flash Hub</button>
           <button type="button" class="quantum-tab" data-welcome-mode="installer">Install NEXUS OS (Ubiquity)</button>
         </div>
         <div id="welcomePanel" style="margin-top:14px"></div>
@@ -107,6 +185,10 @@
     const modeTabs = [...root.querySelectorAll("[data-welcome-mode]")];
     let mode = "firstboot";
     let stepIndex = 0;
+    let selectedEditionId = "cinnamon";
+    const advisorInput = { arch: "x86_64", ramMib: 2048, firmware: "uefi-x64" };
+    let usbScanResult = null;
+    let isoVerifyResult = null;
 
     const setStatus = (msg, isError = false) => {
       if (!statusEl) return;
@@ -257,6 +339,151 @@
       panel.append(hwCard, optCard);
     };
 
+    const drawEditionsHub = () => {
+      const pre = readPreflight();
+      const hw = pre.data?.hardware;
+      const liveSpec = pre.available
+        ? {
+            arch: String(pre.data?.arch || "x86_64").toLowerCase(),
+            ramMib: Number(hw?.ram_total_mib) || 2048,
+            firmware: String(pre.data?.firmware || "").toLowerCase().includes("bios") ? "bios" : "uefi-x64"
+          }
+        : advisorInput;
+      const rec = recommendEdition(liveSpec);
+
+      const advisorCard = node("article", "content-card");
+      advisorCard.append(
+        node("h3", "", "5-Edition Hardware Recommender"),
+        node(
+          "p",
+          "settings-hint",
+          pre.available
+            ? "Auto-recommended from your live machine architecture, RAM, and firmware."
+            : "Browser preview — pick your target PC's CPU, RAM, and firmware to match the right NEXUS OS ISO."
+        )
+      );
+
+      if (!pre.available) {
+        const simRow = node("div", "");
+        simRow.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin:8px 0";
+        const archSel = document.createElement("select");
+        archSel.id = "welcomeAdvArch";
+        if (typeof archSel.setAttribute === "function") archSel.setAttribute("aria-label", "Target CPU architecture");
+        [["x86_64", "64-bit (x86_64)"], ["i386", "32-bit (i386 / i686)"]].forEach(([v, lbl]) => {
+          const o = document.createElement("option");
+          o.value = v;
+          o.textContent = lbl;
+          if (v === advisorInput.arch) o.selected = true;
+          archSel.append(o);
+        });
+        const ramSel = document.createElement("select");
+        ramSel.id = "welcomeAdvRam";
+        if (typeof ramSel.setAttribute === "function") ramSel.setAttribute("aria-label", "Target RAM");
+        [[512, "512 MiB RAM"], [1024, "1 GiB RAM"], [2048, "2 GiB RAM"], [4096, "4+ GiB RAM"]].forEach(([v, lbl]) => {
+          const o = document.createElement("option");
+          o.value = String(v);
+          o.textContent = lbl;
+          if (v === advisorInput.ramMib) o.selected = true;
+          ramSel.append(o);
+        });
+        const fwSel = document.createElement("select");
+        fwSel.id = "welcomeAdvFw";
+        if (typeof fwSel.setAttribute === "function") fwSel.setAttribute("aria-label", "Target firmware");
+        [["uefi-x64", "UEFI (64-bit)"], ["uefi-ia32", "UEFI IA32 (32-bit)"], ["bios", "Legacy BIOS"]].forEach(([v, lbl]) => {
+          const o = document.createElement("option");
+          o.value = v;
+          o.textContent = lbl;
+          if (v === advisorInput.firmware) o.selected = true;
+          fwSel.append(o);
+        });
+        const matchBtn = node("button", "action-button secondary-button", "Match Edition");
+        matchBtn.type = "button";
+        matchBtn.dataset.welcomeAction = "match-edition";
+        simRow.append(archSel, ramSel, fwSel, matchBtn);
+        advisorCard.append(simRow);
+      }
+
+      const recBanner = node("aside", "store-trust-note");
+      recBanner.append(
+        node("strong", "", `Best Fit: ${rec.edition.label} — ${rec.edition.iso}`),
+        node("p", "", `${rec.reason} Firmware: ${rec.edition.firmware}.`)
+      );
+      advisorCard.append(recBanner);
+
+      const edCard = node("article", "content-card");
+      edCard.style.marginTop = "12px";
+      edCard.append(node("h3", "", "Select Any of the 5 NEXUS OS Editions"));
+      const grid = node("div", "theme-preset-grid");
+      grid.style.marginTop = "8px";
+      EDITIONS.forEach(ed => {
+        const isSel = ed.id === selectedEditionId;
+        const btn = node("button", `theme-preset-btn${isSel ? " selected" : ""}`, `${ed.label} (${ed.arch}, ${ed.minRamMib}+ MiB)`);
+        btn.type = "button";
+        btn.dataset.welcomeEdition = ed.id;
+        if (typeof btn.setAttribute === "function") btn.setAttribute("aria-pressed", String(isSel));
+        grid.append(btn);
+      });
+      const chosen = EDITIONS.find(e => e.id === selectedEditionId) || EDITIONS[0];
+      const details = node("dl", "store-detail-metadata");
+      details.style.marginTop = "10px";
+      [
+        ["ISO Filename", chosen.iso],
+        ["Architecture", chosen.arch],
+        ["RAM (Min / Rec)", `${chosen.minRamMib} MiB / ${chosen.recRamMib} MiB`],
+        ["Boot Firmware", chosen.firmware],
+        ["Overview", chosen.notes]
+      ].forEach(([k, v]) => details.append(node("dt", "", k), node("dd", "", v)));
+      edCard.append(grid, details);
+
+      const usbCard = node("article", "content-card");
+      usbCard.style.marginTop = "12px";
+      usbCard.append(
+        node("h3", "", "Safe SHA-256 Verification & USB Flasher"),
+        node("p", "", "Download ISOs & SHA256SUMS from GitHub Releases (https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases), verify the SHA-256 digest, and flash strictly to a removable USB drive (never an internal disk)."),
+        node("pre", "note-area", `# 1. Verify ISO checksum\nnexus-usb-flash --verify-iso --iso ~/Downloads/${chosen.iso} --sha256 ~/Downloads/SHA256SUMS\n\n# 2. List removable USB drives safely\nnexus-usb-flash --list-usb\n\n# 3. Preview flash plan (no writes)\nnexus-usb-flash --flash --iso ~/Downloads/${chosen.iso} --device /dev/sdX --dry-run\n\n# 4. Flash to removable USB drive\nsudo nexus-usb-flash --flash --iso ~/Downloads/${chosen.iso} --device /dev/sdX --yes-erase-usb`)
+      );
+
+      const bridgeRow = node("div", "");
+      bridgeRow.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-top:10px";
+      const scanUsbBtn = node("button", "action-button secondary-button", "Scan Removable USB Drives");
+      scanUsbBtn.type = "button";
+      scanUsbBtn.dataset.welcomeAction = "scan-usb";
+      scanUsbBtn.disabled = !pre.available;
+
+      const isoPathInput = document.createElement("input");
+      isoPathInput.type = "text";
+      isoPathInput.id = "welcomeIsoPath";
+      isoPathInput.placeholder = `Downloads/${chosen.iso} (relative to home)`;
+      isoPathInput.value = `Downloads/${chosen.iso}`;
+      isoPathInput.style.cssText = "flex:1;min-width:200px";
+
+      const verifyBtn = node("button", "action-button primary", "Verify ISO SHA-256");
+      verifyBtn.type = "button";
+      verifyBtn.dataset.welcomeAction = "verify-iso";
+      verifyBtn.disabled = !pre.available;
+      bridgeRow.append(scanUsbBtn, isoPathInput, verifyBtn);
+      usbCard.append(bridgeRow);
+
+      if (usbScanResult) {
+        const devs = usbScanResult.removable_devices || [];
+        const txt = devs.length
+          ? devs.map(d => `${d.path} (${d.size_gib} GiB, ${d.transport}${d.model ? `, ${d.model}` : ""})`).join(" | ")
+          : `No removable USB drives detected (${usbScanResult.excluded_internal_or_live || 0} internal/live disks safely hidden).`;
+        usbCard.append(node("p", "settings-hint", `USB Scan: ${txt}`));
+      }
+      if (isoVerifyResult) {
+        usbCard.append(
+          node(
+            "p",
+            "settings-hint",
+            `ISO Check: ${isoVerifyResult.iso} · SHA-256: ${isoVerifyResult.sha256} (${isoVerifyResult.checksum_status})`
+          )
+        );
+      }
+
+      panel.append(advisorCard, edCard, usbCard);
+    };
+
     const draw = () => {
       panel.replaceChildren();
       modeTabs.forEach(t => {
@@ -268,6 +495,7 @@
         }
       });
       if (mode === "firstboot") drawFirstBoot();
+      else if (mode === "editions") drawEditionsHub();
       else drawInstaller();
     };
 
@@ -317,18 +545,84 @@
         context.launchApp?.(launchBtn.dataset.welcomeLaunch);
         return;
       }
+      const edBtn = event.target.closest("[data-welcome-edition]");
+      if (edBtn) {
+        selectedEditionId = edBtn.dataset.welcomeEdition;
+        draw();
+        setStatus(`Selected edition: ${selectedEditionId}`);
+        return;
+      }
       const actionBtn = event.target.closest("[data-welcome-action]");
-      if (actionBtn && actionBtn.dataset.welcomeAction === "launch-ubiquity") {
-        const confirmed = Boolean(root.querySelector("#installerDestructiveConfirm")?.checked);
-        if (!confirmed) {
-          setStatus("Please confirm that you understand disk changes in Ubiquity are irreversible.", true);
+      if (actionBtn) {
+        const wAct = actionBtn.dataset.welcomeAction;
+        if (wAct === "match-edition") {
+          const aEl = root.querySelector("#welcomeAdvArch");
+          const rEl = root.querySelector("#welcomeAdvRam");
+          const fEl = root.querySelector("#welcomeAdvFw");
+          if (aEl) advisorInput.arch = aEl.value;
+          if (rEl) advisorInput.ramMib = Number(rEl.value) || 2048;
+          if (fEl) advisorInput.firmware = fEl.value;
+          const matched = recommendEdition(advisorInput);
+          selectedEditionId = matched.edition.id;
+          draw();
+          setStatus(`Matched best edition: ${matched.edition.label}`);
           return;
         }
-        try {
-          const res = window.NexusNativeServices.call("installer", "launch");
-          setStatus(res?.message || "Launched Ubiquity installer.");
-        } catch (err) {
-          setStatus(err?.message || "Could not launch Ubiquity installer.", true);
+        if (wAct === "scan-usb") {
+          try {
+            const res = window.NexusNativeServices.call("installer", "listUsb");
+            if (res && typeof res.then === "function") {
+              setStatus("Scanning removable USB drives…");
+              res.then(data => {
+                usbScanResult = data;
+                draw();
+                setStatus("USB removable drive scan complete.");
+              }).catch(err => setStatus(err?.message || "USB scan failed.", true));
+            } else {
+              usbScanResult = res;
+              draw();
+            }
+          } catch (err) {
+            setStatus(err?.message || "USB scan unavailable.", true);
+          }
+          return;
+        }
+        if (wAct === "verify-iso") {
+          const p = root.querySelector("#welcomeIsoPath")?.value?.trim() || "";
+          if (!p) {
+            setStatus("Enter a relative path inside your home folder (e.g. Downloads/nexus-os-12-lite-i386.iso).", true);
+            return;
+          }
+          try {
+            const res = window.NexusNativeServices.call("installer", "verifyIso", p, "");
+            if (res && typeof res.then === "function") {
+              setStatus("Computing ISO SHA-256 checksum…");
+              res.then(data => {
+                isoVerifyResult = data;
+                draw();
+                setStatus(`Verified SHA-256 for ${data.iso}`);
+              }).catch(err => setStatus(err?.message || "ISO checksum verification failed.", true));
+            } else {
+              isoVerifyResult = res;
+              draw();
+            }
+          } catch (err) {
+            setStatus(err?.message || "ISO checksum verification unavailable.", true);
+          }
+          return;
+        }
+        if (wAct === "launch-ubiquity") {
+          const confirmed = Boolean(root.querySelector("#installerDestructiveConfirm")?.checked);
+          if (!confirmed) {
+            setStatus("Please confirm that you understand disk changes in Ubiquity are irreversible.", true);
+            return;
+          }
+          try {
+            const res = window.NexusNativeServices.call("installer", "launch");
+            setStatus(res?.message || "Launched Ubiquity installer.");
+          } catch (err) {
+            setStatus(err?.message || "Could not launch Ubiquity installer.", true);
+          }
         }
       }
     };

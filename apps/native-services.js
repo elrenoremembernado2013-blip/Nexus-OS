@@ -159,6 +159,8 @@
     registerSafe("installer", {
       preflight: () => req("/api/installer/preflight"),
       launch: () => req("/api/tools/launch", "POST", { category: "installer" }),
+      listUsb: () => req("/api/installer/usb-devices"),
+      verifyIso: (path, sha256 = "") => req(`/api/installer/verify-iso?path=${encodeURIComponent(path || "")}&sha256=${encodeURIComponent(sha256 || "")}`),
     });
     registerSafe("hardware", {
       inventory: () => req("/api/hardware/inventory"),

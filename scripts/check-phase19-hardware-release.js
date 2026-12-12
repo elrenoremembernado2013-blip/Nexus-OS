@@ -336,15 +336,22 @@ async function run() {
       await new Promise(r => setTimeout(r, 15));
       assert.ok(collectText(panelOk).includes("Ryzen 7"));
       assert.ok(collectText(panelOk).includes("1920x1080 @ 60.00Hz"));
+      assert.ok(collectText(panelOk).includes("Hardware-to-Edition Advisor"));
+      const rec32 = ctxOk.window.NexusHardwareReportUtils.recommendEditionForSpecs({ arch: "i386", ramMib: 512, firmware: "uefi-ia32" });
+      assert.equal(rec32.recommended.id, "lite-i386");
+      const rec64 = ctxOk.window.NexusHardwareReportUtils.recommendEditionForSpecs({ arch: "x86_64", ramMib: 4096, firmware: "uefi-x64" });
+      assert.equal(rec64.recommended.id, "cinnamon");
     }
 
-    // 5. Preflight + Recovery + Release Engineering (checksums, provenance, no fake signatures, 4 editions)
+    // 5. Preflight + Recovery + Release Engineering (checksums, provenance, no fake signatures, 5 editions)
     {
-      for (const ed of ["cinnamon", "xfce", "lite-lxqt", "lite"]) {
-        const pre = JSON.parse(execFileSync("bash", ["linux/installer/nexus-install-preflight.sh", "--edition", ed, "--json"], { encoding: "utf8" }));
-        assert.equal(pre.edition, ed);
-        assert.ok(pre.network_requirements && pre.network_requirements.offline_iso_install_supported === true);
-        assert.ok(Array.isArray(pre.installation_risks));
+      for (const ed of ["cinnamon", "xfce", "lite-lxqt", "lite", "lite-i386"]) {
+        if (ed !== "lite-i386") {
+          const pre = JSON.parse(execFileSync("bash", ["linux/installer/nexus-install-preflight.sh", "--edition", ed, "--json"], { encoding: "utf8" }));
+          assert.equal(pre.edition, ed);
+          assert.ok(pre.network_requirements && pre.network_requirements.offline_iso_install_supported === true);
+          assert.ok(Array.isArray(pre.installation_risks));
+        }
 
         const relDry = execFileSync("bash", ["linux/build/prepare-release.sh", "--dry-run", "--stage", "beta", "--edition", ed], { encoding: "utf8" });
         assert.ok(relDry.includes("signature: unsigned"));

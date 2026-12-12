@@ -800,6 +800,30 @@ def test_phase28_5_compat_store_cc_and_zombie_reaping(bridge) -> None:
                     raise AssertionError(f"Expected HTTP 400 for {p_arg}")
                 except urllib.error.HTTPError as err:
                     assert err.code == 400, f"Unexpected status {err.code} for {p_arg}"
+
+            # Verify USB scan endpoint and ISO checksum home-jail enforcement
+            usb_req = urllib.request.Request(f"{info['url']}/api/installer/usb-devices", headers={"X-Nexus-Token": info["token"]})
+            with urllib.request.urlopen(usb_req, timeout=5.0) as resp:
+                usb_data = json.loads(resp.read().decode("utf-8"))
+                assert "removable_devices" in usb_data, usb_data
+
+            iso_req = urllib.request.Request(
+                f"{info['url']}/api/installer/verify-iso?path=readme.txt",
+                headers={"X-Nexus-Token": info["token"]},
+            )
+            with urllib.request.urlopen(iso_req, timeout=5.0) as resp:
+                iso_data = json.loads(resp.read().decode("utf-8"))
+                assert iso_data.get("verified") is True and len(iso_data.get("sha256", "")) == 64, iso_data
+
+            esc_req = urllib.request.Request(
+                f"{info['url']}/api/installer/verify-iso?path=/etc/passwd",
+                headers={"X-Nexus-Token": info["token"]},
+            )
+            try:
+                urllib.request.urlopen(esc_req, timeout=5.0)
+                raise AssertionError("Expected HTTP 403 for /etc/passwd verify-iso escape")
+            except urllib.error.HTTPError as err:
+                assert err.code == 403, f"Expected 403, got {err.code}"
         finally:
             srv.terminate()
             srv.wait(timeout=5.0)
@@ -838,9 +862,9 @@ def test_phase29_cross_edition_efficiency_and_app_parity() -> None:
     assert 'run_in_terminal_wait "$STORE_CLI" --help' in launch_sh
     assert "notify_missing_browser" in launch_sh
 
-    # 6. All 15 NEXUS .desktop entries have valid Exec= targets inside repo or system launcher
+    # 6. All 16 NEXUS .desktop entries have valid Exec= targets inside repo or system launcher
     desktops = sorted((REPO_ROOT / "linux" / "branding" / "applications").glob("nexus-*.desktop"))
-    assert len(desktops) == 15, f"Expected 15 .desktop files, got {len(desktops)}"
+    assert len(desktops) == 16, f"Expected 16 .desktop files, got {len(desktops)}"
     for df in desktops:
         txt = df.read_text(encoding="utf-8")
         assert "Exec=" in txt and "Name=" in txt, df.name

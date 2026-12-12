@@ -30,7 +30,7 @@ without --vm-verified, and never invents GPG signatures when no key was used.
 Options:
   --stage STAGE        Release stage: development | alpha | beta | rc | testing | stable (default: development)
   --version VER        NEXUS OS release version (default: 0.3.0)
-  --edition NAME       Optional edition label: cinnamon | xfce | lite | lite-lxqt
+  --edition NAME       Optional edition label: cinnamon | xfce | lite | lite-lxqt | lite-i386
   --vm-verified        Confirm live VM boot + disk installation test passed
   --build-info PATH    Override build-info.json input path
   --out PATH           Override output release manifest path
@@ -77,6 +77,7 @@ if [[ "$SKIP_AUDIT" == false ]]; then
     bash "$VALIDATE_PKGS" "$REPO_ROOT/linux/config/cinnamon-packages.list" >/dev/null
     bash "$VALIDATE_PKGS" "$REPO_ROOT/linux/lite/manifests/lite-openbox-packages.list" >/dev/null
     bash "$VALIDATE_PKGS" "$REPO_ROOT/linux/lite/manifests/lite-lxqt-packages.list" >/dev/null
+    bash "$VALIDATE_PKGS" "$REPO_ROOT/linux/lite/manifests/lite-i386-packages.list" >/dev/null
   fi
   audit_passed=true
 fi
@@ -125,10 +126,21 @@ for rel in (
     "linux/config/cinnamon-packages.list",
     "linux/lite/manifests/lite-openbox-packages.list",
     "linux/lite/manifests/lite-lxqt-packages.list",
+    "linux/lite/manifests/lite-i386-packages.list",
 ):
     p = repo_root / rel
     if p.is_file():
         pkg_lists[rel] = hashlib.sha256(p.read_bytes()).hexdigest()
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        while True:
+            chunk = fh.read(1024 * 1024)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
 
 iso_rel = info.get("output_iso")
 iso_sha = info.get("output_iso_sha256")
@@ -139,7 +151,7 @@ if iso_rel:
         cand = info_path.parent / cand
     if cand.is_file():
         iso_candidate = cand
-        iso_sha = hashlib.sha256(cand.read_bytes()).hexdigest()
+        iso_sha = sha256_file(cand)
 
 checksum_lines = []
 if iso_candidate and iso_sha:

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=NEXUS USB ISO Flasher
+Comment=Safely verify SHA-256 checksums and inspect removable USB drives for flashing NEXUS OS ISOs
+Exec=nexus-launch-app installer
+Icon=drive-removable-media
+Terminal=false
+Categories=System;Settings;
+Keywords=usb;iso;flash;checksum;boot;installer;

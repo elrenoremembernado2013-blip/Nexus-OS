@@ -124,7 +124,7 @@ function mountWelcome(app) {
   panel.id = "welcomePanel";
   const statusEl = makeNode("p");
   statusEl.id = "welcomeStatus";
-  const tabs = ["firstboot", "installer"].map(m => {
+  const tabs = ["firstboot", "editions", "installer"].map(m => {
     const b = makeNode("button");
     b.dataset.welcomeMode = m;
     return b;
@@ -150,6 +150,12 @@ function mountWelcome(app) {
   assert.ok(statusEl.textContent.includes("skipped"));
 
   root.dispatch("click", { target: tabs[1] });
+  const edText = collectText(panel);
+  assert.ok(edText.includes("5-Edition Hardware Recommender"));
+  assert.ok(edText.includes("NEXUS Lite 32-bit"));
+  assert.ok(edText.includes("nexus-os-22.3-cinnamon-amd64.iso"));
+
+  root.dispatch("click", { target: tabs[2] });
   const text = collectText(panel);
   assert.ok(text.includes("Unavailable in browser preview"));
   cleanup();
@@ -176,7 +182,7 @@ function mountWelcome(app) {
     }
   });
   const { root, panel, statusEl, tabs, cleanup } = mountWelcome(app);
-  root.dispatch("click", { target: tabs[1] });
+  root.dispatch("click", { target: tabs[2] });
   const text = collectText(panel);
   assert.ok(text.includes("/dev/vda (40G, QEMU)"));
   assert.ok(text.includes("lite-lxqt (min 1024 MiB RAM)"));
