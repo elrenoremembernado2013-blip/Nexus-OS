@@ -210,11 +210,15 @@ find_firmware_pair() {
   local code vars
   local candidates=(/usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/x64/OVMF_CODE.4m.fd /usr/share/edk2/x64/OVMF_CODE.fd /opt/homebrew/share/qemu/edk2-x86_64-code.fd /usr/local/share/qemu/edk2-x86_64-code.fd)
   if [[ "$EDITION" == "lite-i386" ]]; then
-    candidates=(/usr/share/OVMF/OVMF32_CODE_4M.fd /usr/share/OVMF/IA32/OVMF_CODE.fd /usr/share/edk2/ia32/OVMF_CODE.fd /opt/homebrew/share/qemu/edk2-i386-code.fd /usr/local/share/qemu/edk2-i386-code.fd)
+    candidates=(/usr/share/OVMF/OVMF32_CODE_4M.fd /usr/share/OVMF/OVMF32_CODE_4M.secboot.fd /usr/share/OVMF/IA32/OVMF_CODE.fd /usr/share/edk2/ia32/OVMF_CODE.fd /opt/homebrew/share/qemu/edk2-i386-code.fd /usr/local/share/qemu/edk2-i386-code.fd)
   fi
   for code in "${candidates[@]}"; do
     [[ -r "$code" ]] || continue
     case "$code" in
+      *CODE_4M.secboot.fd)
+        vars="${code%CODE_4M.secboot.fd}VARS_4M.fd"
+        [[ -r "$vars" ]] || vars="${code%CODE_4M.secboot.fd}VARS_4M.secboot.fd"
+        ;;
       *_4M.fd) vars="${code%CODE_4M.fd}VARS_4M.fd" ;;
       *.4m.fd) vars="${code%CODE.4m.fd}VARS.4m.fd" ;;
       *edk2-x86_64-code.fd) vars="${code%edk2-x86_64-code.fd}edk2-i386-vars.fd" ;;

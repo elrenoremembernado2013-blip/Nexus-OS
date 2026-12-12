@@ -127,15 +127,21 @@ done
 OVMF_CODE=""
 OVMF_VARS=""
 if [[ "$EDITION" == "lite-i386" ]]; then
-  for code in /usr/share/OVMF/OVMF32_CODE_4M.fd /usr/share/OVMF/IA32/OVMF_CODE.fd /usr/share/edk2/ia32/OVMF_CODE.fd; do
+  for code in /usr/share/OVMF/OVMF32_CODE_4M.fd /usr/share/OVMF/OVMF32_CODE_4M.secboot.fd /usr/share/OVMF/IA32/OVMF_CODE.fd /usr/share/edk2/ia32/OVMF_CODE.fd; do
     [[ -r "$code" ]] || continue
-    vars="${code/CODE/VARS}"
-    if [[ -r "$vars" ]]; then
-      OVMF_CODE="$code"
-      OVMF_VARS="$vars"
-      break
-    fi
+    for vars in "${code/CODE_4M.secboot.fd/VARS_4M.fd}" "${code/CODE/VARS}"; do
+      if [[ -r "$vars" ]]; then
+        OVMF_CODE="$code"
+        OVMF_VARS="$vars"
+        break 2
+      fi
+    done
   done
+  if [[ -z "$OVMF_CODE" ]]; then
+    printf 'Note: no IA32 OVMF firmware found for lite-i386; UEFI ISO check will be skipped and BIOS mode used.\n' >&2
+  else
+    printf 'Using IA32 OVMF firmware: code=%s vars=%s\n' "$OVMF_CODE" "$OVMF_VARS" >&2
+  fi
 else
   for code in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/x64/OVMF_CODE.fd; do
     [[ -r "$code" ]] || continue
@@ -363,10 +369,11 @@ PY
   bios_tested=false
   bios_alive=false
   bios_serial_log="$run_dir/bios-serial.log"
+  bios_stderr_log="$run_dir/bios-qemu.stderr"
   bios_qmp_sock="$run_dir/bios-qmp.sock"
   bios_ppm="$run_dir/bios_boot.ppm"
   bios_png="$run_dir/bios_boot.png"
-  rm -f -- "$bios_qmp_sock" "$bios_ppm" "$bios_png"
+  rm -f -- "$bios_qmp_sock" "$bios_ppm" "$bios_png" "$bios_serial_log" "$bios_stderr_log"
   if [[ "$uefi_tested" == false || "$BIOS_CHECK" == "always" ]] || { [[ "$BIOS_CHECK" == "auto" ]] && is_primary_tier "$EDITION" "$ram_mb"; }; then
     bios_tested=true
     "$QEMU_BIN" \
@@ -375,7 +382,7 @@ PY
       -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
       -vga "$VGA_MODE" -display none -serial "file:${bios_serial_log}" \
       -qmp "unix:${bios_qmp_sock},server,nowait" \
-      -cdrom "$ISO_PATH" -boot order=d >/dev/null 2>&1 &
+      -cdrom "$ISO_PATH" -boot order=d >"$bios_stderr_log" 2>&1 &
     bios_pid=$!
     sleep "$BOOT_SECONDS"
     if kill -0 "$bios_pid" 2>/dev/null; then
@@ -421,6 +428,7 @@ PY
   # Stage 2: Live graphical ISO runs + optional installation onto disposable qcow2
   live_runs_dir="$run_dir/live-runs"
   mkdir -p -- "$live_runs_dir"
+  stage2_inst_ok=false
   for rep in $(seq 1 "$live_repeats"); do
     rep_dir="$live_runs_dir/rep-${rep}"
     mkdir -p -- "$rep_dir"
@@ -507,6 +515,9 @@ try:
  d=json.load(open(sys.argv[1]))
  print("1" if ((d.get("guest_report") or {}).get("install_report") or {}).get("install_success") else "0")
 except Exception: print("0")' "$rep_json")"
+      if [[ "$rep_inst_ok" == "1" ]]; then
+        stage2_inst_ok=true
+      fi
       if [[ "$rep_inst_ok" == "1" || ! -s "$disk" ]]; then
         mv -f -- "$rep_disk" "$disk"
       else
@@ -539,7 +550,7 @@ except Exception: print("0")' "$rep_json")"
   # Stage 3: Installed-system multi-reboot validation WITHOUT live ISO (Boot 1 -> warm reboot -> Boot 2 -> poweroff -> Cold Boot 3)
   inst_warm_json="$run_dir/installed-warm.json"
   inst_cold_json="$run_dir/installed-cold.json"
-  if [[ "$do_install_tier" == true ]]; then
+  if [[ "$do_install_tier" == true && "$stage2_inst_ok" == true ]]; then
     inst_dir="$run_dir/installed-boots"
     mkdir -p -- "$inst_dir/warm" "$inst_dir/cold"
     max_stage3_attempts=1
@@ -658,7 +669,7 @@ except Exception: print("0")' "$inst_cold_json")"
     rm -f -- "$bios_disk"
   fi
 
-  python3 - "$SUMMARY" "$ram_mb" "$uefi_alive" "$serial_log" "$screendump_ppm" "$screendump_png" "$live_runs_dir" "$inst_warm_json" "$inst_cold_json" "$cinn_virtio_json" "$SCRIPT_DIR" "$bios_tested" "$bios_alive" "$bios_serial_log" "$bios_ppm" "$bios_png" "$bios_inst_live_json" "$bios_inst_boot_json" "$uefi_tested" <<'PY'
+  python3 - "$SUMMARY" "$ram_mb" "$uefi_alive" "$serial_log" "$screendump_ppm" "$screendump_png" "$live_runs_dir" "$inst_warm_json" "$inst_cold_json" "$cinn_virtio_json" "$SCRIPT_DIR" "$bios_tested" "$bios_alive" "$bios_serial_log" "$bios_ppm" "$bios_png" "$bios_inst_live_json" "$bios_inst_boot_json" "$uefi_tested" "$bios_stderr_log" <<'PY'
 import importlib.util, json, sys
 from pathlib import Path
 
@@ -682,6 +693,7 @@ bios_ppm, bios_png = Path(sys.argv[15]), Path(sys.argv[16])
 bios_inst_live_json = Path(sys.argv[17])
 bios_inst_boot_json = Path(sys.argv[18])
 uefi_tested = sys.argv[19] == "true"
+bios_stderr_log = Path(sys.argv[20])
 
 def load_json(p):
     if p.is_file() and p.read_text(encoding="utf-8").strip():
@@ -848,6 +860,15 @@ def diag_for(src_path, expected_boots=1):
         "serial_tail": stail,
     }
 
+bios_boot_diag = None
+if bios_tested and not (bios_alive and (bios_shot.get("non_black_pct", 0) > 0)):
+    bios_boot_diag = {
+        "bios_alive": bios_alive,
+        "bios_shot_pct": bios_shot.get("non_black_pct"),
+        "bios_serial_tail": [ln for ln in bios_serial_log.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()][-15:] if bios_serial_log.is_file() else [],
+        "bios_stderr_tail": [ln for ln in bios_stderr_log.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()][-10:] if bios_stderr_log.is_file() else [],
+    }
+
 entry = {
     "ram_mib": ram_mb,
     "uefi_boot_tested": uefi_tested,
@@ -856,6 +877,7 @@ entry = {
     "bios_boot_tested": bios_tested,
     "bios_boot_success": (bios_alive and (bios_shot.get("non_black_pct", 0) > 0)) if bios_tested else None,
     "bios_boot_screenshot": bios_shot if bios_tested else None,
+    "bios_boot_diag": bios_boot_diag,
     "live_attempts": len(live_reps),
     "live_successes": sum(1 for r in live_reps if r.get("graphical_session_success") and r.get("application_test_success")),
     "install_attempts": inst_try_count,

@@ -271,12 +271,12 @@ set timeout=5
 set default=0
 
 menuentry "Start NEXUS OS Lite 32-bit (Openbox)" {
-  linux /live/vmlinuz boot=live components
+  linux /live/vmlinuz boot=live components console=ttyS0,115200 console=tty1
   initrd /live/initrd.img
 }
 
 menuentry "Start NEXUS OS Lite 32-bit (Safe Graphics / nomodeset)" {
-  linux /live/vmlinuz boot=live components nomodeset
+  linux /live/vmlinuz boot=live components nomodeset console=ttyS0,115200 console=tty1
   initrd /live/initrd.img
 }
 GRUBCFG

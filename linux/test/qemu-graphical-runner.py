@@ -221,14 +221,14 @@ def classify_failure_reason(
     return None, None
 
 
-def read_serial_tail(serial_log_path, max_lines=25):
+def read_serial_tail(serial_log_path, max_lines=80):
     if not serial_log_path:
         return []
     p = Path(serial_log_path)
     if not p.is_file():
         return []
     try:
-        lines = p.read_text(encoding="utf-8", errors="replace").splitlines()[-max_lines:]
+        lines = [ln for ln in p.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()][-max_lines:]
     except OSError:
         return []
     redacted = []

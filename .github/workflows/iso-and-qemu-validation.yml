@@ -268,6 +268,7 @@ jobs:
           done
           if [ "${{ matrix.edition }}" = "lite-i386" ]; then
             sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends ovmf-ia32 || true
+            ls -la /usr/share/OVMF /usr/share/edk2 2>/dev/null || true
           fi
 
       - name: Validate scripts, package manifests, hardware inventory, and security audit

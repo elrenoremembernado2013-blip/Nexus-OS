@@ -173,8 +173,9 @@ fi
 [[ -b "$DISK" ]] || { printf 'Target is not a block device: %s\n' "$DISK" >&2; exit 1; }
 
 # Safety check: refuse if target disk holds /, /rofs, /cdrom, /run/live, /lib/live, or any active host mount
+# (exact match on / and segment-bounded matches on system dirs so stale /mnt/nexus-install-target recovery mounts are allowed)
 disk_mountpoints="$(lsblk -n -o MOUNTPOINT "$DISK" 2>/dev/null || true)"
-if grep -qE '^(/|/rofs|/cdrom|/run/live|/lib/live|/boot|/home)' <<< "$disk_mountpoints"; then
+if grep -qE '^(/$|/(rofs|cdrom|run/live|lib/live|boot|home)(/|$))' <<< "$disk_mountpoints"; then
   printf 'SAFETY ABORT: %s contains active system/host mountpoints.\n' "$DISK" >&2
   exit 1
 fi

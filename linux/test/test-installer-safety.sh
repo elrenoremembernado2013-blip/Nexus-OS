@@ -50,6 +50,21 @@ if grep -Eq 'lsblk .*[|][[:space:]]*grep -q' "$DISK_INSTALL"; then
   printf 'FAIL [installer-safety]: mountpoint guards must not pipe lsblk into grep -q under pipefail\n' >&2
   exit 1
 fi
+mount_guard_re='^(/$|/(rofs|cdrom|run/live|lib/live|boot|home)(/|$))'
+grep -Fq "$mount_guard_re" "$DISK_INSTALL" || {
+  printf 'FAIL [installer-safety]: host mountpoint guard regex missing expected exact/segment anchors\n' >&2
+  exit 1
+}
+for host_mp in "/" "/rofs" "/cdrom" "/run/live/medium" "/lib/live/mount" "/boot/efi" "/home"; do
+  grep -qE "$mount_guard_re" <<< "$host_mp" || {
+    printf 'FAIL [installer-safety]: host mountpoint %s did not match guard\n' "$host_mp" >&2
+    exit 1
+  }
+done
+if grep -qE "$mount_guard_re" <<< "/mnt/nexus-install-target"; then
+  printf 'FAIL [installer-safety]: /mnt/nexus-install-target recovery mount must not trigger host mountpoint abort\n' >&2
+  exit 1
+fi
 expect_fail "missing --disk argument" bash "$DISK_INSTALL" --dry-run
 expect_fail "invalid --edition value" bash "$DISK_INSTALL" --disk /dev/vda --edition invalid_ed --dry-run
 expect_fail "refuse destructive erase without --yes-erase-disk" bash "$DISK_INSTALL" --disk /dev/vda
