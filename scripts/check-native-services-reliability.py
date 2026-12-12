@@ -824,6 +824,29 @@ def test_phase28_5_compat_store_cc_and_zombie_reaping(bridge) -> None:
                 raise AssertionError("Expected HTTP 403 for /etc/passwd verify-iso escape")
             except urllib.error.HTTPError as err:
                 assert err.code == 403, f"Expected 403, got {err.code}"
+
+            # Verify Chromebook hardware readiness endpoint & flash-usb safety guards
+            cb_req = urllib.request.Request(f"{info['url']}/api/hardware/chromebook", headers={"X-Nexus-Token": info["token"]})
+            with urllib.request.urlopen(cb_req, timeout=5.0) as resp:
+                cb_data = json.loads(resp.read().decode("utf-8"))
+                assert "emmc_and_storage" in cb_data and "sof_audio" in cb_data, cb_data
+
+            for bad_payload, exp_code in (
+                ({"path": "readme.txt", "device": "/dev/sdb", "confirm": False}, 400),
+                ({"path": "readme.txt", "device": "/dev/sda1", "confirm": True}, 400),
+                ({"path": "/etc/passwd", "device": "/dev/sdb", "confirm": True}, 403),
+            ):
+                freq = urllib.request.Request(
+                    f"{info['url']}/api/installer/flash-usb",
+                    data=json.dumps(bad_payload).encode("utf-8"),
+                    headers={"X-Nexus-Token": info["token"], "Content-Type": "application/json"},
+                    method="POST",
+                )
+                try:
+                    urllib.request.urlopen(freq, timeout=5.0)
+                    raise AssertionError(f"Expected HTTP {exp_code} for {bad_payload}")
+                except urllib.error.HTTPError as err:
+                    assert err.code == exp_code, f"Expected {exp_code}, got {err.code}"
         finally:
             srv.terminate()
             srv.wait(timeout=5.0)

@@ -611,6 +611,29 @@
           }
           return;
         }
+        if (wAct === "flash-usb") {
+          const confirmed = Boolean(root.querySelector("#welcomeUsbEraseConfirm")?.checked);
+          const device = root.querySelector("#welcomeUsbDevice")?.value?.trim() || "";
+          const isoPath = root.querySelector("#welcomeIsoPath")?.value?.trim() || "";
+          if (!confirmed || !device || !isoPath) {
+            setStatus("Select a removable USB drive, confirm erase, and enter your ISO path inside home.", true);
+            return;
+          }
+          try {
+            const sha = isoVerifyResult?.sha256 || "";
+            const res = window.NexusNativeServices.call("installer", "flashUsb", { path: isoPath, device, sha256: sha, confirm: true });
+            if (res && typeof res.then === "function") {
+              setStatus(`Flashing ${isoPath} to ${device} via Polkit…`);
+              res.then(data => setStatus(data?.message || `Flashed ${isoPath} to ${device}.`))
+                .catch(err => setStatus(err?.message || "USB flash failed.", true));
+            } else {
+              setStatus(res?.message || `Flashed ${isoPath} to ${device}.`);
+            }
+          } catch (err) {
+            setStatus(err?.message || "USB flash unavailable.", true);
+          }
+          return;
+        }
         if (wAct === "launch-ubiquity") {
           const confirmed = Boolean(root.querySelector("#installerDestructiveConfirm")?.checked);
           if (!confirmed) {

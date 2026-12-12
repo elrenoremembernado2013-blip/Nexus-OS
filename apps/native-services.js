@@ -161,10 +161,12 @@
       launch: () => req("/api/tools/launch", "POST", { category: "installer" }),
       listUsb: () => req("/api/installer/usb-devices"),
       verifyIso: (path, sha256 = "") => req(`/api/installer/verify-iso?path=${encodeURIComponent(path || "")}&sha256=${encodeURIComponent(sha256 || "")}`),
+      flashUsb: payload => req("/api/installer/flash-usb", "POST", payload),
     });
     registerSafe("hardware", {
       inventory: () => req("/api/hardware/inventory"),
       diagnostics: () => req("/api/hardware/diagnostics"),
+      chromebookStatus: () => req("/api/hardware/chromebook"),
       recoveryDiagnose: () => req("/api/recovery/diagnose"),
     });
     registerSafe("telemetry", {

@@ -143,7 +143,7 @@ jobs:
             --stage "$stage_val" \
             --edition "${{ matrix.edition }}" \
             --build-info "build/release/${{ matrix.edition }}/${{ matrix.iso_name }}.build-info.json" \
-            --checksums "build/release/${{ matrix.edition }}/SHA256SUMS.${{ matrix.edition }}" \
+            --checksums-out "build/release/${{ matrix.edition }}/SHA256SUMS.${{ matrix.edition }}" \
             --out "build/release/${{ matrix.edition }}/nexus-release-manifest-${{ matrix.edition }}.json"
           sudo rm -rf "build/iso/work-${{ matrix.edition }}" build/downloads/*.iso
 
@@ -253,6 +253,21 @@ jobs:
           PY
           (cd dist && sha256sum -c SHA256SUMS)
 
+      - name: Optional GPG sign unified SHA256SUMS
+        if: env.HAS_GPG_KEY == 'true'
+        env:
+          HAS_GPG_KEY: ${{ secrets.NEXUS_RELEASE_GPG_PRIVATE_KEY != '' }}
+          GPG_KEY_PRIV: ${{ secrets.NEXUS_RELEASE_GPG_PRIVATE_KEY }}
+          GPG_KEY_ID: ${{ secrets.NEXUS_RELEASE_GPG_KEY_ID }}
+        run: |
+          gpg --batch --import <(printf '%s' "$GPG_KEY_PRIV")
+          gpg_args=(--batch --yes --armor --detach-sign -o dist/SHA256SUMS.asc)
+          if [ -n "$GPG_KEY_ID" ]; then
+            gpg_args+=(-u "$GPG_KEY_ID")
+          fi
+          gpg "${gpg_args[@]}" dist/SHA256SUMS
+          gpg --batch --verify dist/SHA256SUMS.asc dist/SHA256SUMS
+
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -267,9 +282,13 @@ jobs:
           if [ "$IS_DRAFT" = "true" ]; then
             flags+=(--draft)
           fi
+          extra_assets=()
+          if [ -f dist/SHA256SUMS.asc ]; then
+            extra_assets+=(dist/SHA256SUMS.asc)
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --title "NEXUS OS ${TAG}" --notes-file RELEASE_NOTES.md
-            gh release upload "$TAG" dist/*.iso dist/*.iso.sha256 dist/*.build-info.json dist/nexus-release-manifest-*.json dist/SHA256SUMS --clobber
+            gh release upload "$TAG" dist/*.iso dist/*.iso.sha256 dist/*.build-info.json dist/nexus-release-manifest-*.json dist/SHA256SUMS "${extra_assets[@]}" --clobber
           else
-            gh release create "$TAG" dist/*.iso dist/*.iso.sha256 dist/*.build-info.json dist/nexus-release-manifest-*.json dist/SHA256SUMS "${flags[@]}"
+            gh release create "$TAG" dist/*.iso dist/*.iso.sha256 dist/*.build-info.json dist/nexus-release-manifest-*.json dist/SHA256SUMS "${extra_assets[@]}" "${flags[@]}"
           fi

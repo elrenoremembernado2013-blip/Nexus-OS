@@ -160,6 +160,8 @@ run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-installer-launcher.sh"
 run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-disk-install.sh" /usr/local/bin/nexus-disk-install
 run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-recovery.sh" /usr/local/bin/nexus-recovery
 run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-usb-flash.sh" /usr/local/bin/nexus-usb-flash
+run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-lite-wizard.sh" /usr/local/bin/nexus-lite-wizard
+run_cmd install -m 0755 "$REPO_ROOT/linux/hardware/nexus-chromebook-setup.sh" /usr/local/bin/nexus-chromebook-setup
 run_cmd install -m 0644 "$REPO_ROOT/docs/RECOVERY_AND_BOOT.md" /usr/local/share/nexus-os/docs/RECOVERY_AND_BOOT.md
 run_cmd install -m 0755 "$REPO_ROOT/linux/hardware/nexus-hw-inventory.sh" /usr/local/bin/nexus-hw-inventory
 run_cmd install -m 0755 "$REPO_ROOT/linux/hardware/nexus-hw-diagnostics.sh" /usr/local/bin/nexus-hw-diagnostics
