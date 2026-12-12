@@ -20,7 +20,7 @@ Not sure which file to download? Match your computer below:
 | **Very low-RAM 64-bit PC** (**512 MB–1 GB RAM**) | **NEXUS Lite (Openbox 64-bit)** | `nexus-os-22.3-lite-amd64.iso` | `nexus-iso-lite` |
 | **Very old 32-bit PC** (Pentium M, Core Duo, early Atom) **OR** **512 MB+ Legacy BIOS / 32-bit UEFI** | **NEXUS Lite 32-bit (`i386`)** | `nexus-os-12-lite-i386.iso` | `nexus-iso-lite-i386` |
 
-*Tip: You can also test your specs interactively inside the NEXUS desktop preview by opening **Welcome & Installer → Editions & USB Flash Hub** or **Hardware & Beta Centre**.*
+*Tip: You can also test your specs interactively inside the NEXUS desktop preview by opening **Welcome & Installer → Editions & USB Flash Hub** or **Hardware & Beta Centre**. Note: NEXUS OS works on `x86_64` and `i386` PCs/laptops/Chromebooks (with `RW_LEGACY`/MrChromebox), **not** on ARM devices like Apple Silicon M1–M4 Macs, Snapdragon Copilot+ laptops, ARM Chromebooks, or Raspberry Pi — see [Computer Compatibility & Unsupported Devices](HARDWARE_COMPATIBILITY.md#computer-class-compatibility--unsupported-devices).*
 
 ---
 

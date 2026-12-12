@@ -2,7 +2,9 @@
 
 NEXUS OS is a multi-architecture Linux operating system suite built around two hardware families — **64-bit (`x86_64` / `amd64`)** editions based on **Linux Mint 22.3 (Ubuntu 24.04 LTS "Noble")** and a pure **32-bit (`i386` / `x86`)** edition based on **Debian 12 ("Bookworm")** — paired with a standalone **browser-based desktop prototype** (`index.html` + `app.js`).
 
-> **Current validation status:** All four 64-bit Mint editions (`cinnamon`, `xfce`, `lite-lxqt`, `lite`) are built reproducibly and validated end-to-end in QEMU (`15/15` CI matrix: UEFI & BIOS boot, live desktop, disk installation, 3-reboot persistence, ZRAM pressure, LUKS2 encryption, dual-boot preservation, and UEFI Secure Boot). `lite-i386` and `BOOTIA32.EFI` dual-UEFI image packaging are verified locally and queued in the CI ISO/QEMU matrix. **Bare-metal physical hardware (Wi-Fi, Bluetooth, audio, hardware GPU acceleration, suspend/resume) has not yet been qualified**, and public signed releases are not yet published. Test in a VM or on spare/backed-up hardware first.
+> **Current validation status:** All **5 NEXUS OS editions** (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, and 32-bit `lite-i386`) plus dual-UEFI (`BOOTX64.EFI` + `BOOTIA32.EFI`) & Legacy BIOS packaging are built reproducibly and validated end-to-end in QEMU (`16/16` CI matrix in run [`48996946928`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/48996946928): UEFI & BIOS boot, live desktop, disk installation, 3-reboot persistence, ZRAM pressure, LUKS2 encryption, dual-boot preservation, and enforced UEFI Secure Boot). **Bare-metal physical hardware (Wi-Fi, Bluetooth, audio, hardware GPU acceleration, suspend/resume) has not yet been qualified**, and public signed releases are not yet published. Test in a VM or on spare/backed-up hardware first.
+
+> **Will NEXUS OS work on your computer?** Most `x86_64` and `i386` PCs, laptops, Intel Macs (2006–2017), Bay Trail 32-bit UEFI tablets, and Intel/AMD Chromebooks (via MrChromebox/`RW_LEGACY`) are supported; **ARM devices** (Apple Silicon M1–M4 Macs, Snapdragon Copilot+ laptops, ARM Chromebooks, Raspberry Pi) are **not supported** by any variant. See the **[Computer Compatibility Matrix & Unsupported Devices List](docs/HARDWARE_COMPATIBILITY.md#computer-class-compatibility--unsupported-devices)**.
 
 ---
 
@@ -76,8 +78,8 @@ Full 64-bit NEXUS OS editions (`cinnamon` and `xfce`) provide integrated tooling
 
 | Ecosystem | Formats & Protocols | Preinstalled / Integrated in `cinnamon` & `xfce` | Optional / Honest Boundaries |
 |---|---|---|---|
-| **Linux** | `.deb`, Flatpak, `.AppImage`, ELF | `apt`, `flatpak` (+ Flathub remote), `libfuse2t64` (AppImage FUSE2), native ELF | Snap excluded by default on Mint base |
-| **Windows** | `.exe` (32-bit & 64-bit), `.msi` | `wine`, `wine32:i386` (via `i386` multiarch), `winetricks`, isolated prefixes | Optional Steam Proton / Lutris; kernel-level anti-cheat drivers remain **Unsupported** |
+| **Linux** | `.deb`, Flatpak, `.AppImage`, ELF, `.jar` | `apt`, `flatpak` (+ Flathub remote), `libfuse2t64` (AppImage FUSE2), native ELF, optional `default-jre` (`.jar`) | Snap excluded by default; `.rpm` packages inspected read-only with Flatpak/`.deb` (`alien`) guidance |
+| **Windows / DOS** | `.exe` (32/64-bit), `.msi`, legacy DOS `.com`/MZ | `wine`, `wine32:i386` (via `i386` multiarch), `winetricks`, isolated prefixes | Optional **Bottles** (DXVK/VKD3D + VC++/.NET), **DOSBox** (DOS/Win16), Steam Proton / Lutris; `.msix`/`.appx` UWP and kernel anti-cheat remain **Unsupported** |
 | **Android** | `.apk`, ADB USB/Wi-Fi | `adb` (Android Debug Bridge), `weston` (nested Wayland on X11) | Optional Waydroid LXC container (`nexus-compat-cli install-runtime waydroid`, requires 3.5+ GiB RAM & `binder_linux`); Google Play Services / Play Integrity are **not** bundled |
 | **Apple (macOS / iOS)** | iPhone/iPad USB, `.heic`/`.heif`, HFS+, Intel Mac hardware | `libimobiledevice-utils` + `ifuse` (iOS USB file mount), `heif-gdk-pixbuf` (HEIC photos), `hfsprogs` (macOS HFS+ volumes), Intel Mac dual-UEFI (`BOOTX64.EFI` + `BOOTIA32.EFI`) | **Direct execution of `.dmg`, `.pkg`, `.app`, and `.ipa` binaries is Unsupported** on Linux (Darwin Mach-O ABI, FairPlay DRM, Apple licensing); Compatibility Centre directs users to iCloud/Apple Web Apps or native Linux equivalents |
 
@@ -170,21 +172,22 @@ bash scripts/launch-qemu.sh --edition lite-lxqt --profile minimum --disk-only
 
 ## 6. Install NEXUS OS on a PC
 
-1. **Create a bootable USB drive** (**warning: replaces all data on `/dev/sdX`**):
-   ```sh
-   lsblk -d -o NAME,SIZE,MODEL
-   sudo dd if=build/iso/out/nexus-os-22.3-lite-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
-   # Or for pure 32-bit hardware:
-   # sudo dd if=build/iso/out/nexus-os-12-lite-i386.iso of=/dev/sdX bs=4M status=progress oflag=sync
-   ```
-   *(Or use Balena Etcher, Fedora Media Writer, or Rufus in DD-image mode.)*
-2. **Boot the live session:** Open your boot menu (`F12`, `F10`, `Esc`, `Del`, or `Option/Alt` on Intel Macs), select the USB drive (**64-bit UEFI**, **32-bit IA32 UEFI**, or **Legacy BIOS**), and wait for the live desktop.
+1. **Create a bootable USB drive** (**warning: replaces all data on your USB stick**):
+   - Follow **[Easy Download & USB Flash Guide](docs/DOWNLOAD_AND_USB_FLASH_GUIDE.md)**, use the **Editions & USB Flash Hub** inside the Welcome app (Polkit-authenticated), or run NEXUS's safety-guarded CLI flasher (refuses internal disks):
+     ```sh
+     bash linux/installer/nexus-usb-flash.sh --list-usb
+     sudo bash linux/installer/nexus-usb-flash.sh --flash \
+       --iso build/iso/out/nexus-os-22.3-xfce-amd64.iso \
+       --device /dev/sdX --yes-erase-usb
+     ```
+   - *(On Windows, use **Rufus in DD Image mode** or **balenaEtcher**.)*
+2. **Boot the live session:** Open your boot menu (`F12`, `F10`, `F9`, `Esc`, `Del`, or `Option/Alt` on Intel Macs), select the USB drive (**64-bit UEFI**, **32-bit IA32 UEFI**, or **Legacy BIOS**), and wait for the live desktop.
 3. **Run preflight & launch the installer** via the desktop **Install NEXUS OS** shortcut or terminal:
    ```sh
    nexus-install-preflight --json
    nexus-installer-launcher --launch
    ```
-   *(Pass `--force-low-ram` on `< 850 MiB` RAM machines if prompted.)*
+   *(On `lite-i386` or `< 850 MiB` RAM systems where Ubiquity GTK is omitted/heavy, `nexus-installer-launcher --launch` automatically launches the guided **`nexus-lite-wizard`** wrapping `nexus-disk-install`.)*
 4. **Choose your partitioning mode:**
    - **Erase disk and install NEXUS OS** (dedicated disk)
    - **Encrypt with LUKS2** (full-disk encryption)
@@ -208,9 +211,12 @@ nexus-store-cli install apt firefox      # 64-bit Mint standard Firefox
 # Cross-platform compatibility inspection & runtime setup
 nexus-compat-cli status
 nexus-compat-cli inspect /path/to/app.exe
-nexus-compat-cli install-runtime waydroid --confirm   # optional Android container (4+ GiB RAM)
+nexus-compat-cli install-runtime bottles --confirm    # Windows apps via Bottles + DXVK (Flatpak)
+nexus-compat-cli install-runtime dosbox --confirm     # MS-DOS / Win16 apps
+nexus-compat-cli install-runtime java --confirm       # Cross-platform .jar apps
+nexus-compat-cli install-runtime waydroid --confirm   # Optional Android container (4+ GiB RAM)
 
-# Built-in system, security, performance, hardware & recovery tools
+# Built-in system, security, performance, hardware, Chromebook & recovery tools
 nexus-control-centre status
 nexus-wallpaper list
 nexus-performance-cli overview
@@ -218,6 +224,8 @@ nexus-security-cli status
 nexus-gaming-cli status
 nexus-hw-inventory --json
 nexus-hw-diagnostics --json
+nexus-chromebook-setup --status --json
+nexus-usb-flash --list-usb
 nexus-recovery --diagnose
 ```
 

@@ -438,9 +438,9 @@ if not uefi_active:
         "non_uefi_boot",
         "warning",
         f"System is not booted in UEFI mode (detected: {firmware}).",
-        "nexus-disk-install enforces GPT + FAT32 EFI System Partition + UEFI GRUB and refuses Legacy BIOS/MBR writes to avoid breaking legacy boot setups.",
-        bool(ubiquity_path),
-        "Enable UEFI boot (OVMF in QEMU or UEFI in bare-metal firmware) before running UEFI installation.",
+        "Auto disk install defaults to UEFI when active; Legacy BIOS systems require --boot-mode bios (grub-pc-bin).",
+        bool(ubiquity_path or required_tools.get("grub-install")),
+        "Use `nexus-disk-install --boot-mode bios` (or Ubiquity) on Legacy BIOS PCs, or switch firmware to UEFI if supported.",
     )
 elif secure_boot == "enabled" and not (shim_present and grub_efi_signed_present):
     add_warning(

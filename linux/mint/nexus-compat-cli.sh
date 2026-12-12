@@ -36,7 +36,7 @@ Commands:
   inspect <file> [filename]      Read-only magic-byte format, arch, and compatibility inspection
   prefix list                    List isolated NEXUS Wine prefixes
   prefix create <slug>           Create an isolated Wine prefix directory (never touches /)
-  install-runtime <id>           Install optional runtime (wine|waydroid|flatpak|appimage-fuse)
+  install-runtime <id>           Install optional runtime (wine|winetricks|bottles|dosbox|java|flathub|waydroid|flatpak|appimage-fuse|android-tools|apple-tools)
   launch <file>                  Launch user-confirmed file inside appropriate runtime (--confirm required)
 USAGE
 }
@@ -129,7 +129,10 @@ fuse2_ok = any(Path(p).exists() for p in (
 # Windows ecosystem
 wine_bin = shutil.which("wine") or shutil.which("wine64")
 wine_ver = run_out([wine_bin, "--version"])[1] if wine_bin else None
+wine32_ok = shutil.which("wine32") is not None or Path("/usr/lib/i386-linux-gnu/wine").is_dir() or Path("/usr/lib/wine/wine").is_file()
 winetricks_ok = shutil.which("winetricks") is not None
+dosbox_ok = shutil.which("dosbox") is not None or shutil.which("dosbox-x") is not None
+java_ok = shutil.which("java") is not None
 bottles_ok = shutil.which("bottles") is not None or (Path.home() / ".local/share/flatpak/app/com.usebottles.bottles").is_dir() or Path("/var/lib/flatpak/app/com.usebottles.bottles").is_dir()
 lutris_ok = shutil.which("lutris") is not None or (Path.home() / ".local/share/flatpak/app/net.lutris.Lutris").is_dir() or Path("/var/lib/flatpak/app/net.lutris.Lutris").is_dir()
 steam_bin = shutil.which("steam") is not None
@@ -185,13 +188,17 @@ payload = {
             "apt": apt_ok,
             "flatpak": bool(flatpak_bin),
             "flatpak_remotes": flatpak_remotes,
+            "flathub_enabled": "flathub" in flatpak_remotes,
             "appimage_fuse2": fuse2_ok,
+            "java_installed": java_ok,
             "status": "Native",
         },
         "windows": {
             "wine_installed": bool(wine_bin),
+            "wine32_installed": wine32_ok,
             "wine_version": wine_ver,
             "winetricks": winetricks_ok,
+            "dosbox_installed": dosbox_ok,
             "bottles": bottles_ok,
             "lutris": lutris_ok,
             "steam": steam_bin,
@@ -407,6 +414,45 @@ catalog = [
         "limitations": "Encrypted App Store FairPlay binaries and iOS UIKit runtime cannot run legally or technically on Linux.",
         "guidance": "Check for a Web App or native Linux/Android alternative.",
     },
+    {
+        "id": "bottles-win",
+        "name": "Windows Apps via Bottles + DXVK",
+        "source_os": "Windows",
+        "format": ".exe / .msi",
+        "execution": "Translated",
+        "runtime": "Bottles (Flatpak · Wine + DXVK/VKD3D + VC++/DOTNET)",
+        "status": "Compatible",
+        "tested": "Estimated",
+        "arch": ["x86_64"],
+        "limitations": "Isolated per-app Wine/Proton runners with one-click DXVK and VC++ dependencies; kernel anti-cheat remains Unsupported.",
+        "guidance": "Install Bottles (`nexus-compat-cli install-runtime bottles --confirm`) for modern Windows installers and productivity software.",
+    },
+    {
+        "id": "dosbox-legacy",
+        "name": "Classic MS-DOS & Win16 Apps (.exe / .com)",
+        "source_os": "Windows / DOS",
+        "format": "Legacy MZ / .com",
+        "execution": "Translated",
+        "runtime": "DOSBox",
+        "status": "Compatible",
+        "tested": "Estimated",
+        "arch": ["x86_64", "i386"],
+        "limitations": "16-bit real-mode / protected-mode DOS programs require DOSBox rather than 64-bit Wine.",
+        "guidance": "Install DOSBox (`nexus-compat-cli install-runtime dosbox --confirm`) to run classic DOS apps safely.",
+    },
+    {
+        "id": "java-desktop",
+        "name": "Cross-Platform Java Applications (.jar)",
+        "source_os": "Linux / Windows / macOS",
+        "format": ".jar (JVM bytecode)",
+        "execution": "Native (JVM)",
+        "runtime": "OpenJDK Java Runtime",
+        "status": "Compatible",
+        "tested": "Estimated",
+        "arch": ["x86_64", "i386", "arm64"],
+        "limitations": "Requires Java Runtime (default-jre) and matching Java version.",
+        "guidance": "Install Java (`nexus-compat-cli install-runtime java --confirm`) and launch verified JARs with confirmation.",
+    },
 ]
 print(json.dumps({"schema_version": 1, "entries": catalog}, indent=2))
 PY
@@ -448,6 +494,8 @@ wine_present = shutil.which("wine") is not None or shutil.which("wine64") is not
 waydroid_present = shutil.which("waydroid") is not None
 dpkg_present = shutil.which("dpkg-deb") is not None
 flatpak_present = shutil.which("flatpak") is not None
+java_present = shutil.which("java") is not None
+dosbox_present = shutil.which("dosbox") is not None or shutil.which("dosbox-x") is not None
 fuse2_ok = any(Path(p).exists() for p in (
     "/usr/lib/x86_64-linux-gnu/libfuse.so.2",
     "/lib/x86_64-linux-gnu/libfuse.so.2",
@@ -589,10 +637,12 @@ elif head[:4] == b"\x7fELF":
             "guidance": "Inspect source trust before running standalone ELF binaries.",
         })
 
-# 5. ZIP containers: Android APK vs Apple IPA
+# 5. ZIP containers: Android APK vs Apple IPA vs MSIX/APPX vs Java JAR
 elif head[:4] in (b"PK\x03\x04", b"PK\x05\x06"):
     is_apk = False
     is_ipa = False
+    is_jar = False
+    is_msix = False
     abis = set()
     gms_hint = False
     try:
@@ -600,6 +650,8 @@ elif head[:4] in (b"PK\x03\x04", b"PK\x05\x06"):
             names = zf.namelist()
             is_apk = "AndroidManifest.xml" in names
             is_ipa = any(n.startswith("Payload/") and ".app/" in n for n in names)
+            is_jar = "META-INF/MANIFEST.MF" in names or lower_name.endswith(".jar")
+            is_msix = "AppxManifest.xml" in names or lower_name.endswith((".msix", ".appx"))
             for n in names:
                 if n.startswith("lib/") and n.count("/") >= 2:
                     abis.add(n.split("/")[1])
@@ -643,6 +695,44 @@ elif head[:4] in (b"PK\x03\x04", b"PK\x05\x06"):
             "confidence": "Verified unsupported format (iOS Mach-O / FairPlay / UIKit)",
             "guidance": "iOS .ipa apps cannot run on Linux. Use the app's Web App or a native Linux/Android alternative.",
         })
+    elif is_msix:
+        result.update({
+            "format": "Windows Store Package (.msix / .appx)",
+            "source_os": "Windows",
+            "target_arch": "x86 / x86_64 / arm64",
+            "execution_kind": "Unsupported",
+            "runtime": "Windows UWP / AppContainer",
+            "runtime_installed": False,
+            "status": "Unsupported",
+            "confidence": "Verified unsupported Windows Store UWP/MSIX container format",
+            "guidance": "Windows Store .msix/.appx packages rely on UWP/AppContainer APIs not supported by Wine. Download a standard Win32 .exe/.msi, Web App, or Linux Flatpak/APT equivalent.",
+        })
+    elif is_jar and not is_apk and not is_ipa:
+        result.update({
+            "format": "Cross-Platform Java Archive (.jar)",
+            "source_os": "Cross-Platform (JVM)",
+            "target_arch": "Architecture-independent (JVM bytecode)",
+            "execution_kind": "Native (JVM)",
+            "runtime": "OpenJDK Java Runtime",
+            "runtime_installed": java_present,
+            "status": "Compatible" if java_present else "Partially compatible",
+            "guidance": "Launch with `java -jar` after verifying source trust." if java_present else "Install Java runtime (`nexus-compat-cli install-runtime java --confirm`).",
+        })
+        if not java_present:
+            result["missing_dependencies"].append("default-jre (java runtime)")
+
+# 5b. Linux RPM Package
+elif head[:4] == b"\xed\xab\xee\xdb" or lower_name.endswith(".rpm"):
+    result.update({
+        "format": "Red Hat / Fedora Package (.rpm)",
+        "source_os": "Linux (Fedora / RHEL)",
+        "target_arch": host_machine,
+        "execution_kind": "Conversion / Flatpak alternative",
+        "runtime": "alien (.rpm -> .deb) or Flatpak",
+        "runtime_installed": False,
+        "status": "Partially compatible",
+        "guidance": "NEXUS OS uses .deb/APT and Flatpak natively. Prefer the app's Flatpak/AppImage/.deb download, or convert non-system RPMs carefully with `alien`.",
+    })
 
 # 6. Apple macOS DMG / PKG / Mach-O
 elif tail[-512:].find(b"koly") != -1 or lower_name.endswith(".dmg") or head[:4] == b"xar!" or lower_name.endswith(".pkg") or head[:4] in (b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe"):
@@ -723,14 +813,20 @@ PY
 
   install-runtime)
     rt="${1:-}"
+    pkg_source="apt"
     case "$rt" in
       wine) pkgs=(wine) ;;
+      winetricks) pkgs=(winetricks) ;;
+      dosbox) pkgs=(dosbox) ;;
+      java) pkgs=(default-jre) ;;
+      bottles) pkg_source="flatpak"; pkgs=(com.usebottles.bottles) ;;
+      flathub) pkg_source="flathub"; pkgs=(flathub) ;;
       waydroid) pkgs=(waydroid) ;;
       flatpak) pkgs=(flatpak) ;;
       appimage-fuse) pkgs=(libfuse2t64) ;;
       android-tools) pkgs=(adb weston) ;;
       apple-tools) pkgs=(libimobiledevice-utils ifuse heif-gdk-pixbuf hfsprogs) ;;
-      *) echo "Unsupported runtime id: $rt (expected wine, waydroid, flatpak, appimage-fuse, android-tools, apple-tools)" >&2; exit 2 ;;
+      *) echo "Unsupported runtime id: $rt (expected wine, winetricks, bottles, dosbox, java, flathub, waydroid, flatpak, appimage-fuse, android-tools, apple-tools)" >&2; exit 2 ;;
     esac
 
     if [[ "$rt" == "waydroid" && "$FORCE_LOW_RAM" == false ]]; then
@@ -746,15 +842,26 @@ PY
       exit 2
     fi
 
+    if [[ "$pkg_source" == "flathub" ]]; then
+      if [[ "$DRY_RUN" == true ]]; then
+        echo '{"ok": true, "dryRun": true, "runtime": "flathub", "command": "flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo"}'
+        exit 0
+      fi
+      command -v flatpak >/dev/null 2>&1 || { echo "flatpak is not installed; run install-runtime flatpak --confirm first." >&2; exit 1; }
+      flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      echo '{"ok": true, "runtime": "flathub", "message": "Flathub remote configured."}'
+      exit 0
+    fi
+
     [[ -n "$STORE_CLI" ]] || { echo "nexus-store-cli not found" >&2; exit 1; }
     base_args=(--json)
     [[ "$DRY_RUN" == true ]] && base_args+=(--dry-run)
     if ((${#pkgs[@]} == 1)); then
-      exec "$STORE_CLI" "${base_args[@]}" install apt "${pkgs[0]}"
+      exec "$STORE_CLI" "${base_args[@]}" install "$pkg_source" "${pkgs[0]}"
     fi
     results=()
     for p in "${pkgs[@]}"; do
-      results+=("$("$STORE_CLI" "${base_args[@]}" install apt "$p")")
+      results+=("$("$STORE_CLI" "${base_args[@]}" install "$pkg_source" "$p")")
     done
     python3 - "$rt" "${pkgs[@]}" "${results[@]}" <<'PY'
 import json, sys
@@ -819,6 +926,26 @@ PY
         exit 0
       fi
       exec "$ABS_TARGET"
+    elif [[ "$lower" == *.jar ]]; then
+      command -v java >/dev/null 2>&1 || { echo "Java runtime (default-jre) is not installed." >&2; exit 1; }
+      if [[ "$DRY_RUN" == true ]]; then
+        python3 - "$ABS_TARGET" <<'PY'
+import json, sys
+print(json.dumps({"ok": True, "dryRun": True, "runtime": "java", "file": sys.argv[1]}))
+PY
+        exit 0
+      fi
+      exec java -jar "$ABS_TARGET"
+    elif [[ "$lower" == *.com ]]; then
+      command -v dosbox >/dev/null 2>&1 || { echo "DOSBox runtime is not installed." >&2; exit 1; }
+      if [[ "$DRY_RUN" == true ]]; then
+        python3 - "$ABS_TARGET" <<'PY'
+import json, sys
+print(json.dumps({"ok": True, "dryRun": True, "runtime": "dosbox", "file": sys.argv[1]}))
+PY
+        exit 0
+      fi
+      exec dosbox "$ABS_TARGET"
     else
       echo "Refusing to launch unsupported or non-launchable file format." >&2
       exit 2

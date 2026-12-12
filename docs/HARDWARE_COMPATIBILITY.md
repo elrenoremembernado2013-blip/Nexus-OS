@@ -7,11 +7,11 @@
 - **`tested` (QEMU/OVMF only):** Verified in automated QEMU/OVMF virtual hardware tests (`bochs-drm`, `virtio_blk`, `virtio-net-pci`, `zram0`). Never presented as physical bare-metal proof.
 - **`supported`:** Driver/firmware shipped in the Ubuntu 24.04 LTS / Linux Mint 22.3 baseline, **`NOT TESTED` on physical bare metal**.
 - **`partially_tested` / `detected`:** Probed read-only by NEXUS hardware tools or exhibits hardware-dependent caveats (e.g., `llvmpipe` latency or proprietary driver requirements).
-- **`unknown` / `unsupported`:** Unverified third-party/USB hardware or unsupported architectures (`ARM64`, `i386`, Apple Silicon).
+- **`unknown` / `unsupported`:** Unverified third-party/USB hardware or unsupported architectures (`ARM64` / `aarch64`, Apple Silicon, PowerPC, RISC-V, pre-i686). (`i386` 32-bit x86 **is supported** via `lite-i386`.)
 
-## Hardware Qualification Toolkit (`linux/hardware/`, Packaged in All 4 Editions)
+## Hardware Qualification Toolkit (`linux/hardware/`, Packaged in All 5 Editions)
 
-All 4 NEXUS OS editions (`cinnamon`, `xfce`, `lite`, `lite-lxqt`) package `/usr/local/share/nexus-os/hardware/hw-compatibility-db.json` (`schema_version: 2`, 16 categories) and the non-destructive qualification suite:
+All 5 NEXUS OS editions (`cinnamon`, `xfce`, `lite`, `lite-lxqt`, `lite-i386`) package `/usr/local/share/nexus-os/hardware/hw-compatibility-db.json` (`schema_version: 2`) and the non-destructive qualification suite (plus `/usr/local/bin/nexus-chromebook-setup` for Chromebook & 2-in-1 readiness):
 
 1. **`linux/hardware/nexus-hw-inventory.sh` (`/usr/local/bin/nexus-hw-inventory`, `--json` / `--markdown`):**
    - Strictly **read-only** detection of CPU architecture/category (`intel_x86_64` / `amd_x86_64` / `virtual_or_emulated`), RAM, `environment` (`is_virtual_machine`, `is_chromebook_board`), `graphics_qualification` (PCI GPU drivers + vendor names, `/dev/dri` nodes, Mesa DRI, `glxinfo -B`, Vulkan ICDs + `vulkaninfo --summary`, `gpu_driver_errors`, explicitly separating `genuine_hardware_gpu_driver_bound` from `software_llvmpipe_or_virtual`), `network_qualification` (NetworkManager, Wi-Fi HW/radio state, Bluetooth adapters — **zero SSIDs, BSSIDs, passwords, MACs, or IPs**), `audio` (ALSA cards, HDA/SOF `codecs`, playback/capture counts, PipeWire/PulseAudio server, SOF modules + `/lib/firmware/intel/sof*`, `audio_service_errors` — **zero audio capture**), `touchpads` & sanitized `input_devices`, `usb_controllers` & peripheral `category` classification (`vendor:product` only, zero serials), `storage_controllers` (`nvme`/`sata_ahci`/`scsi`) & `drive_type` (`nvme_ssd`/`emmc_or_sd`/`sata_ssd`/`sata_hdd`/`virtio_virtual_disk`), `power_management` (`BAT*`, `AC*`, `upower`, `power-profiles-daemon`, `cpu_scaling_governor`), `suspend_capabilities` (exposed states only, `tested: false`), and `secure_boot_chain` (`efivars`/`mokutil`, `shimx64.efi`, `grubx64.efi`, `vmlinuz-*`, `sbverify` PE signature checks).
@@ -37,4 +37,32 @@ All 4 NEXUS OS editions (`cinnamon`, `xfce`, `lite`, `lite-lxqt`) package `/usr/
 | Touchpads / Multi-touch (`libinput`), USB Peripherals, Battery (`BAT*`), S3 / `s2idle` Suspend & Resume | **Detected / Supported** | `NOT TESTED` | Stage A/B probes implemented in `nexus-hw-qualify`; physical wake, palm rejection, and drain curves untested. |
 | Internal NVMe / SATA AHCI / eMMC & Physical UEFI + Signed `shimx64.efi` Secure Boot | **Supported** | `NOT TESTED` | All 4 manifests include `shim-signed`, `grub-efi-amd64-signed`, `mokutil`; `nexus-install-preflight` & `nexus-recovery` verify EFI/Secure Boot readiness read-only; physical NVMe/eMMC & OEM Secure Boot untested on bare metal. |
 | `i386` / 32-bit x86 (Pentium 4 / Pentium M / Core Duo / Atom) & 32-bit IA32 UEFI | **Supported via `lite-i386`** | `NOT TESTED` (bare metal) | Dedicated **NEXUS OS Lite 32-bit (`lite-i386`)** Debian 12 (`bookworm`) ISO with `linux-image-686`, Legacy BIOS + `BOOTIA32.EFI`, and Openbox + `zram`. |
-| ARM64 / Apple Silicon native | **Unsupported** | `Unsupported` | NEXUS OS targets `x86_64` (`amd64`) and `i386` (`x86`) PCs only. |
+| ARM64 / Apple Silicon / Snapdragon Copilot+ / RISC-V | **Unsupported** | `Unsupported` | NEXUS OS targets `x86_64` (`amd64`) and `i386` (`x86`) PCs only. |
+
+---
+
+## Computer Class Compatibility & Unsupported Devices
+
+Beyond single-component checks, below is how NEXUS OS maps onto major real-world computer families (remembering that physical bare-metal peripherals remain `NOT TESTED` until verified via `nexus-hw-qualify`):
+
+| Computer Class | Recommended NEXUS Edition | Boot Path & Firmware | Known Caveats / Required Setup |
+|---|---|---|---|
+| **Modern Windows/Linux Desktops & Laptops** (Intel Core 8th–14th Gen / AMD Ryzen, 4–64+ GB RAM, NVMe/SATA) | `cinnamon` (4 GB+) or `xfce` (2–4 GB+) | 64-bit UEFI (`shim-signed` Secure Boot) | If an internal NVMe SSD does not appear in the installer, switch BIOS SATA/Storage mode from **Intel VMD / RST RAID** to **AHCI**; disable Windows Fast Startup before dual-booting. |
+| **x86 Chromebooks & 2-in-1 Convertibles** (e.g. **HP Chromebook x360 14b `MADOO`**, 4 GB RAM, 32 GB eMMC) | `xfce` (or `lite-lxqt`) | `RW_LEGACY` (SeaBIOS) or MrChromebox UEFI Full ROM | Run `nexus-chromebook-setup --status` for Intel SOF audio, `iio-sensor-proxy` auto-rotation, `onboard` OSK, reversible Chromebook keymap, and 32 GB eMMC `fstrim` / free-space health. |
+| **32-Bit IA32 UEFI Tablets & Mini-PCs** (2013–2016 Intel Atom Bay Trail / Cherry Trail, e.g. ASUS T100, HP Stream 7/8, Lenovo Miix 300) | `lite-lxqt` (1–2 GB), `lite` (512 MB–1 GB), or `lite-i386` | `BOOTIA32.EFI` (included in all 5 ISOs) | Turn **Secure Boot off** for `lite-i386`; Bay Trail SST audio (`bytcr-rt5640`) and SDIO Wi-Fi (`brcmfmac`/`rtl8723bs`) require bare-metal testing. |
+| **Vintage 32-Bit x86 Laptops & Netbooks** (2005–2011 Intel Core Duo, Pentium M, Atom N270/N450, AMD Athlon XP, 512 MB–2 GB) | `lite-i386` | Legacy BIOS (`i386-pc`) or IA32 UEFI | Use `nexus-lite-wizard` on `< 850 MiB` RAM; `lite-i386` uses Debian 12 `linux-image-686`. |
+| **Intel Apple Macs (2006–2017)** (MacBook Air/Pro, iMac, Mac Mini — non-T2) | `cinnamon` / `xfce` (`lite` on 2006 32-bit EFI Macs) | Hold `Option (⌥)` at boot (`BOOTX64.EFI` or `BOOTIA32.EFI`) | Broadcom Wi-Fi (`broadcom-sta-dkms` / `brcmfmac`) and FaceTime HD webcams often need post-install drivers; USB Ethernet/tethering recommended during setup. |
+| **Intel Apple Macs with T2 Chip (2018–2020)** | **Partially compatible** *(requires out-of-tree T2 kernel)* | Hold `Option (⌥)` + allow External Boot in Startup Security Utility | Stock Linux Mint/Ubuntu kernels lack Apple T2 `apple-bce` drivers for internal SSD, keyboard, and trackpad; external USB keyboard/SSD or `t2linux.org` kernel required. |
+| **Gaming PCs & x86 Handhelds** (AMD Radeon RX, NVIDIA RTX, Steam Deck) | `cinnamon` / `xfce` | 64-bit UEFI | AMD `amdgpu` + RADV Vulkan works out of box; NVIDIA requires Mint **Driver Manager** (+ MOK enrollment if Secure Boot is on). Handhelds boot `x86_64` but lack dedicated TDP/gamepad overlays. |
+
+### Example Computers That NONE of the NEXUS Variants Will Work On
+
+Every NEXUS OS edition targets **`x86_64` (`amd64`)** or **`i386` (`i686`)** processors. None of the 5 variants will boot or run on the following machines:
+
+1. **Apple Silicon Macs (M1, M2, M3, M4 — 2020 and newer):** e.g., MacBook Air M1/M2/M3, MacBook Pro 14"/16" M1–M4, iMac M1/M3/M4, Mac Mini M1/M2/M4, Mac Studio, Mac Pro (2023). *(Uses proprietary ARM64 Apple Silicon + custom Apple bootloader; requires Asahi Linux.)*
+2. **Windows-on-ARM / Qualcomm Snapdragon Laptops (Copilot+ PCs & Surface ARM):** e.g., Microsoft Surface Pro 9 (5G), Surface Pro 11, Surface Laptop 7, Surface Pro X, Surface RT / Surface 2, Lenovo Yoga Slim 7x, HP OmniBook X 14, Dell XPS 13 (Snapdragon X Elite/Plus), ASUS Vivobook S 15 (Snapdragon). *(ARM64 SoCs without x86 BIOS/UEFI.)*
+3. **ARM-Based Chromebooks:** e.g., Lenovo IdeaPad Duet / Duet 3 / Duet 5 Chromebook (Snapdragon / MediaTek), Acer Chromebook Spin 311 (MediaTek), Samsung Chromebook Plus (v1 ARM), HP Chromebook x2 11 (Snapdragon 7c), Asus Chromebook Flip C101PA (Rockchip). *(ARM32/ARM64 Depthcharge firmware.)*
+4. **ARM Single-Board Computers, Tablets & Consoles:** Raspberry Pi (1 / 2 / 3 / 4 / 5 / 400 / Zero), Pinebook / Pinebook Pro, Orange Pi, NVIDIA Jetson, iPad / iPhone, Android phones/tablets, Nintendo Switch, Xbox, PlayStation.
+5. **Ultra-Old Pre-i686 / Non-SSE2 PCs & < 512 MB RAM Systems:** e.g., Intel 386 / 486 / original Pentium / Pentium II / Pentium III (Coppermine/Tualatin without SSE2), AMD K6 / Athlon Thunderbird, or laptops with 64–256 MB RAM. *(Debian 12 `i386` userland + modern X11/Openbox/Mesa requires i686/SSE2-class CPUs and at least 512 MiB RAM.)*
+6. **Locked-Down Enterprise/School Chromebooks with Hardware Write-Protect:** Any x86 Chromebook where ChromeOS Enterprise Enrollment disables Developer Mode and prevents `RW_LEGACY` or MrChromebox firmware booting.
+7. **Legacy Non-x86 Workstations:** PowerPC Macs (iBook/PowerBook/PowerMac G3/G4/G5), Sun SPARC, SGI MIPS, RISC-V boards, and HP/Intel Itanium (`ia64`) servers.
