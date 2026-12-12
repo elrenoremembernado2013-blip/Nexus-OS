@@ -456,7 +456,7 @@ cnt = sum(1 for i in range(0, len(rgb) - 2, 30) if rgb[i] > 8 or rgb[i+1] > 8 or
 print("1" if cnt > 0 else "0")
 PY
 )"
-        if [[ "$bios_non_black" == "1" ]] || (( bios_wait_extra >= 30 )) || ! kill -0 "$bios_pid" 2>/dev/null; then
+        if [[ "$bios_non_black" == "1" ]] || (( bios_wait_extra >= 60 )) || ! kill -0 "$bios_pid" 2>/dev/null; then
           break
         fi
         sleep 5

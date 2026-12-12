@@ -249,6 +249,22 @@ autologin-session=openbox
 DM
   chmod 0644 /etc/lightdm/lightdm.conf.d/90-nexus-lite.conf
 
+  cat > /etc/lightdm/lightdm.conf.d/live-autologin.conf <<'AUTOLOGIN'
+[Seat:*]
+autologin-user=nexus
+autologin-user-timeout=0
+autologin-session=openbox
+AUTOLOGIN
+  chmod 0644 /etc/lightdm/lightdm.conf.d/live-autologin.conf
+
+  install -d -m 0755 /etc/systemd/system/lightdm.service.d
+  cat > /etc/systemd/system/lightdm.service.d/10-nexus-live-config.conf <<'DMWAIT'
+[Unit]
+After=live-config.service
+Wants=live-config.service
+DMWAIT
+  chmod 0644 /etc/systemd/system/lightdm.service.d/10-nexus-live-config.conf
+
   if [[ -f /etc/lightdm/lightdm-gtk-greeter.conf ]]; then
     cat > /etc/lightdm/lightdm-gtk-greeter.conf <<'GREETER'
 [greeter]

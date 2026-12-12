@@ -295,7 +295,15 @@ jobs:
 
       - name: Download and GPG-verify Linux Mint 22.3 base ISO (${{ matrix.base_edition }})
         if: matrix.base_edition != 'debian-i386'
-        run: bash scripts/download-linux-mint.sh --edition "${{ matrix.base_edition }}"
+        run: |
+          for attempt in 1 2 3; do
+            if bash scripts/download-linux-mint.sh --edition "${{ matrix.base_edition }}"; then
+              exit 0
+            fi
+            echo "Mint ISO download attempt ${attempt}/3 failed; retrying in $((attempt * 15))s..." >&2
+            sleep $((attempt * 15))
+          done
+          exit 1
 
       - name: Build and verify NEXUS ${{ matrix.edition }} ISO
         id: build_iso
