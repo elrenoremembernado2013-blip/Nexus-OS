@@ -49,7 +49,7 @@ done
 
 if [[ "$MODE" == "apply" ]]; then
   if [[ "$DRY_RUN" == true ]]; then
-    echo '[dry-run] Would apply X11 Chromebook keyboard model (`setxkbmap -model chromebook`) and record state in ~/.config/nexus-os/chromebook-keymap.state'
+    echo '[dry-run] Would apply X11 Chromebook keyboard model (setxkbmap -model chromebook) and record state in ~/.config/nexus-os/chromebook-keymap.state'
     exit 0
   fi
   if [[ "$CONFIRM" != true ]]; then
@@ -60,7 +60,7 @@ if [[ "$MODE" == "apply" ]]; then
   if [[ -n "${DISPLAY:-}" ]] && command -v setxkbmap >/dev/null 2>&1; then
     setxkbmap -model chromebook
     printf 'applied=true\nmodel=chromebook\n' > "$STATE_FILE"
-    echo 'Applied Chromebook top-row X11 keyboard model (`chromebook`).'
+    echo 'Applied Chromebook top-row X11 keyboard model (chromebook).'
   else
     echo 'No active X11 DISPLAY or setxkbmap unavailable; run inside your desktop session.' >&2
     exit 1
@@ -70,7 +70,7 @@ fi
 
 if [[ "$MODE" == "restore" ]]; then
   if [[ "$DRY_RUN" == true ]]; then
-    echo '[dry-run] Would restore X11 PC105 keyboard model (`setxkbmap -model pc105`) and clear state file.'
+    echo '[dry-run] Would restore X11 PC105 keyboard model (setxkbmap -model pc105) and clear state file.'
     exit 0
   fi
   if [[ -n "${DISPLAY:-}" ]] && command -v setxkbmap >/dev/null 2>&1; then

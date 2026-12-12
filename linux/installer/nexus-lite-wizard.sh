@@ -41,8 +41,8 @@ if [[ "$DRY_RUN" == true ]]; then
   echo '[dry-run] Guided wizard steps:'
   echo '  1. Enumerate whole-disk targets via lsblk (excluding loop/zram/live media)'
   echo '  2. Prompt for target disk, username, hostname, boot mode (auto/uefi/bios), and optional LUKS'
-  echo '  3. Run `nexus-disk-install --validate-only` before prompting for explicit ERASE confirmation'
-  echo '  4. Execute `pkexec nexus-disk-install ... --yes-erase-disk` (or sudo in terminal)'
+  echo '  3. Run nexus-disk-install --validate-only before prompting for explicit ERASE confirmation'
+  echo '  4. Execute pkexec nexus-disk-install ... --yes-erase-disk (or sudo in terminal)'
   exit 0
 fi
 
