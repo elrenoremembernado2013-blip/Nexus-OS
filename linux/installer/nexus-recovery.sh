@@ -285,7 +285,14 @@ def redact_line(text: str) -> str:
 
 
 uefi_active = Path("/sys/firmware/efi").is_dir()
-live_session = Path("/rofs").is_dir() or safe_is_file("/cdrom/casper/filesystem.squashfs")
+live_session = any(Path(p).is_dir() for p in ("/rofs", "/run/live/rootfs", "/lib/live/mount/rootfs")) or any(
+    safe_is_file(p) for p in (
+        "/cdrom/casper/filesystem.squashfs",
+        "/cdrom/live/filesystem.squashfs",
+        "/run/live/medium/live/filesystem.squashfs",
+        "/lib/live/mount/medium/live/filesystem.squashfs",
+    )
+)
 
 edition = "unknown"
 rel = read_text(Path("/etc/nexus-os-release"))
@@ -307,10 +314,11 @@ if uefi_active and Path("/sys/firmware/efi/efivars").is_dir():
 
 efi_paths = {
     "boot_x64": safe_is_file("/boot/efi/EFI/BOOT/BOOTX64.EFI"),
+    "boot_ia32": safe_is_file("/boot/efi/EFI/BOOT/BOOTIA32.EFI"),
     "ubuntu_shim": safe_is_file("/boot/efi/EFI/ubuntu/shimx64.efi"),
     "ubuntu_grub": safe_is_file("/boot/efi/EFI/ubuntu/grubx64.efi"),
     "ubuntu_grub_cfg": safe_is_file("/boot/efi/EFI/ubuntu/grub.cfg"),
-    "nexus_grub": safe_is_file("/boot/efi/EFI/nexus/grubx64.efi"),
+    "nexus_grub": safe_is_file("/boot/efi/EFI/nexus/grubx64.efi") or safe_is_file("/boot/efi/EFI/nexus/grubia32.efi"),
     "nexus_grub_cfg": safe_is_file("/boot/efi/EFI/nexus/grub.cfg"),
 }
 

@@ -18,7 +18,7 @@ Verifies an output NEXUS OS ISO file, SHA-256 manifest, build-info.json, and
 boot/casper filesystem entries via xorriso.
 
 Options:
-  --edition NAME  cinnamon | standard | xfce | lite | lite-lxqt (selects default ISO path)
+  --edition NAME  cinnamon | standard | xfce | lite | lite-lxqt | lite-i386 (selects default ISO path)
   --dry-run       Validate script paths and print planned verification steps
   --help, -h      Show this help message
 USAGE
@@ -41,6 +41,7 @@ else
     cinnamon|standard) ISO_PATH="$OUT_DIR/nexus-os-22.3-cinnamon-amd64.iso" ;;
     lite) ISO_PATH="$OUT_DIR/nexus-os-22.3-lite-amd64.iso" ;;
     lite-lxqt) ISO_PATH="$OUT_DIR/nexus-os-22.3-lite-lxqt-amd64.iso" ;;
+    lite-i386) ISO_PATH="$OUT_DIR/nexus-os-12-lite-i386.iso" ;;
     ""|xfce) ISO_PATH="$OUT_DIR/nexus-os-22.3-xfce-amd64.iso" ;;
     *) printf 'Unsupported --edition: %s\n' "$EDITION" >&2; exit 2 ;;
   esac
@@ -54,18 +55,22 @@ fi
 if [[ "$DRY_RUN" == true ]]; then
   echo "NEXUS ISO Verification Plan (dry-run)"
   echo "  Target ISO: $ISO_PATH"
-  echo "  Check 1: Verify ISO exists and size >= 500 MiB"
+  echo "  Check 1: Verify ISO exists and meets minimum size"
   echo "  Check 2: Verify SHA-256 checksum against ${ISO_PATH}.sha256"
   echo "  Check 3: Validate ${info_file} schema"
-  echo "  Check 4: Inspect boot catalog (isolinux.bin, efi.img) and casper/filesystem.squashfs via xorriso"
+  echo "  Check 4: Inspect boot catalog and live filesystem entries via xorriso"
   exit 0
 fi
 
 [[ -r "$ISO_PATH" ]] || { printf 'ISO file not found: %s\n' "$ISO_PATH" >&2; exit 1; }
 [[ -r "${ISO_PATH}.sha256" ]] || { printf 'Missing checksum file: %s.sha256\n' "$ISO_PATH" >&2; exit 1; }
 
+min_size_bytes=524288000
+if [[ "$EDITION" == "lite-i386" || "${ISO_PATH##*/}" == *"-i386.iso" ]]; then
+  min_size_bytes=314572800
+fi
 size_bytes="$(stat -c %s "$ISO_PATH")"
-(( size_bytes >= 524288000 )) || { printf 'ISO unexpectedly small (%s bytes)\n' "$size_bytes" >&2; exit 1; }
+(( size_bytes >= min_size_bytes )) || { printf 'ISO unexpectedly small (%s bytes)\n' "$size_bytes" >&2; exit 1; }
 
 (
   cd "$(dirname "$ISO_PATH")"
@@ -95,13 +100,27 @@ PY
 
 if command -v xorriso >/dev/null 2>&1; then
   listing="$(xorriso -indev "$ISO_PATH" -find / -maxdepth 4 2>/dev/null || true)"
-  for required in "/casper/filesystem.squashfs" "/casper/vmlinuz"; do
+  is_live_boot=false
+  if [[ "$EDITION" == "lite-i386" || "$listing" == *"/live/filesystem.squashfs"* ]]; then
+    is_live_boot=true
+    req_squash="/live/filesystem.squashfs"
+    req_vmlinuz="/live/vmlinuz"
+  else
+    req_squash="/casper/filesystem.squashfs"
+    req_vmlinuz="/casper/vmlinuz"
+  fi
+  for required in "$req_squash" "$req_vmlinuz"; do
     [[ "$listing" == *"$required"* ]] || {
       printf 'Missing required live/boot entry in ISO: %s\n' "$required" >&2
       exit 1
     }
   done
-  if [[ ! "$listing" =~ /boot/grub/efi\.img|/efi\.img|/EFI/boot/bootx64\.efi ]]; then
+  if [[ "$is_live_boot" == true ]]; then
+    if [[ ! "$listing" =~ /boot/grub/efi\.img|/EFI/BOOT/BOOTIA32\.EFI|/EFI/boot/bootia32\.efi ]]; then
+      echo 'Missing 32-bit UEFI boot image (/boot/grub/efi.img or /EFI/BOOT/BOOTIA32.EFI) in ISO' >&2
+      exit 1
+    fi
+  elif [[ ! "$listing" =~ /boot/grub/efi\.img|/efi\.img|/EFI/boot/bootx64\.efi ]]; then
     echo 'Missing UEFI boot image (/boot/grub/efi.img or /EFI/boot/bootx64.efi) in ISO' >&2
     exit 1
   fi
@@ -114,7 +133,11 @@ if command -v xorriso >/dev/null 2>&1; then
   # Production/test separation verification: ensure zero test agents/hooks exist in released ISO
   sep_tmp="$(mktemp -d "${TMPDIR:-/tmp}/nexus-iso-sep.XXXXXX")"
   trap 'rm -rf -- "$sep_tmp"' EXIT
-  initrd_entry="$(printf '%s\n' "$listing" | tr -d "'" | grep -E '/casper/initrd(\.lz|\.gz|\.xz)?$' | head -n1 || true)"
+  if [[ "$is_live_boot" == true ]]; then
+    initrd_entry="$(printf '%s\n' "$listing" | tr -d "'" | grep -E '/live/initrd(\.img|\.lz|\.gz|\.xz)?$' | head -n1 || true)"
+  else
+    initrd_entry="$(printf '%s\n' "$listing" | tr -d "'" | grep -E '/casper/initrd(\.lz|\.gz|\.xz)?$' | head -n1 || true)"
+  fi
   if [[ -n "$initrd_entry" && -x "$(command -v unmkinitramfs || true)" ]]; then
     xorriso -osirrox on -indev "$ISO_PATH" -extract "$initrd_entry" "$sep_tmp/initrd" >/dev/null 2>&1
     mkdir -p -- "$sep_tmp/initrd-tree"
@@ -130,7 +153,7 @@ if command -v xorriso >/dev/null 2>&1; then
     echo 'PASS production/test separation: zero test hooks in released ISO initramfs.'
   fi
   if command -v unsquashfs >/dev/null 2>&1; then
-    xorriso -osirrox on -indev "$ISO_PATH" -extract /casper/filesystem.squashfs "$sep_tmp/fs.squashfs" >/dev/null 2>&1
+    xorriso -osirrox on -indev "$ISO_PATH" -extract "$req_squash" "$sep_tmp/fs.squashfs" >/dev/null 2>&1
     sq_list="$(unsquashfs -l "$sep_tmp/fs.squashfs" 2>/dev/null || true)"
     if printf '%s\n' "$sq_list" | grep -E 'nexus-test-agent|nexus-guest-test|casper-test-hook|99nexus_test_harness|/libexec/nexus-test' >/dev/null; then
       echo 'SECURITY FAIL: Test agent/script found inside released ISO filesystem.squashfs!' >&2

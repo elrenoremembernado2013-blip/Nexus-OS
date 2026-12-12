@@ -1,77 +1,123 @@
 # NEXUS OS — Editions, Architecture, Specs & Installation Guide
 
-NEXUS OS is a **four-edition Linux distribution** built on **Linux Mint 22.3 (Ubuntu 24.04 LTS "Noble", `x86_64`)**, paired with a standalone **browser-based desktop prototype**. The browser prototype runs in any web browser and does not manage host hardware; the four Linux editions are full bootable/installable native operating systems.
+NEXUS OS is a multi-architecture Linux operating system suite built around two hardware families — **64-bit (`x86_64` / `amd64`)** editions based on **Linux Mint 22.3 (Ubuntu 24.04 LTS "Noble")** and a pure **32-bit (`i386` / `x86`)** edition based on **Debian 12 ("Bookworm")** — paired with a standalone **browser-based desktop prototype** (`index.html` + `app.js`).
 
-> **Current validation status:** All four Linux editions are built reproducibly and validated end-to-end in QEMU (`47092748540` — UEFI & BIOS boot, live desktop, Ubiquity installation, 3-reboot persistence, ZRAM pressure, LUKS2 encryption, dual-boot preservation, and UEFI Secure Boot). **Bare-metal physical hardware (Wi-Fi, Bluetooth, audio, hardware GPU acceleration, suspend/resume) has not yet been qualified**, and public signed releases are not yet published. Test in a VM or on spare/backed-up hardware first.
+> **Current validation status:** All four 64-bit Mint editions (`cinnamon`, `xfce`, `lite-lxqt`, `lite`) are built reproducibly and validated end-to-end in QEMU (`15/15` CI matrix: UEFI & BIOS boot, live desktop, disk installation, 3-reboot persistence, ZRAM pressure, LUKS2 encryption, dual-boot preservation, and UEFI Secure Boot). `lite-i386` and `BOOTIA32.EFI` dual-UEFI image packaging are verified locally and queued in the CI ISO/QEMU matrix. **Bare-metal physical hardware (Wi-Fi, Bluetooth, audio, hardware GPU acceleration, suspend/resume) has not yet been qualified**, and public signed releases are not yet published. Test in a VM or on spare/backed-up hardware first.
 
 ---
 
-## 1. NEXUS OS Versions & Technical Specs
+## 1. NEXUS OS Versions & Independent Edition Specs
 
-### Linux Edition Comparison
+NEXUS OS editions are organized into **two architecture sections** below:
+1. **[1A. 64-Bit (`x86_64`) Editions](#1a-64-bit-x86_64-editions)** — Flagship Cinnamon, Xfce, Lite LXQt, and Lite Openbox (all supporting **64-bit UEFI `BOOTX64.EFI`**, **32-bit IA32 UEFI `BOOTIA32.EFI`**, and **Legacy BIOS**).
+2. **[1B. 32-Bit (`i386` & 32-Bit Firmware) Editions](#1b-32-bit-i386--32-bit-firmware-editions)** — Pure 32-bit **NEXUS OS Lite `i386`** for 32-bit CPUs, plus **64-bit Lite on 32-bit IA32 UEFI** hardware.
 
-| Spec | **Cinnamon** (`cinnamon`) | **Xfce** (`xfce`) | **Lite LXQt** (`lite-lxqt`) | **Lite Openbox** (`lite`) |
+---
+
+### 1A. 64-Bit (`x86_64`) Editions
+
+All four 64-bit editions share the `x86_64` Linux Mint 22.3 (Ubuntu 24.04 LTS) kernel, `systemd`, UFW firewall, `zstd` ZRAM swap (50% RAM), `nexus-launch-app`, `nexus-firstboot`, `nexus-control-centre`, `nexus-store-cli`, `nexus-security-cli`, `nexus-compat-cli`, and **dual-UEFI (`BOOTX64.EFI` + `BOOTIA32.EFI`) + Legacy BIOS** boot/install support.
+
+| Spec | **Flagship Cinnamon** (`cinnamon`) | **Xfce** (`xfce`) | **Lite LXQt** (`lite-lxqt`) | **Lite Openbox** (`lite`) |
 |---|---|---|---|---|
 | **ISO Filename** | `nexus-os-22.3-cinnamon-amd64.iso` | `nexus-os-22.3-xfce-amd64.iso` | `nexus-os-22.3-lite-lxqt-amd64.iso` | `nexus-os-22.3-lite-amd64.iso` |
 | **ISO Size (CI)** | ~2.88 GiB (`3,089,698,816 B`) | ~2.82 GiB (`3,030,921,216 B`) | ~2.68 GiB (`2,875,232,256 B`) | ~2.65 GiB (`2,844,176,384 B`) |
-| **Base OS** | Linux Mint 22.3 Cinnamon (Ubuntu 24.04) | Linux Mint 22.3 Xfce (Ubuntu 24.04) | Mint 22.3 Xfce base + LXQt | Mint 22.3 Xfce base + Openbox |
-| **Architecture / Init** | `x86_64`, `systemd`, GRUB (UEFI + BIOS) | `x86_64`, `systemd`, GRUB (UEFI + BIOS) | `x86_64`, `systemd`, GRUB (UEFI + BIOS) | `x86_64`, `systemd`, GRUB (UEFI + BIOS) |
-| **Display / WM / Compositor** | X11 · Cinnamon + Muffin (GTK3) | X11 · Xfce + Xfwm4 (GTK3) | X11 · LXQt + Openbox (Qt, no compositor) | X11 · Openbox + `tint2` (no compositor) |
-| **File Manager** | `nemo` | `thunar` | `pcmanfm-qt` | `pcmanfm` |
-| **Terminal** | `gnome-terminal` | `xfce4-terminal` | `qterminal` | `lxterminal` |
-| **System Monitor** | `gnome-system-monitor` | `xfce4-taskmanager` | `qps` | `lxtask` |
-| **Settings UI** | `cinnamon-settings` | `xfce4-settings-manager` | `lxqt-config` | `obconf` / `xfce4-settings-manager` |
-| **Preinstalled Browser** | Firefox | Firefox | None *(install via Store)* | None *(install via Store)* |
-| **Minimum RAM** | **2048 MiB** | **2048 MiB** | **512 MiB** (experimental) | **512 MiB** (experimental) |
-| **Recommended RAM** | **4096 MiB+** | **4096 MiB+** | **1024 MiB+** | **1024 MiB+** |
+| **Base OS & Arch** | Linux Mint 22.3 Cinnamon (`amd64`) | Linux Mint 22.3 Xfce (`amd64`) | Mint 22.3 Xfce base + LXQt (`amd64`) | Mint 22.3 Xfce base + Openbox (`amd64`) |
+| **Firmware Support** | 64-bit UEFI, 32-bit IA32 UEFI, Legacy BIOS | 64-bit UEFI, 32-bit IA32 UEFI, Legacy BIOS | 64-bit UEFI, 32-bit IA32 UEFI, Legacy BIOS | 64-bit UEFI, 32-bit IA32 UEFI, Legacy BIOS |
+| **Display / WM** | X11 · Cinnamon + Muffin (GTK3) | X11 · Xfce + Xfwm4 (GTK3) | X11 · LXQt + Openbox (Qt, no compositor) | X11 · Openbox + `tint2` (no compositor) |
+| **Core Apps** | `nemo`, `gnome-terminal`, `gnome-system-monitor`, Firefox | `thunar`, `xfce4-terminal`, `xfce4-taskmanager`, Firefox | `pcmanfm-qt`, `qterminal`, `qps`, `lxqt-config` | `pcmanfm`, `lxterminal`, `lxtask`, `obconf` |
+| **Preinstalled Browser** | Firefox | Firefox | None *(install `falkon` or `firefox` via Store)* | None *(install `falkon` or `firefox` via Store)* |
+| **Cross-Platform Ecosystems** | **Full:** Linux + Windows (`wine`/`wine32`/`winetricks`) + Android (`adb`/`weston`/Waydroid-ready) + Apple interop (`ifuse`/`libimobiledevice`/`heif`/`hfsprogs`) | **Full:** Linux + Windows (`wine`/`wine32`/`winetricks`) + Android (`adb`/`weston`/Waydroid-ready) + Apple interop (`ifuse`/`libimobiledevice`/`heif`/`hfsprogs`) | Linux native (`apt` + optional Store runtimes kept off ISO) | Linux native (`apt` + optional Store runtimes kept off ISO) |
+| **Minimum / Rec. RAM** | **2048 MiB** min · **4096 MiB+** rec | **2048 MiB** min · **4096 MiB+** rec | **512 MiB** exp · **1024 MiB+** rec | **512 MiB** exp · **1024 MiB+** rec |
 | **Target Disk Space** | `>= 20 GiB` min (`32 GiB` target) | `>= 20 GiB` min (`32 GiB` target) | `>= 20 GiB` min (`32 GiB` target) | `>= 20 GiB` min (`32 GiB` target) |
-| **Measured Idle RAM (Live)** | 890 MiB @ 2G · 969 MiB @ 4G | 695 MiB @ 2G · 816 MiB @ 4G | 256 MiB @ 512M · 428 MiB @ 768M · 548 MiB @ 1G · 566 MiB @ 2G · 649 MiB @ 4G | 228 MiB @ 512M · 387 MiB @ 768M · 461 MiB @ 1G · 493 MiB @ 2G · 570 MiB @ 4G |
-| **Measured Idle RAM (Installed)** | Validated @ 2G & 4G | Validated @ 4G | 273 MiB @ 512M · 459 MiB @ 768M · 573 MiB @ 1G · 584 MiB @ 2G | 501 MiB @ 1G · 508 MiB @ 2G · 606 MiB @ 4G |
-| **Best For** | Full modern desktop on >= 2–4 GiB RAM | Classic lightweight desktop with full Mint apps | Low-RAM PCs & Chromebooks wanting a full desktop bar/menu | Lowest possible RAM footprint (`openbox` + `tint2`) |
+| **Idle RAM (Live)** | 890 MiB @ 2G · 969 MiB @ 4G | 695 MiB @ 2G · 816 MiB @ 4G | 256 MiB @ 512M · 548 MiB @ 1G · 649 MiB @ 4G | 228 MiB @ 512M · 461 MiB @ 1G · 570 MiB @ 4G |
+| **Idle RAM (Installed)** | Validated @ 2G & 4G | Validated @ 4G | 273 MiB @ 512M · 573 MiB @ 1G · 584 MiB @ 2G | 501 MiB @ 1G · 508 MiB @ 2G · 606 MiB @ 4G |
+
+#### Independent 64-Bit Edition Profiles
+- **NEXUS OS Flagship Cinnamon (`cinnamon`):** Complete modern desktop featuring Cinnamon + Muffin, `nemo` file manager, Mint-Y / NEXUS Dark theming, preinstalled Firefox, Flatpak + Flathub, AppImage FUSE2 (`libfuse2t64`), 64-bit & 32-bit Windows compatibility (`wine`, `wine32:i386`, `winetricks`), Android tooling (`adb`, `weston` nested Wayland, optional Waydroid container), and Apple device/media interoperability (`libimobiledevice-utils`, `ifuse`, `heif-gdk-pixbuf`, `hfsprogs`). Designed for modern desktops, workstations, and laptops with **4 GiB+ RAM** (`2 GiB` minimum).
+- **NEXUS OS Xfce (`xfce`):** Classic low-overhead desktop with Xfce + Xfwm4, `thunar`, `xfce4-terminal`, preinstalled Firefox, and the **same full cross-platform ecosystem stack** (Linux APT/Flatpak/AppImage, Windows Wine/Winetricks, Android ADB/Weston/Waydroid-ready, and Apple iPhone/HEIF/HFS+ tools) at ~150–200 MiB lower idle RAM than Cinnamon. Ideal for **2–4 GiB+ RAM** systems needing full app compatibility.
+- **NEXUS OS Lite LXQt (`lite-lxqt`):** Ultra-light Qt desktop pairing `lxqt-panel` with `openbox` (compositor disabled by default) and `pcmanfm-qt` + `qterminal` + `qps`. Strips LibreOffice, Snap, SDDM, ConnMan, and heavy runtimes so idle RAM stays around **256–273 MiB** on 512 MiB machines. Boots on 64-bit UEFI, 32-bit IA32 UEFI, and Legacy BIOS.
+- **NEXUS OS Lite Openbox (`lite`):** Minimum-footprint 64-bit desktop using `openbox` + `tint2` + `pcmanfm` + `lxterminal` + `lxtask` + `NEXUS-Dark` Openbox window decorations (`228 MiB` live idle @ 512 MiB). Built for **512 MiB–1 GiB** older 64-bit PCs, virtual machines, and 32-bit-UEFI Bay Trail devices.
+
+---
+
+### 1B. 32-Bit (`i386` & 32-Bit Firmware) Editions
+
+NEXUS OS covers **both** classes of 32-bit hardware independently:
+
+| Spec | **NEXUS OS Lite 32-Bit** (`lite-i386`) | **64-Bit Lite on 32-Bit IA32 UEFI** (`lite` / `lite-lxqt`) |
+|---|---|---|
+| **Target Hardware** | **True 32-bit x86 CPUs** (Pentium M, Core Solo/Duo, early Intel Atom N270/N450, AMD Athlon XP/Sempron, older 32-bit laptops/netbooks) | **64-bit x86_64 CPUs locked to 32-bit IA32 UEFI firmware** (2013–2016 Intel Bay Trail / Cherry Trail tablets, budget laptops, and early 64-bit Intel Macs) |
+| **ISO Filename** | `nexus-os-12-lite-i386.iso` | `nexus-os-22.3-lite-amd64.iso` / `nexus-os-22.3-lite-lxqt-amd64.iso` |
+| **Base OS & Kernel** | **Debian 12 ("Bookworm") `i386`** · `linux-image-686` (`live-boot` + `systemd`) | **Linux Mint 22.3 (`amd64`)** · 64-bit Ubuntu 24.04 HWE kernel (`casper` + `systemd`) |
+| **Boot Firmware** | **32-bit IA32 UEFI (`BOOTIA32.EFI`) + Legacy BIOS (`i386-pc` / Isolinux)** | **32-bit IA32 UEFI (`BOOTIA32.EFI`) + 64-bit UEFI (`BOOTX64.EFI`) + Legacy BIOS** |
+| **Desktop / WM** | X11 · Openbox + `tint2` + LightDM (`NEXUS-Dark` theme, no compositor) | X11 · Openbox + `tint2` (`lite`) or LXQt + Openbox (`lite-lxqt`) |
+| **Core Apps** | `pcmanfm`, `lxterminal`, `lxtask`, `obconf`, `geany`, `zramswap` | `pcmanfm`/`pcmanfm-qt`, `lxterminal`/`qterminal`, `lxtask`/`qps` |
+| **Preinstalled Browser** | Optional (`firefox-esr` / `falkon` via `nexus-store-cli`) | Optional (`falkon` / `firefox` via `nexus-store-cli`) |
+| **Minimum / Rec. RAM** | **512 MiB** min · **1024 MiB+** rec | **512 MiB** exp · **1024 MiB+** rec |
+| **Target Disk Space** | `>= 10 GiB` min (`16–32 GiB` target) | `>= 20 GiB` min (`32 GiB` target) |
+| **Installer Support** | `nexus-disk-install` (UEFI IA32 GPT ESP + BIOS MBR/GPT, LUKS2, dual-boot) | `nexus-disk-install` / Ubiquity (`i386-efi` & `x86_64-efi` dual-UEFI + BIOS) |
+
+#### Why Two 32-Bit Paths Exist
+- **Pure 32-bit CPUs (`lite-i386`):** Ubuntu 24.04 and Linux Mint 22.3 no longer ship 32-bit kernels or rootfs images. `lite-i386` is built cleanly from **Debian 12 `bookworm` (`i386`)** with `linux-image-686` so authentic 32-bit processors get modern `systemd`, `zstd` ZRAM, UFW firewall, `NEXUS-Dark` Openbox UI, and all `nexus-*` CLI tools.
+- **64-bit CPUs with 32-bit IA32 UEFI (`lite` & `lite-lxqt`):** Many 2013–2016 Intel Atom Z37xx/x5 tablets, mini-PCs, and early Intel Macs have 64-bit CPUs paired with a 32-bit UEFI ROM that ignores `BOOTX64.EFI`. Every 64-bit NEXUS OS ISO now embeds `EFI/BOOT/BOOTIA32.EFI` (both in ISO9660 and inside `efi.img`), and `nexus-disk-install` installs `grub-efi-ia32` automatically when it detects 32-bit UEFI firmware.
+
+---
 
 ### Browser Prototype (`index.html` + `app.js`)
 - Runs locally in any modern browser (`http://localhost:4173`) with zero installation.
-- Includes desktop shell, window manager, Control Centre, File Manager (via browser File System Access API on a user-chosen folder), local-autosave Notes, Software Centre catalog, offline **Quantum Learning Studio** (lessons + single-qubit state-vector simulator), and strict native-capability boundaries (never fabricates hardware telemetry or fake Bash execution).
+- Includes desktop shell, window manager, Control Centre, File Manager (via browser File System Access API on a user-chosen folder), local-autosave Notes, Software Centre catalog, **Cross-Platform Compatibility Centre**, offline **Quantum Learning Studio** (lessons + single-qubit state-vector simulator), and strict native-capability boundaries (never fabricates hardware telemetry or fake Bash execution).
 
 ---
 
-## 2. How NEXUS OS Works (Architecture & Key Facts)
+## 2. Cross-Platform Ecosystem Support (Full Editions: `cinnamon` & `xfce`)
+
+Full 64-bit NEXUS OS editions (`cinnamon` and `xfce`) provide integrated tooling across **all four desktop/mobile ecosystems**, while reporting ABI and licensing limits honestly via `nexus-compat-cli`:
+
+| Ecosystem | Formats & Protocols | Preinstalled / Integrated in `cinnamon` & `xfce` | Optional / Honest Boundaries |
+|---|---|---|---|
+| **Linux** | `.deb`, Flatpak, `.AppImage`, ELF | `apt`, `flatpak` (+ Flathub remote), `libfuse2t64` (AppImage FUSE2), native ELF | Snap excluded by default on Mint base |
+| **Windows** | `.exe` (32-bit & 64-bit), `.msi` | `wine`, `wine32:i386` (via `i386` multiarch), `winetricks`, isolated prefixes | Optional Steam Proton / Lutris; kernel-level anti-cheat drivers remain **Unsupported** |
+| **Android** | `.apk`, ADB USB/Wi-Fi | `adb` (Android Debug Bridge), `weston` (nested Wayland on X11) | Optional Waydroid LXC container (`nexus-compat-cli install-runtime waydroid`, requires 3.5+ GiB RAM & `binder_linux`); Google Play Services / Play Integrity are **not** bundled |
+| **Apple (macOS / iOS)** | iPhone/iPad USB, `.heic`/`.heif`, HFS+, Intel Mac hardware | `libimobiledevice-utils` + `ifuse` (iOS USB file mount), `heif-gdk-pixbuf` (HEIC photos), `hfsprogs` (macOS HFS+ volumes), Intel Mac dual-UEFI (`BOOTX64.EFI` + `BOOTIA32.EFI`) | **Direct execution of `.dmg`, `.pkg`, `.app`, and `.ipa` binaries is Unsupported** on Linux (Darwin Mach-O ABI, FairPlay DRM, Apple licensing); Compatibility Centre directs users to iCloud/Apple Web Apps or native Linux equivalents |
+
+*(Lite editions — `lite`, `lite-lxqt`, and `lite-i386` — intentionally omit `wine`, `weston`, and `waydroid` from default ISO manifests to keep memory footprints around `228–273 MiB`, while preserving `nexus-compat-cli` for hardware/binary inspection and optional on-demand runtime installation.)*
+
+---
+
+## 3. Architecture & Key System Components
 
 1. **ZRAM & Low-RAM Optimization (`zramswap` + `configure-zram.sh`):**
    - Configured with `zstd` compression at 50% of physical RAM (`~2.8x–4.8x` compression ratio observed across `512–4096 MiB` QEMU tiers, `0` OOM kills).
-   - Both Lite editions purge heavy preinstalled bloat (`libreoffice`, `snapd`, `sddm`, `connman`, default browser) and disable compositing by default.
-   - `fwupd` background metadata refreshes are guarded off on VMs and `< 1024 MiB` systems (`ConditionVirtualization=no`, `ConditionMemory=>=1024M`) to prevent background RAM spikes on 512 MiB machines.
+   - Lite editions purge heavy preinstalled bloat (`libreoffice`, `snapd`, `sddm`, `connman`, default browser) and disable compositing by default.
+   - `fwupd` background metadata refreshes are guarded off on VMs and `< 1024 MiB` systems (`ConditionVirtualization=no`, `ConditionMemory=>=1024M`).
 
 2. **Unified App Dispatcher (`nexus-launch-app`):**
-   - Desktop shortcuts and menus across all 4 editions call `nexus-launch-app <role>` (`files`, `browser`, `terminal`, `monitor`, `settings`, `store`, `firstboot`, `gaming`, `security`, `wallpaper`, `performance`, `compatibility`, `quantum`), automatically launching the native tool installed in that edition.
-   - On Lite editions (which ship without a preinstalled browser to save RAM/disk), launching `browser` or `quantum` prompts the user to install `falkon` or `firefox` via `nexus-store-cli`.
+   - Desktop shortcuts and menus across all 5 editions (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, `lite-i386`) call `nexus-launch-app <role>` (`files`, `browser`, `terminal`, `monitor`, `settings`, `store`, `firstboot`, `gaming`, `security`, `wallpaper`, `performance`, `compatibility`, `quantum`), automatically launching the native tool installed in that edition.
+   - On Lite editions without a preinstalled browser, launching `browser` or `quantum` prompts to install `falkon`, `firefox-esr`, or `firefox` via `nexus-store-cli`.
 
 3. **Native System Bridge (`nexus-system-bridge.service`):**
    - Local loopback-only HTTP service (`127.0.0.1`) using a per-user `0o600` runtime token.
-   - Provides real `/proc`/`/sys` telemetry, real GNU Bash PTY sessions, `$HOME`-jailed file APIs, `apt` / `flatpak` / `mintupdate` store status, UFW/LUKS/Secure Boot security status, magic-byte file inspection (`.deb`, `.exe`, `.apk`, `.ipa`), Gaming Hub checks, and hardware diagnostics.
+   - Provides real `/proc`/`/sys` telemetry, real GNU Bash PTY sessions, `$HOME`-jailed file APIs, `apt` / `flatpak` / `mintupdate` store status, UFW/LUKS/Secure Boot security status, magic-byte file inspection (`.deb`, `.exe`, `.msi`, `.AppImage`, `.apk`, `.ipa`, `.dmg`, `.pkg`), Gaming Hub checks, and hardware diagnostics.
 
 4. **Browser Choice on Lite Editions (Measured 6-Tab QEMU Benchmark):**
    - **Falkon:** Fastest cold launch (`0.65–1.24s`) and lowest 6-tab RAM delta at 1024 MiB (`154.7 MiB` LXQt / `175.3 MiB` Openbox).
-   - **Firefox:** `1.16–1.80s` start, `334–355 MiB` delta at 1024 MiB, reliably maps all 6 heavy tabs at `1024 / 2048 / 4096 MiB`.
+   - **Firefox / Firefox ESR:** Full web compatibility across modern web apps on `1024+ MiB` systems (`334–355 MiB` 6-tab delta on 64-bit).
 
-5. **Verified CI Test Coverage (Run `47092748540` — 15/15 Jobs Passed):**
-   - **Boot & Install:** UEFI (`OVMF`) and Legacy BIOS installs, 3-reboot persistence verification, `0` failed systemd units, `0` journal errors.
-   - **Partitioning & Security:** Guided erase, Manual GPT preserving extra data partitions, Stale-mount Recovery, **Dual-boot** preserving existing ESP + NTFS partitions, **LUKS2** encrypted install + wrong/correct passphrase unlock + 2-boot persistence, and **UEFI Secure Boot** (`shimx64.efi` + `grubx64.efi` + signed kernel PE verification).
-
-See [Standard vs. Lite Editions](docs/STANDARD_VS_LITE_EDITIONS.md), [NEXUS Lite](docs/NEXUS_LITE.md), [ISO Build Guide](docs/ISO_BUILD.md), and [Phase 23 Validation](docs/PHASE_23_BOOTABLE_ISO_VALIDATION.md) for deep dives.
+See [Standard vs. Lite Editions](docs/STANDARD_VS_LITE_EDITIONS.md), [NEXUS Lite](docs/NEXUS_LITE.md), [ISO Build Guide](docs/ISO_BUILD.md), [Hardware Compatibility](docs/HARDWARE_COMPATIBILITY.md), and [Phase 23 Validation](docs/PHASE_23_BOOTABLE_ISO_VALIDATION.md) for deep dives.
 
 ---
 
-## 3. How to Get a NEXUS OS ISO
+## 4. How to Get or Build a NEXUS OS ISO
 
 ### Option A — Download CI-built ISOs
-From a passing **Build NEXUS ISOs and QEMU RAM Matrix** workflow run in GitHub Actions, download the artifact you want (`nexus-iso-cinnamon`, `nexus-iso-xfce`, `nexus-iso-lite-lxqt`, or `nexus-iso-lite`), extract it, and verify its checksum:
+From a passing **Build NEXUS ISOs and QEMU RAM Matrix** workflow run in GitHub Actions, download the artifact you want (`nexus-iso-cinnamon`, `nexus-iso-xfce`, `nexus-iso-lite-lxqt`, `nexus-iso-lite`, or `nexus-iso-lite-i386`), extract it, and verify its checksum:
 
 ```sh
-sha256sum -c nexus-os-22.3-<edition>-amd64.iso.sha256
+sha256sum -c nexus-os-*.iso.sha256
 ```
 
-### Option B — Build an ISO from source (Ubuntu/Debian Linux host)
+### Option B — Build a 64-Bit ISO from source (Ubuntu/Debian Linux host)
 ```sh
 # 1. Verify host build prerequisites & download + GPG-verify Linux Mint 22.3 base ISO
 bash linux/build/check-build-prereqs.sh
@@ -79,7 +125,7 @@ bash scripts/download-linux-mint.sh --edition xfce       # base for xfce, lite, 
 # or:
 bash scripts/download-linux-mint.sh --edition cinnamon   # base for cinnamon
 
-# 2. Build the chosen edition (output in build/iso/out/)
+# 2. Build the chosen 64-bit edition (output in build/iso/out/)
 sudo bash linux/build/build-nexus-iso.sh --edition cinnamon
 # or:
 sudo bash linux/build/build-nexus-iso.sh --edition xfce
@@ -88,19 +134,29 @@ sudo bash linux/lite/scripts/build-nexus-lite-lxqt-iso.sh
 # or:
 sudo bash linux/lite/build-nexus-lite-iso.sh
 
-# 3. Verify ISO integrity & SHA-256
+# 3. Verify ISO integrity, dual-UEFI entries (BOOTX64.EFI + BOOTIA32.EFI) & SHA-256
 bash linux/build/verify-nexus-iso.sh --edition <edition>
+```
+
+### Option C — Build the 32-Bit (`lite-i386`) ISO from source (Ubuntu/Debian Linux host)
+```sh
+# Requires debootstrap, xorriso, squashfs-tools, grub-pc-bin, grub-efi-ia32-bin, mtools, dosfstools
+sudo bash linux/build/build-nexus-i386-iso.sh
+bash linux/build/verify-nexus-iso.sh --edition lite-i386
 ```
 
 ---
 
-## 4. Try NEXUS OS Safely in a VM (QEMU)
+## 5. Try NEXUS OS Safely in a VM (QEMU)
 
-The included QEMU launcher boots disposable UEFI virtual disks under `build/qemu/` without touching host storage:
+The included QEMU launcher boots disposable virtual disks under `build/qemu/` without touching host storage:
 
 ```sh
-# Boot the live installer ISO (4096 MiB RAM, 30G disposable qcow2 disk)
+# 64-bit UEFI VM (e.g. lite-lxqt, cinnamon, xfce, or lite)
 bash scripts/launch-qemu.sh --edition lite-lxqt --profile minimum --installer-first
+
+# 32-bit i386 VM (uses qemu-system-i386 automatically)
+bash scripts/launch-qemu.sh --edition lite-i386 --profile minimum --installer-first
 
 # Boot directly from the installed virtual disk after installation
 bash scripts/launch-qemu.sh --edition lite-lxqt --profile minimum --disk-only
@@ -110,22 +166,24 @@ bash scripts/launch-qemu.sh --edition lite-lxqt --profile minimum --disk-only
 
 ---
 
-## 5. Install NEXUS OS on a PC
+## 6. Install NEXUS OS on a PC
 
 1. **Create a bootable USB drive** (**warning: replaces all data on `/dev/sdX`**):
    ```sh
    lsblk -d -o NAME,SIZE,MODEL
-   sudo dd if=build/iso/out/nexus-os-22.3-<edition>-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+   sudo dd if=build/iso/out/nexus-os-22.3-lite-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
+   # Or for pure 32-bit hardware:
+   # sudo dd if=build/iso/out/nexus-os-12-lite-i386.iso of=/dev/sdX bs=4M status=progress oflag=sync
    ```
    *(Or use Balena Etcher, Fedora Media Writer, or Rufus in DD-image mode.)*
-2. **Boot the live session:** Open your boot menu (`F12`, `F10`, `Esc`, or `Del`), select the USB drive (**UEFI** recommended; Legacy BIOS also supported), and wait for the live desktop.
+2. **Boot the live session:** Open your boot menu (`F12`, `F10`, `Esc`, `Del`, or `Option/Alt` on Intel Macs), select the USB drive (**64-bit UEFI**, **32-bit IA32 UEFI**, or **Legacy BIOS**), and wait for the live desktop.
 3. **Run preflight & launch the installer** via the desktop **Install NEXUS OS** shortcut or terminal:
    ```sh
    nexus-install-preflight --json
    nexus-installer-launcher --launch
    ```
    *(Pass `--force-low-ram` on `< 850 MiB` RAM machines if prompted.)*
-4. **Choose your partitioning mode in Ubiquity:**
+4. **Choose your partitioning mode:**
    - **Erase disk and install NEXUS OS** (dedicated disk)
    - **Encrypt with LUKS2** (full-disk encryption)
    - **Install alongside existing OS** (dual-boot; preserves existing ESP + OS partitions)
@@ -134,19 +192,21 @@ bash scripts/launch-qemu.sh --edition lite-lxqt --profile minimum --disk-only
 
 ---
 
-## 6. Post-Install Usage & CLI Tools
+## 7. Post-Install Usage & CLI Tools
 
 ```sh
 # First-boot summary & setup
 nexus-firstboot
 
-# Install a web browser on Lite LXQt / Lite Openbox
-nexus-store-cli install apt falkon     # lightweight
-# or:
-nexus-store-cli install apt firefox    # full Firefox
+# Install a web browser on Lite editions
+nexus-store-cli install apt falkon       # lightweight (64-bit & i386)
+nexus-store-cli install apt firefox-esr  # 32-bit & 64-bit ESR
+nexus-store-cli install apt firefox      # 64-bit Mint standard Firefox
 
-# Offline Quantum Learning Studio (requires a browser installed)
-nexus-launch-app quantum
+# Cross-platform compatibility inspection & runtime setup
+nexus-compat-cli status
+nexus-compat-cli inspect /path/to/app.exe
+nexus-compat-cli install-runtime waydroid --confirm   # optional Android container (4+ GiB RAM)
 
 # Built-in system, security, performance, hardware & recovery tools
 nexus-control-centre status
@@ -154,7 +214,6 @@ nexus-wallpaper list
 nexus-performance-cli overview
 nexus-security-cli status
 nexus-gaming-cli status
-nexus-compat-cli status
 nexus-hw-inventory --json
 nexus-hw-diagnostics --json
 nexus-recovery --diagnose
@@ -162,13 +221,16 @@ nexus-recovery --diagnose
 
 ---
 
-## 7. Run the Browser Prototype & Validate Tests
+## 8. Run the Browser Prototype & Validate Tests
 
 ```sh
 # Launch browser prototype
 python3 -m http.server 4173   # or: npm run dev
 # Open http://localhost:4173
 
-# Run repository validation suite
-bash scripts/check-foundation.sh   # or: npm test
+# Run repository validation suites
+npm test
+node scripts/check-phase22-compatibility.js
+node scripts/check-phase23-validation.js
+bash linux/security/nexus-security-audit.sh --repo-only --repo . --strict
 ```

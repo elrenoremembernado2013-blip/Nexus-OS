@@ -529,7 +529,7 @@
       andCard.append(andHead);
       if (eco?.android) {
         const a = eco.android;
-        andCard.append(el("p", "", `Waydroid: ${a.waydroid_installed ? `${a.waydroid_version || "installed"} (${a.container_status})` : "Not installed"} · Wayland ready: ${a.wayland_ready ? "Yes" : "Needs Weston/Cage on X11"} · Binder: ${a.binder_ready ? "Ready" : "Unavailable"} · Google Play Services: Not included.`));
+        andCard.append(el("p", "", `Waydroid: ${a.waydroid_installed ? `${a.waydroid_version || "installed"} (${a.container_status})` : "Not installed"} · ADB: ${a.adb_installed ? "Ready" : "Not installed"} · Wayland ready: ${a.wayland_ready ? "Yes" : "Needs Weston/Cage on X11"} · Binder: ${a.binder_ready ? "Ready" : "Unavailable"} · Google Play Services: Not included.`));
         if (h?.low_ram || h?.is_lite_edition) {
           andCard.append(el("p", "compat-warn", "Low-RAM / Lite Edition note: Waydroid container is optional and NOT recommended below 3.5 GiB RAM."));
         } else if (!a.waydroid_installed && compatAvailable()) {
@@ -539,7 +539,7 @@
           andCard.append(btn);
         }
       } else {
-        andCard.append(el("p", "", "Optional Waydroid LXC container runs compatible open-source Android APKs. Google Play Services & Play Integrity are NOT included by default; skipped on Lite/low-RAM machines."));
+        andCard.append(el("p", "", "Includes ADB + Weston nested Wayland on full editions, plus optional Waydroid LXC container for open-source Android APKs. Google Play Services & Play Integrity are NOT included by default; skipped on Lite/low-RAM machines."));
       }
       box.append(andCard);
 
@@ -548,7 +548,11 @@
       const apHead = el("div", "compat-card-head");
       apHead.append(el("strong", "", "4. Apple Ecosystem (macOS & iOS)"), makeStatusBadge("Unsupported"));
       appleCard.append(apHead);
-      appleCard.append(el("p", "", "Direct macOS (.dmg/.pkg/.app) and iOS (.ipa) execution is unsupported due to Darwin Mach-O ABI, FairPlay DRM, code signing, and Apple licensing terms. Use Web Apps (iCloud Web) or Linux equivalents (LibreOffice, GIMP, Kdenlive, Ardour)."));
+      if (eco?.apple?.interoperability) {
+        const i = eco.apple.interoperability;
+        appleCard.append(el("p", "", `Device & media interop: iPhone/iPad USB (${i.libimobiledevice && i.ifuse ? "Ready" : "Optional"}) · HEIC/HEIF photos (${i.heif_support ? "Ready" : "Optional"}) · macOS HFS+ disks (${i.hfsprogs ? "Ready" : "Optional"}) · Intel Mac dual-UEFI boot (${i.intel_mac_dual_efi ? "Supported" : "Standard"}).`));
+      }
+      appleCard.append(el("p", "", "Direct macOS (.dmg/.pkg/.app) and iOS (.ipa) binary execution is unsupported due to Darwin Mach-O ABI, FairPlay DRM, code signing, and Apple licensing terms. Use iCloud Web / Apple Music Web or Linux equivalents (LibreOffice, GIMP, Kdenlive, Ardour)."));
       box.append(appleCard);
 
       panel.replaceChildren(box);

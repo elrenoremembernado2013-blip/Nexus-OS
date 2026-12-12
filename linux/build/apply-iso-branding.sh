@@ -21,7 +21,7 @@ theme assets, and legal/recovery documentation into an unpacked ISO staging tree
 Options:
   --iso-root PATH      Extracted ISO root directory
   --squash-root PATH   Unpacked squashfs root directory
-  --edition NAME       cinnamon | standard | xfce | lite | lite-lxqt (default: xfce)
+  --edition NAME       cinnamon | standard | xfce | lite | lite-lxqt | lite-i386 (default: xfce)
   --dry-run            Print branding actions without modifying files
   --help, -h           Show this help message
 USAGE
@@ -40,7 +40,7 @@ done
 
 if [[ "$DRY_RUN" == true ]]; then
   echo "[dry-run] Update GRUB/ISOLINUX menu titles in ${ISO_ROOT:-<iso-root>} for edition=$EDITION"
-  if [[ "$EDITION" == "lite" || "$EDITION" == "lite-lxqt" ]]; then
+  if [[ "$EDITION" == "lite" || "$EDITION" == "lite-lxqt" || "$EDITION" == "lite-i386" ]]; then
     echo "[dry-run] Install NEXUS Lite ($EDITION) assets, LICENSE, and docs into ${SQUASH_ROOT:-<squash-root>}/usr/local/share/nexus-os/ (omitting Cinnamon)"
   else
     echo "[dry-run] Install Cinnamon/Xfce theme assets, LICENSE, and docs into ${SQUASH_ROOT:-<squash-root>}/usr/local/share/nexus-os/"
@@ -55,6 +55,8 @@ fi
 boot_label="Start NEXUS OS (Linux Mint)"
 if [[ "$EDITION" == "lite" ]]; then
   boot_label="Start NEXUS OS Lite (Openbox)"
+elif [[ "$EDITION" == "lite-i386" ]]; then
+  boot_label="Start NEXUS OS Lite 32-bit (Openbox)"
 elif [[ "$EDITION" == "lite-lxqt" ]]; then
   boot_label="Start NEXUS OS Lite (LXQt Candidate)"
 elif [[ "$EDITION" == "cinnamon" || "$EDITION" == "standard" ]]; then
@@ -80,7 +82,7 @@ install -m 0644 "$REPO_ROOT/styles.css" "$SQUASH_ROOT/usr/local/share/nexus-os/u
 cp -a "$REPO_ROOT/apps" "$SQUASH_ROOT/usr/local/share/nexus-os/ui/"
 cp -a "$REPO_ROOT/assets" "$SQUASH_ROOT/usr/local/share/nexus-os/ui/"
 
-if [[ "$EDITION" == "lite" ]]; then
+if [[ "$EDITION" == "lite" || "$EDITION" == "lite-i386" ]]; then
   install -d -m 0755 "$SQUASH_ROOT/usr/local/share/nexus-os/lite" "$SQUASH_ROOT/usr/share/themes/NEXUS-Dark/openbox-3"
   cp -a "$REPO_ROOT/linux/lite/openbox" "$SQUASH_ROOT/usr/local/share/nexus-os/lite/"
   cp -a "$REPO_ROOT/linux/lite/themes" "$SQUASH_ROOT/usr/local/share/nexus-os/lite/"
