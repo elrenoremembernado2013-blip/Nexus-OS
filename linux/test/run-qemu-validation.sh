@@ -95,7 +95,7 @@ if [[ "$EDITION" == "lite-i386" ]]; then
   QEMU_BIN="qemu-system-i386"
   QEMU_MACHINE="pc"
   QEMU_CPU="max"
-  BOOT_APPEND="boot=live components noprompt console=tty1 console=ttyS0,115200 rcutree.rcu_cpu_stall_timeout=60 ---"
+  BOOT_APPEND="boot=live components console=ttyS0,115200 console=tty1 rcutree.rcu_cpu_stall_timeout=60"
 fi
 
 if [[ "$DRY_RUN" == true ]]; then
@@ -127,9 +127,20 @@ done
 OVMF_CODE=""
 OVMF_VARS=""
 if [[ "$EDITION" == "lite-i386" ]]; then
-  for code in /usr/share/OVMF/OVMF32_CODE_4M.fd /usr/share/OVMF/OVMF32_CODE_4M.secboot.fd /usr/share/OVMF/IA32/OVMF_CODE.fd /usr/share/edk2/ia32/OVMF_CODE.fd; do
+  for code in \
+    /usr/share/OVMF/OVMF32_CODE_4M.fd \
+    /usr/share/OVMF/OVMF32_CODE_4M.secboot.fd \
+    /usr/share/OVMF/OVMF32_CODE_4M.ms.fd \
+    /usr/share/OVMF/OVMF32_CODE.fd \
+    /usr/share/OVMF/IA32/OVMF_CODE.fd \
+    /usr/share/edk2/ia32/OVMF_CODE.fd; do
     [[ -r "$code" ]] || continue
-    for vars in "${code/CODE_4M.secboot.fd/VARS_4M.fd}" "${code/CODE/VARS}"; do
+    for vars in \
+      "${code/CODE_4M.secboot.fd/VARS_4M.fd}" \
+      "${code/CODE_4M.secboot.fd/VARS_4M.secboot.fd}" \
+      "${code/CODE_4M.ms.fd/VARS_4M.ms.fd}" \
+      "${code/CODE_4M.ms.fd/VARS_4M.fd}" \
+      "${code/CODE/VARS}"; do
       if [[ -r "$vars" ]]; then
         OVMF_CODE="$code"
         OVMF_VARS="$vars"
@@ -207,27 +218,53 @@ if [[ "$GRAPHICAL" == true ]]; then
       bottom_dir="scripts/live-bottom"
     fi
   fi
-  mkdir -p -- "$main_dir/$bottom_dir" "$main_dir/nexus-test"
-  cp -f -- "$SCRIPT_DIR/casper-test-hook.sh" "$main_dir/$bottom_dir/99nexus_test_harness"
-  cp -f -- "$SCRIPT_DIR/guest-mem-probe.sh" "$main_dir/nexus-test/guest-mem-probe.sh"
-  cp -f -- "$SCRIPT_DIR/test-zram-pressure.sh" "$main_dir/nexus-test/test-zram-pressure.sh"
-  cp -f -- "$SCRIPT_DIR/nexus-guest-test.py" "$main_dir/nexus-test/nexus-guest-test.py"
-  [[ -f "$SCRIPT_DIR/nexus-browser-bench.py" ]] && cp -f -- "$SCRIPT_DIR/nexus-browser-bench.py" "$main_dir/nexus-test/nexus-browser-bench.py"
-  chmod 0755 "$main_dir/$bottom_dir/99nexus_test_harness" "$main_dir/nexus-test/"*
-  if [[ -f "$main_dir/$bottom_dir/ORDER" ]]; then
+  if [[ "$live_prefix" == "/live" ]]; then
+    # Preserve the Debian live-boot initrd intact (non-root unmkinitramfs+cpio loses dev/usr-merge metadata)
+    # and append a minimal compressed cpio overlay containing only the test harness and updated ORDER.
+    ov_patch="$overlay_dir/patch"
+    rm -rf -- "$ov_patch"
+    mkdir -p -- "$ov_patch/$bottom_dir" "$ov_patch/nexus-test"
+    cp -f -- "$SCRIPT_DIR/casper-test-hook.sh" "$ov_patch/$bottom_dir/99nexus_test_harness"
+    cp -f -- "$SCRIPT_DIR/guest-mem-probe.sh" "$ov_patch/nexus-test/guest-mem-probe.sh"
+    cp -f -- "$SCRIPT_DIR/test-zram-pressure.sh" "$ov_patch/nexus-test/test-zram-pressure.sh"
+    cp -f -- "$SCRIPT_DIR/nexus-guest-test.py" "$ov_patch/nexus-test/nexus-guest-test.py"
+    [[ -f "$SCRIPT_DIR/nexus-browser-bench.py" ]] && cp -f -- "$SCRIPT_DIR/nexus-browser-bench.py" "$ov_patch/nexus-test/nexus-browser-bench.py"
+    chmod 0755 "$ov_patch/$bottom_dir/99nexus_test_harness" "$ov_patch/nexus-test/"*
+    if [[ -f "$main_dir/$bottom_dir/ORDER" ]]; then
+      cp -f -- "$main_dir/$bottom_dir/ORDER" "$ov_patch/$bottom_dir/ORDER"
+    else
+      : > "$ov_patch/$bottom_dir/ORDER"
+    fi
     {
       printf '/%s/99nexus_test_harness "$@"\n' "$bottom_dir"
       printf '[ -e /conf/param.conf ] && . /conf/param.conf\n'
-    } >> "$main_dir/$bottom_dir/ORDER"
-  fi
+    } >> "$ov_patch/$bottom_dir/ORDER"
+    cp -f -- "$overlay_dir/orig-initrd" "$overlay_dir/test-initrd.img"
+    (cd "$ov_patch" && find . -mindepth 1 -print0 | cpio --null -o -H newc --quiet | gzip -1 -c >> "$overlay_dir/test-initrd.img")
+    rm -rf -- "$ov_patch" "$overlay_dir/unpacked" "$overlay_dir/orig-initrd"
+  else
+    mkdir -p -- "$main_dir/$bottom_dir" "$main_dir/nexus-test"
+    cp -f -- "$SCRIPT_DIR/casper-test-hook.sh" "$main_dir/$bottom_dir/99nexus_test_harness"
+    cp -f -- "$SCRIPT_DIR/guest-mem-probe.sh" "$main_dir/nexus-test/guest-mem-probe.sh"
+    cp -f -- "$SCRIPT_DIR/test-zram-pressure.sh" "$main_dir/nexus-test/test-zram-pressure.sh"
+    cp -f -- "$SCRIPT_DIR/nexus-guest-test.py" "$main_dir/nexus-test/nexus-guest-test.py"
+    [[ -f "$SCRIPT_DIR/nexus-browser-bench.py" ]] && cp -f -- "$SCRIPT_DIR/nexus-browser-bench.py" "$main_dir/nexus-test/nexus-browser-bench.py"
+    chmod 0755 "$main_dir/$bottom_dir/99nexus_test_harness" "$main_dir/nexus-test/"*
+    if [[ -f "$main_dir/$bottom_dir/ORDER" ]]; then
+      {
+        printf '/%s/99nexus_test_harness "$@"\n' "$bottom_dir"
+        printf '[ -e /conf/param.conf ] && . /conf/param.conf\n'
+      } >> "$main_dir/$bottom_dir/ORDER"
+    fi
 
-  : > "$overlay_dir/test-initrd.img"
-  for early_dir in "$overlay_dir"/unpacked/early*; do
-    [[ -d "$early_dir" ]] || continue
-    (cd "$early_dir" && find . -print0 | cpio --null -o -H newc --quiet >> "$overlay_dir/test-initrd.img")
-  done
-  (cd "$main_dir" && find . -print0 | cpio --null -o -H newc --quiet | gzip -1 -c >> "$overlay_dir/test-initrd.img")
-  rm -rf -- "$overlay_dir/unpacked" "$overlay_dir/orig-initrd"
+    : > "$overlay_dir/test-initrd.img"
+    for early_dir in "$overlay_dir"/unpacked/early*; do
+      [[ -d "$early_dir" ]] || continue
+      (cd "$early_dir" && find . -print0 | cpio --null -o -H newc --quiet >> "$overlay_dir/test-initrd.img")
+    done
+    (cd "$main_dir" && find . -print0 | cpio --null -o -H newc --quiet | gzip -1 -c >> "$overlay_dir/test-initrd.img")
+    rm -rf -- "$overlay_dir/unpacked" "$overlay_dir/orig-initrd"
+  fi
   test_vmlinuz="$overlay_dir/vmlinuz"
   test_initrd="$overlay_dir/test-initrd.img"
 fi
@@ -387,12 +424,49 @@ PY
     sleep "$BOOT_SECONDS"
     if kill -0 "$bios_pid" 2>/dev/null; then
       bios_alive=true
-      python3 - "$bios_qmp_sock" "$bios_ppm" <<'PY' 2>/dev/null || true
+      bios_wait_extra=0
+      while true; do
+        python3 - "$bios_qmp_sock" "$bios_ppm" <<'PY' 2>/dev/null || true
 import json, socket, sys
 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
     s.settimeout(5); s.connect(sys.argv[1]); s.recv(4096)
     s.sendall(b'{"execute":"qmp_capabilities"}\n'); s.recv(4096)
     s.sendall(json.dumps({"execute":"screendump","arguments":{"filename":sys.argv[2]}}).encode()+b"\n"); s.recv(4096)
+PY
+        bios_non_black="$(python3 - "$bios_ppm" <<'PY' 2>/dev/null || echo 0
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+if not p.is_file():
+    print("0"); raise SystemExit
+raw = p.read_bytes()
+pos, tokens = 0, []
+while len(tokens) < 4 and pos < len(raw):
+    while pos < len(raw) and raw[pos] in b" \t\r\n": pos += 1
+    if pos < len(raw) and raw[pos:pos+1] == b"#":
+        nl = raw.find(b"\n", pos); pos = len(raw) if nl == -1 else nl + 1; continue
+    end = pos
+    while end < len(raw) and raw[end] not in b" \t\r\n": end += 1
+    tokens.append(raw[pos:end].decode("ascii", "replace")); pos = end + 1
+if len(tokens) < 4 or tokens[0] != "P6":
+    print("0"); raise SystemExit
+w, h = int(tokens[1]), int(tokens[2])
+rgb = raw[pos:pos + w * h * 3]
+cnt = sum(1 for i in range(0, len(rgb) - 2, 30) if rgb[i] > 8 or rgb[i+1] > 8 or rgb[i+2] > 8)
+print("1" if cnt > 0 else "0")
+PY
+)"
+        if [[ "$bios_non_black" == "1" ]] || (( bios_wait_extra >= 30 )) || ! kill -0 "$bios_pid" 2>/dev/null; then
+          break
+        fi
+        sleep 5
+        bios_wait_extra=$(( bios_wait_extra + 5 ))
+      done
+      python3 - "$bios_qmp_sock" <<'PY' 2>/dev/null || true
+import socket, sys
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+    s.settimeout(5); s.connect(sys.argv[1]); s.recv(4096)
+    s.sendall(b'{"execute":"qmp_capabilities"}\n'); s.recv(4096)
     s.sendall(b'{"execute":"quit"}\n')
 PY
       sleep 2

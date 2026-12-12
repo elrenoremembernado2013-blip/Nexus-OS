@@ -119,6 +119,11 @@ deb http://deb.debian.org/debian bookworm-updates main contrib non-free non-free
 deb http://security.debian.org/debian-security bookworm-security main contrib non-free non-free-firmware
 APT
   printf 'nexus-live\n' > /etc/hostname
+  cat > /etc/hosts <<'HOSTS'
+127.0.0.1 localhost
+127.0.1.1 nexus-live
+::1       localhost ip6-localhost ip6-loopback
+HOSTS
 fi
 
 apt_retry update
