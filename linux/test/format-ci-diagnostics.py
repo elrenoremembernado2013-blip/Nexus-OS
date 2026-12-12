@@ -181,6 +181,8 @@ def evaluate_run_failures(data):
                 reasons.append(f"iboot:{r.get('installed_boot_successes')}/{r.get('installed_boot_attempts')}")
             if r.get("installed_boot_attempts", 0) >= 2 and not r.get("persistence_verified"):
                 reasons.append("persistence")
+            ir0 = ((r.get("live_reps") or [{}])[0]).get("install_report") or {}
+            expect_efi = r.get("uefi_boot_tested", True) and str(ir0.get("effective_boot_mode") or "uefi").lower() != "bios"
             for b in r.get("installed_boots") or []:
                 bnum = b.get("boot_num")
                 fu = (b.get("installed_checks") or {}).get("failed_systemd_units", 0)
@@ -188,7 +190,7 @@ def evaluate_run_failures(data):
                     reasons.append(f"boot{bnum}_failed_units:{fu}")
                 if b.get("application_test_success") is False:
                     reasons.append(f"boot{bnum}_apps")
-                if b.get("efi_boot_ok") is False:
+                if expect_efi and b.get("efi_boot_ok") is False:
                     reasons.append(f"boot{bnum}_efi")
                 if b.get("grub_cfg_ok") is False:
                     reasons.append(f"boot{bnum}_grub")
