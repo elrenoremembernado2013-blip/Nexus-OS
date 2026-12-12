@@ -52,6 +52,23 @@ def _trim_lines(lines, max_lines=12, max_chars=220):
     return out
 
 
+def _trim_serial_diag(lines, max_lines=20, max_chars=180):
+    if not isinstance(lines, list):
+        return []
+    clean = [redact_text(str(item)).strip() for item in lines if str(item).strip()]
+    panic_idx = None
+    for i, ln in enumerate(clean):
+        if "Call Trace:" in ln or "Kernel panic - not syncing" in ln or "CPU:" in ln and "PID:" in ln:
+            panic_idx = i
+            break
+    if panic_idx is not None and len(clean) > max_lines:
+        # Preserve pre-panic context (userspace/init output before stack trace) + final panic summary
+        pre_start = max(0, panic_idx - max(6, max_lines - 4))
+        selected = clean[pre_start:panic_idx + 2] + clean[-2:]
+        return [s[: max_chars - 3] + "..." if len(s) > max_chars else s for s in selected[:max_lines]]
+    return _trim_lines(clean, max_lines=max_lines, max_chars=max_chars)
+
+
 def _compact_failed_apps(apps_dict):
     if not isinstance(apps_dict, dict):
         return {}
@@ -151,7 +168,7 @@ def evaluate_run_failures(data):
     for r in runs:
         ram = r.get("ram_mib")
         reasons = []
-        if not r.get("uefi_boot_success"):
+        if r.get("uefi_boot_tested", True) and not r.get("uefi_boot_success"):
             reasons.append("uefi_boot")
         if r.get("bios_boot_tested") and not r.get("bios_boot_success"):
             reasons.append("bios_boot")
@@ -310,9 +327,11 @@ def build_annotations(data, slug, vq_rc=0, max_bytes=DEFAULT_MAX_BYTES):
                 "reasons": reasons,
                 "boots": boot_diags,
             }
+            if r.get("bios_boot_diag"):
+                boot_diag_payload["bios_boot_diag"] = r.get("bios_boot_diag")
             if r.get("live_successes", 0) < r.get("live_attempts", 0):
                 live_diag_list = []
-                for lr in (r.get("live_reps") or []):
+                for idx, lr in enumerate(r.get("live_reps") or []):
                     lr_entry = {
                         "rep": lr.get("rep"),
                         "login": lr.get("login_success"),
@@ -332,7 +351,11 @@ def build_annotations(data, slug, vq_rc=0, max_bytes=DEFAULT_MAX_BYTES):
                         if lr.get("vm_exited_cleanly") is not None:
                             lr_entry["vm_exited_cleanly"] = lr.get("vm_exited_cleanly")
                         if lr.get("serial_tail"):
-                            lr_entry["serial_tail"] = _trim_lines(lr.get("serial_tail") or [], max_lines=8, max_chars=160)
+                            lr_entry["serial_tail"] = _trim_serial_diag(
+                                lr.get("serial_tail") or [],
+                                max_lines=22 if idx == 0 else 4,
+                                max_chars=180,
+                            )
                     failed_apps = _compact_failed_apps(lr.get("apps"))
                     if failed_apps and not lr.get("application_test_success"):
                         lr_entry["apps_diag"] = failed_apps

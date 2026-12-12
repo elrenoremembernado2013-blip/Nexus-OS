@@ -96,7 +96,7 @@ case "${1:-}" in
     ;;
   browser)
     shift
-    for app in firefox chromium chromium-browser falkon x-www-browser; do
+    for app in firefox firefox-esr chromium chromium-browser falkon x-www-browser; do
       if has "$app"; then launch_app "$app" "$@"; fi
     done
     notify_missing_browser browser
@@ -162,7 +162,7 @@ case "${1:-}" in
     shift
     local_ui="${NEXUS_OFFLINE_UI:-/usr/local/share/nexus-os/ui/index.html}"
     target_url="file://${local_ui}#quantum"
-    for app in firefox chromium chromium-browser falkon x-www-browser; do
+    for app in firefox firefox-esr chromium chromium-browser falkon x-www-browser; do
       if has "$app"; then
         [[ -r "$local_ui" ]] || printf 'NEXUS launcher: warning: offline UI bundle not found at %s\n' "$local_ui" >&2
         launch_app "$app" "$target_url"

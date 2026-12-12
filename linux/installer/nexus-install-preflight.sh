@@ -20,7 +20,7 @@ Strictly read-only.
 Options:
   --json            Print JSON output (default)
   --summary         Print human-readable preflight summary instead of JSON
-  --edition NAME    Override detected edition (cinnamon | xfce | lite | lite-lxqt)
+  --edition NAME    Override detected edition (cinnamon | xfce | lite | lite-lxqt | lite-i386)
   --help, -h        Show this help message
 USAGE
 }
@@ -140,11 +140,13 @@ shim_present = any(safe_is_file(p) for p in (
     "/boot/efi/EFI/ubuntu/shimx64.efi",
     "/boot/efi/EFI/nexus/shimx64.efi",
     "/boot/efi/EFI/BOOT/BOOTX64.EFI",
+    "/boot/efi/EFI/BOOT/BOOTIA32.EFI",
 ))
 grub_efi_signed_present = any(safe_is_file(p) for p in (
     "/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed",
     "/boot/efi/EFI/ubuntu/grubx64.efi",
     "/boot/efi/EFI/nexus/grubx64.efi",
+    "/boot/efi/EFI/nexus/grubia32.efi",
 ))
 grub_pc_available = Path("/usr/lib/grub/i386-pc").is_dir()
 
@@ -332,7 +334,14 @@ os_prober_path = shutil.which("os-prober")
 cryptsetup_path = shutil.which("cryptsetup")
 lvm_path = shutil.which("lvm")
 dm_crypt_loaded = Path("/sys/module/dm_crypt").is_dir() or Path("/proc/crypto").is_file()
-live_session = Path("/rofs").is_dir() or Path("/cdrom/casper/filesystem.squashfs").is_file()
+live_session = any(Path(p).is_dir() for p in ("/rofs", "/run/live/rootfs", "/lib/live/mount/rootfs")) or any(
+    safe_is_file(p) for p in (
+        "/cdrom/casper/filesystem.squashfs",
+        "/cdrom/live/filesystem.squashfs",
+        "/run/live/medium/live/filesystem.squashfs",
+        "/lib/live/mount/medium/live/filesystem.squashfs",
+    )
+)
 
 required_tools = {
     "parted": shutil.which("parted") is not None,
@@ -354,7 +363,7 @@ eligible_disks_ge_10gib = [d for d in eligible_disks if (d.get("size_gib") or 0)
 
 edition_min_ram = 2048
 edition_rec_ram = 4096
-if edition == "lite":
+if edition in ("lite", "lite-i386"):
     edition_min_ram = 512
     edition_rec_ram = 1024
 elif edition == "lite-lxqt":
@@ -375,14 +384,15 @@ def add_warning(wid, severity, problem, why_it_matters, can_continue, recommende
     })
 
 
-if arch != "x86_64":
+allowed_arches = ("x86_64", "i686", "i586", "i486", "i386") if edition == "lite-i386" else ("x86_64",)
+if arch not in allowed_arches:
     add_warning(
         "unsupported_arch",
         "blocker",
         f"Unsupported CPU architecture ({arch}).",
-        "NEXUS OS ISOs, kernels, and signed EFI bootloaders target x86_64 (amd64) only.",
+        "Selected NEXUS OS edition does not match this CPU architecture.",
         False,
-        "Boot on an x86_64 PC or QEMU x86_64 virtual machine.",
+        "Boot on an x86_64 PC (or use NEXUS Lite 32-bit for pure 32-bit x86 hardware).",
     )
 
 if ram_total_mib is not None:

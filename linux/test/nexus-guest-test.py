@@ -69,7 +69,15 @@ def detect_edition():
 
 
 def detect_mode():
-    if Path("/rofs").is_dir() or Path("/cdrom/casper/filesystem.squashfs").is_file():
+    if (
+        Path("/rofs").is_dir()
+        or Path("/run/live/rootfs").is_dir()
+        or Path("/lib/live/mount/rootfs").is_dir()
+        or Path("/cdrom/casper/filesystem.squashfs").is_file()
+        or Path("/cdrom/live/filesystem.squashfs").is_file()
+        or Path("/run/live/medium/live/filesystem.squashfs").is_file()
+        or Path("/lib/live/mount/medium/live/filesystem.squashfs").is_file()
+    ):
         return "live"
     return "installed"
 
@@ -603,6 +611,23 @@ def safe_unmount(mount_point, retries=5, delay=0.5):
     return res_lazy.returncode == 0 or not Path(mp).is_mount()
 
 
+def mount_with_retry(device, mount_point, retries=5, delay=1.0):
+    dev = str(device)
+    mp = str(mount_point)
+    last_err = None
+    for attempt in range(max(1, retries)):
+        subprocess.run(["udevadm", "settle"], capture_output=True, check=False)
+        res = subprocess.run(["mount", dev, mp], capture_output=True, text=True)
+        if res.returncode == 0:
+            return
+        last_err = res
+        if attempt + 1 < retries:
+            time.sleep(delay)
+    raise RuntimeError(
+        f"Command '['mount', {dev!r}, {mp!r}]' returned non-zero exit status {last_err.returncode}: {(last_err.stderr or '').strip()}"
+    )
+
+
 def x11_resolution(sess):
     if not shutil.which("xdpyinfo"):
         return None
@@ -841,7 +866,7 @@ def verify_preinstalled_apps_and_launchers(sess, edition, ram_mib=0, boot_num=1,
     # 2. Verify nexus-launch-app --dry-run across all core edition categories
     launcher_bin = shutil.which("nexus-launch-app") or "/usr/local/bin/nexus-launch-app"
     core_cats = ["files", "terminal", "monitor", "settings", "store", "firstboot", "gaming", "security", "wallpaper", "performance", "compatibility"]
-    if edition in ("cinnamon", "xfce") or shutil.which("firefox") or shutil.which("falkon"):
+    if edition in ("cinnamon", "xfce") or shutil.which("firefox") or shutil.which("firefox-esr") or shutil.which("falkon"):
         core_cats.extend(["browser", "quantum"])
     launcher_failures = []
     if Path(launcher_bin).is_file():
@@ -1509,15 +1534,15 @@ def perform_install_and_stage_test_agent(edition, port_fd, port_file, sess, inst
             if luks_pw_file is not None:
                 luks_pw_file.unlink(missing_ok=True)
             crypt_opened_here = True
-            subprocess.run(["mount", "/dev/mapper/nexus_crypt", str(mnt)], check=True)
+            mount_with_retry("/dev/mapper/nexus_crypt", mnt)
             root_mounted_here = True
-            subprocess.run(["mount", "/dev/vda2", str(mnt / "boot")], check=True)
+            mount_with_retry("/dev/vda2", mnt / "boot")
             boot_mounted_here = True
         elif install_mode == "dualboot":
-            subprocess.run(["mount", "/dev/vda3", str(mnt)], check=True)
+            mount_with_retry("/dev/vda3", mnt)
             root_mounted_here = True
         else:
-            subprocess.run(["mount", "/dev/vda2", str(mnt)], check=True)
+            mount_with_retry("/dev/vda2", mnt)
             root_mounted_here = True
 
         installed_meta = read_installed_metadata(mnt)
@@ -1532,9 +1557,9 @@ def perform_install_and_stage_test_agent(edition, port_fd, port_file, sess, inst
         if effective_boot_mode == "uefi":
             if vda1_fstype != "vfat":
                 raise RuntimeError(f"UEFI mode expected vfat ESP on /dev/vda1, got {vda1_fstype or 'unformatted'}")
-            subprocess.run(["mount", "/dev/vda1", str(mnt / "boot" / "efi")], check=True)
+            mount_with_retry("/dev/vda1", mnt / "boot" / "efi")
             efi_mounted_here = True
-            efi_ok = (mnt / "boot/efi/EFI/BOOT/BOOTX64.EFI").is_file()
+            efi_ok = (mnt / "boot/efi/EFI/BOOT/BOOTX64.EFI").is_file() or (mnt / "boot/efi/EFI/BOOT/BOOTIA32.EFI").is_file()
             efi_dir_files = sorted(str(p.relative_to(mnt / "boot/efi")) for p in (mnt / "boot/efi").rglob("*") if p.is_file())
         else:
             # Legacy BIOS: never mount bios_grub (/dev/vda1) as /boot/efi
@@ -2379,8 +2404,13 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num, agent_ctx=None):
             "extra_partition_preserved": extra_part_preserved,
             "dualboot_efi_preserved": dualboot_efi_preserved,
             "dualboot_os_part_preserved": dualboot_os_part_preserved,
-            "live_iso_absent": not Path("/rofs").exists() and not Path("/cdrom/casper/filesystem.squashfs").exists(),
-            "efi_boot_ok": Path("/boot/efi/EFI/BOOT/BOOTX64.EFI").is_file(),
+            "live_iso_absent": (
+                not Path("/rofs").exists()
+                and not Path("/run/live/medium/live/filesystem.squashfs").exists()
+                and not Path("/lib/live/mount/medium/live/filesystem.squashfs").exists()
+                and not Path("/cdrom/casper/filesystem.squashfs").exists()
+            ),
+            "efi_boot_ok": Path("/boot/efi/EFI/BOOT/BOOTX64.EFI").is_file() or Path("/boot/efi/EFI/BOOT/BOOTIA32.EFI").is_file(),
             "grub_cfg_ok": Path("/boot/grub/grub.cfg").is_file(),
             "installed_meta_ok": Path("/etc/nexus-installed.json").is_file(),
             "mint_user_absent": not Path("/home/mint").exists(),

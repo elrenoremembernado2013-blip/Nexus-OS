@@ -24,7 +24,7 @@ Prepares and builds a Linux Mint 22.3 based NEXUS OS live ISO under
 build/iso/out/ from a verified Mint ISO (scripts/download-linux-mint.sh).
 
 Options:
-  --edition NAME  cinnamon | standard | xfce | lite | lite-lxqt (default: xfce unless NEXUS_EDITION set)
+  --edition NAME  cinnamon | standard | xfce | lite | lite-lxqt | lite-i386 (default: xfce unless NEXUS_EDITION set)
   --check         Check host build prerequisites and exit
   --dry-run       Validate configuration and print exact build steps without root or tools
   --with-gaming   Include gaming packages (Standard/Xfce only)
@@ -44,6 +44,13 @@ while (($#)); do
     *) printf 'Unknown option: %s\n' "$1" >&2; usage >&2; exit 2 ;;
   esac
 done
+
+if [[ "$EDITION" == "lite-i386" ]]; then
+  delegate_args=()
+  [[ "$CHECK_ONLY" == true ]] && delegate_args+=(--check)
+  [[ "$DRY_RUN" == true ]] && delegate_args+=(--dry-run)
+  exec bash "$SCRIPT_DIR/build-nexus-i386-iso.sh" "${delegate_args[@]}"
+fi
 
 case "$EDITION" in
   standard|cinnamon)
@@ -75,7 +82,7 @@ case "$EDITION" in
     default_work="work-lite-lxqt"
     ;;
   *)
-    printf 'Unsupported --edition: %s (expected cinnamon, standard, xfce, lite, or lite-lxqt)\n' "$EDITION" >&2
+    printf 'Unsupported --edition: %s (expected cinnamon, standard, xfce, lite, lite-lxqt, or lite-i386)\n' "$EDITION" >&2
     exit 2
     ;;
 esac
@@ -291,12 +298,77 @@ chroot "$squash_root" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin \
   apt-get clean
 rm -rf -- "$squash_root/tmp/nexus-repo"
 
+ia32_efi_built=""
+if [[ -d "$squash_root/usr/lib/grub/i386-efi" && -x "$squash_root/usr/bin/grub-mkimage" ]]; then
+  CURRENT_STAGE="build-ia32-efi"
+  cat > "$squash_root/tmp/early-grub-ia32.cfg" <<'EARLY'
+search --no-floppy --file --set=root /.disk/info
+set prefix=($root)/boot/grub
+configfile ($root)/boot/grub/grub.cfg
+EARLY
+  chroot "$squash_root" /usr/bin/grub-mkimage \
+    -O i386-efi \
+    -p /boot/grub \
+    -c /tmp/early-grub-ia32.cfg \
+    -o /tmp/bootia32.efi \
+    part_gpt part_msdos fat iso9660 ext2 linux normal configfile search search_fs_file search_fs_uuid search_label ls cat echo test all_video efi_gop efi_uga
+  rm -f -- "$squash_root/tmp/early-grub-ia32.cfg"
+  ia32_efi_built="$WORK_DIR/bootia32.efi"
+  mv -f -- "$squash_root/tmp/bootia32.efi" "$ia32_efi_built"
+fi
+
 CURRENT_STAGE="unmount-chroot"
 cleanup
 mounted_chroot=false
 
 CURRENT_STAGE="apply-iso-branding"
 bash "$BRANDING_SCRIPT" --iso-root "$iso_root" --squash-root "$squash_root" --edition "$out_slug"
+
+efi_img=""
+for cand in "boot/grub/efi.img" "efi.img"; do
+  if [[ -f "$iso_root/$cand" ]]; then
+    efi_img="$cand"
+    break
+  fi
+done
+
+if [[ -n "$ia32_efi_built" && -r "$ia32_efi_built" ]]; then
+  CURRENT_STAGE="stage-ia32-efi"
+  existing_iso_boot="$(find "$iso_root" -maxdepth 3 -type d -ipath '*/efi/boot' | head -n 1 || true)"
+  if [[ -n "$existing_iso_boot" ]]; then
+    if [[ -f "$existing_iso_boot/BOOTX64.EFI" ]]; then
+      cp -f -- "$ia32_efi_built" "$existing_iso_boot/BOOTIA32.EFI"
+    else
+      cp -f -- "$ia32_efi_built" "$existing_iso_boot/bootia32.efi"
+    fi
+  else
+    mkdir -p -- "$iso_root/EFI/BOOT"
+    cp -f -- "$ia32_efi_built" "$iso_root/EFI/BOOT/BOOTIA32.EFI"
+  fi
+  if [[ -n "$efi_img" ]] && command -v mcopy >/dev/null 2>&1 && command -v mkfs.vfat >/dev/null 2>&1; then
+    efi_stage="$WORK_DIR/efi-stage"
+    rm -rf -- "$efi_stage"
+    mkdir -p -- "$efi_stage"
+    mcopy -s -n -i "$iso_root/$efi_img" ::/* "$efi_stage/" >/dev/null 2>&1 || true
+    chmod -R u+w "$efi_stage" 2>/dev/null || true
+    existing_img_boot="$(find "$efi_stage" -maxdepth 3 -type d -ipath '*/efi/boot' | head -n 1 || true)"
+    if [[ -n "$existing_img_boot" ]]; then
+      if [[ -f "$existing_img_boot/BOOTX64.EFI" ]]; then
+        cp -f -- "$ia32_efi_built" "$existing_img_boot/BOOTIA32.EFI"
+      else
+        cp -f -- "$ia32_efi_built" "$existing_img_boot/bootia32.efi"
+      fi
+    else
+      mkdir -p -- "$efi_stage/EFI/BOOT"
+      cp -f -- "$ia32_efi_built" "$efi_stage/EFI/BOOT/BOOTIA32.EFI"
+    fi
+    dd if=/dev/zero of="$iso_root/$efi_img" bs=1M count=16 status=none
+    mkfs.vfat -F 16 "$iso_root/$efi_img" >/dev/null
+    mcopy -o -s -i "$iso_root/$efi_img" "$efi_stage"/* ::/
+    rm -rf -- "$efi_stage"
+  fi
+  rm -f -- "$ia32_efi_built"
+fi
 
 CURRENT_STAGE="mksquashfs"
 rm -f -- "$iso_root/casper/filesystem.squashfs"
@@ -309,14 +381,6 @@ CURRENT_STAGE="md5sum-manifest"
   rm -f md5sum.txt
   find . -type f ! -path './isolinux/*' ! -path './boot/grub/*' -print0 | xargs -0 md5sum > md5sum.txt
 )
-
-efi_img=""
-for cand in "boot/grub/efi.img" "efi.img"; do
-  if [[ -f "$iso_root/$cand" ]]; then
-    efi_img="$cand"
-    break
-  fi
-done
 
 mkisofs_args=(
   -iso-level 3

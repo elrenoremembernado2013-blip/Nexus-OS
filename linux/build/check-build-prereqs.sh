@@ -20,7 +20,7 @@ Reports whether this host has the Linux ISO remastering tools, verified base
 Linux Mint 22.3 ISO, and free disk space needed by build-nexus-iso.sh.
 
 Options:
-  --edition NAME  xfce | cinnamon | lite | lite-lxqt (default: xfce)
+  --edition NAME  xfce | cinnamon | lite | lite-lxqt | lite-i386 (default: xfce)
   --strict        Exit non-zero if any ISO build prerequisite is missing
   --help, -h      Show this help message
 USAGE
@@ -39,12 +39,16 @@ if [[ -z "$BASE_ISO" ]]; then
   case "$EDITION" in
     cinnamon|standard) BASE_ISO="$DOWNLOAD_DIR/linuxmint-22.3-cinnamon-64bit.iso" ;;
     xfce|lite|lite-lxqt) BASE_ISO="$DOWNLOAD_DIR/linuxmint-22.3-xfce-64bit.iso" ;;
+    lite-i386) BASE_ISO="" ;;
     *) printf 'Unsupported --edition: %s\n' "$EDITION" >&2; exit 2 ;;
   esac
 fi
 
 missing=()
 required_tools=(bash gpg sha256sum xorriso unsquashfs mksquashfs chroot mount umount)
+if [[ "$EDITION" == "lite-i386" ]]; then
+  required_tools=(bash gpg sha256sum xorriso mksquashfs chroot mount umount debootstrap mkfs.vfat mcopy)
+fi
 
 echo "NEXUS OS ISO Build Prerequisite Report (edition=$EDITION)"
 echo "Host OS: $(uname -s) $(uname -m)"
@@ -58,7 +62,9 @@ for tool in "${required_tools[@]}"; do
   fi
 done
 
-if [[ -r "$BASE_ISO" ]]; then
+if [[ "$EDITION" == "lite-i386" ]]; then
+  printf '  [OK]      base OS: Debian 12 bookworm i386 (debootstrap)\n'
+elif [[ -r "$BASE_ISO" ]]; then
   printf '  [OK]      base ISO: %s\n' "$BASE_ISO"
 else
   printf '  [MISSING] base ISO: %s (run bash scripts/download-linux-mint.sh)\n' "$BASE_ISO"
