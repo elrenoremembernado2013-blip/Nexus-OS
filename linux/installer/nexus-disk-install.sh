@@ -610,6 +610,7 @@ XKBOPTIONS=""
 BACKSPACE="guess"
 KEYB
 printf 'KEYMAP=%s\n' "$KEYMAP_NEW" > "$TARGET/etc/vconsole.conf"
+chroot "$TARGET" sh -c 'command -v setupcon >/dev/null 2>&1 && setupcon --save-only >/dev/null 2>&1 || true'
 if [[ -f "$TARGET/usr/share/zoneinfo/$TIMEZONE_NEW" ]]; then
   ln -sf "/usr/share/zoneinfo/$TIMEZONE_NEW" "$TARGET/etc/localtime"
   printf '%s\n' "$TIMEZONE_NEW" > "$TARGET/etc/timezone"

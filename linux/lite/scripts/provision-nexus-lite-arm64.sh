@@ -344,6 +344,17 @@ META
   fi
 
   bash "$REPO_ROOT/linux/branding/plymouth/install-nexus-plymouth.sh" --edition lite-arm64 --no-initramfs
+  if command -v setupcon >/dev/null 2>&1; then
+    setupcon --save-only >/dev/null 2>&1 || true
+  fi
+  install -d -m 0755 /etc/systemd/system/console-setup.service.d
+  cat > /etc/systemd/system/console-setup.service.d/nexus-before-plymouth.conf <<'EOF'
+[Unit]
+Before=plymouth-start.service display-manager.service
+
+[Service]
+ExecCondition=/bin/sh -c '! plymouth --ping 2>/dev/null'
+EOF
   update-initramfs -u -k all
 fi
 
