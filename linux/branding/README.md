@@ -1,6 +1,6 @@
 # NEXUS OS Branding & Launcher Layer
 
-Files in this directory supply additive NEXUS branding, unified app launching, and desktop entries for all four Linux Mint 22.3-based editions (**Cinnamon**, **Xfce**, **Lite LXQt**, and **Lite Openbox**). They do not overwrite `/etc/os-release` or replace Mint core packages:
+Files in this directory supply additive NEXUS branding, unified app launching, and desktop entries for all **6 NEXUS OS editions**: the four Linux Mint 22.3 (`x86_64`) editions (**Cinnamon**, **Xfce**, **Lite LXQt**, and **Lite Openbox**) plus the two Debian 12 (`bookworm`) editions (**Lite 32-bit `lite-i386`** and **Lite ARM64 `lite-arm64`**). They do not overwrite `/etc/os-release` or replace base core packages:
 
 - `nexus-logo.svg`: vector emblem installed to `/usr/local/share/nexus-os/branding/nexus-logo.svg`.
 - `nexus-firstboot.desktop`: desktop-session autostart entry pointing to `/usr/local/bin/nexus-firstboot`.

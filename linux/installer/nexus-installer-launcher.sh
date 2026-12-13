@@ -23,7 +23,7 @@ usage() {
 Usage: bash linux/installer/nexus-installer-launcher.sh [OPTIONS]
 
 Validates system readiness for installing NEXUS OS via Linux Mint's Ubiquity
-installer (or `nexus-lite-wizard` on `lite-i386` and < 850 MiB systems).
+installer (or `nexus-lite-wizard` on `lite-i386`, `lite-arm64`, and < 850 MiB systems).
 
 Options:
   --check           Run hardware/firmware/Ubiquity preflight and exit

@@ -48,7 +48,7 @@ nexus-hw-qualify --run-test battery --confirm-test battery --export ~/nexus-hw-r
 
 ## 2. Physical-GPU Browser Qualification (`nexus-browser-qualify`)
 
-QEMU/OVMF tests run under `bochs-drm` + Mesa `llvmpipe` software rendering and **do not** measure physical GPU acceleration. On a physical machine booted into any of the four editions (`cinnamon`, `xfce`, `lite`, `lite-lxqt`), install optional `falkon` and/or `firefox` and run:
+QEMU/OVMF tests run under `bochs-drm` + Mesa `llvmpipe` software rendering and **do not** measure physical GPU acceleration. On a physical machine booted into any of the 6 editions (`cinnamon`, `xfce`, `lite`, `lite-lxqt`, `lite-i386`, `lite-arm64`), install optional `falkon` and/or `firefox` (`firefox-esr` on Debian editions) and run:
 
 ```bash
 nexus-browser-qualify --dry-run

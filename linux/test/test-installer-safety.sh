@@ -169,7 +169,8 @@ assert not re.search(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F
 d = json.loads(raw)
 assert d["read_only"] is True
 assert "efi_paths" in d and "fstab_issues" in d
-print("PASS [recovery] read-only diagnosis & UUID redaction verified")
+assert "boot_aa64" in d["efi_paths"] and "debian_grub" in d["efi_paths"]
+print("PASS [recovery] read-only diagnosis, multi-arch EFI paths, & UUID redaction verified")
 '
 for topic in all backup grub fsck luks packages dualboot; do
   bash "$RECOVERY" --guide "$topic" >/dev/null
@@ -179,13 +180,22 @@ fsck_out="$(bash "$RECOVERY" --fsck-dry-run --partition /dev/vda2 --dry-run)"
 grep -Fq 'fsck -n /dev/vda2' <<< "$fsck_out"
 echo "PASS [recovery] guides & --fsck-dry-run confirmation guard verified"
 
-# 5. All 4 editions provisioner dry-runs include nexus-recovery + RECOVERY_AND_BOOT.md
+# 4b. Guided wizard & Lite wrapper dry-run checks (ARM64 UEFI-only + LUKS2 support)
+wiz_arm64="$(bash "$REPO_ROOT/linux/installer/nexus-lite-wizard.sh" --edition lite-arm64 --dry-run)"
+grep -Fq 'arm64_uefi_only=true' <<< "$wiz_arm64"
+grep -Fq 'optional LUKS2 encryption' <<< "$wiz_arm64"
+bash "$REPO_ROOT/linux/lite/nexus-lite-install.sh" --edition lite-arm64 --dry-run >/dev/null
+echo "PASS [wizard] nexus-lite-wizard (ARM64 UEFI-only + LUKS2) & nexus-lite-install verified"
+
+# 5. All edition provisioner dry-runs include nexus-recovery + RECOVERY_AND_BOOT.md
 for prov in \
   "$REPO_ROOT/linux/mint/provision-nexus-guest.sh" \
   "$REPO_ROOT/linux/lite/provision-nexus-lite.sh" \
-  "$REPO_ROOT/linux/lite/scripts/provision-nexus-lite-lxqt.sh"; do
+  "$REPO_ROOT/linux/lite/scripts/provision-nexus-lite-lxqt.sh" \
+  "$REPO_ROOT/linux/lite/scripts/provision-nexus-lite-i386.sh" \
+  "$REPO_ROOT/linux/lite/scripts/provision-nexus-lite-arm64.sh"; do
   p_out="$(bash "$prov" --dry-run)"
   grep -Fq 'nexus-recovery' <<< "$p_out"
   grep -Fq 'RECOVERY_AND_BOOT.md' <<< "$p_out"
 done
-echo "PASS [provisioners] nexus-recovery and RECOVERY_AND_BOOT.md staged across all edition provisioners"
+echo "PASS [provisioners] nexus-recovery and RECOVERY_AND_BOOT.md staged across all 6-edition provisioners"

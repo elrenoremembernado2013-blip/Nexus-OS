@@ -46,7 +46,7 @@ gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
 ```
 
-Write to a USB drive using Linux Mint's **USB Image Writer** (`mintstick -m iso`) or `dd` after confirming the target device with `lsblk`:
+Write to a removable USB drive using `nexus-usb-flash --flash --iso <iso> --device /dev/sdX --sha256 <sha_or_SHA256SUMS> --yes-erase-usb`, Linux Mint's **USB Image Writer** (`mintstick -m iso`), or `dd` after confirming the target device with `lsblk`:
 
 ```sh
 sudo dd if=nexus-os-22.3-xfce-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync
@@ -64,6 +64,8 @@ bash linux/build/validate-packages.sh linux/config/mint-packages.list
 bash linux/build/validate-packages.sh linux/config/cinnamon-packages.list
 bash linux/build/validate-packages.sh linux/lite/manifests/lite-openbox-packages.list
 bash linux/build/validate-packages.sh linux/lite/manifests/lite-lxqt-packages.list
+bash linux/build/validate-packages.sh linux/lite/manifests/lite-i386-packages.list
+bash linux/build/validate-packages.sh linux/lite/manifests/lite-arm64-packages.list
 ```
 
 ---
@@ -73,8 +75,8 @@ bash linux/build/validate-packages.sh linux/lite/manifests/lite-lxqt-packages.li
 - [ ] `npm run check:prototype` and `npm test` pass (`scripts/check-foundation.sh` + ShellCheck + `desktop-file-validate`)
 - [ ] `bash linux/test/test-installer-safety.sh` passes
 - [ ] `bash linux/security/nexus-security-audit.sh --repo-only --repo . --strict` passes with `0` failures
-- [ ] `iso-and-qemu-validation.yml` matrix passes across `cinnamon`, `xfce`, `lite-lxqt`, and `lite`
+- [ ] `iso-and-qemu-validation.yml` matrix passes across all 6 editions (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, `lite-i386`, `lite-arm64`)
 - [ ] `verify-nexus-iso.sh` confirms zero test-harness artifacts in initramfs/squashfs
 - [ ] `prepare-release.sh` generated `SHA256SUMS` and `nexus-release-manifest.json`
 - [ ] `SHA256SUMS.asc` signed by maintainer key (or release explicitly marked `unsigned` for dev/testing)
-- [ ] Known issues and hardware compatibility gaps updated in `docs/RELEASE_READINESS_REPORT.md`
+- [ ] Known issues and hardware compatibility gaps updated in `docs/RELEASE_DASHBOARD.md` and `docs/RELEASE_READINESS_REPORT.md`

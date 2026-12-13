@@ -362,14 +362,16 @@
         ? {
             arch: String(pre.data?.arch || "x86_64").toLowerCase(),
             ramMib: Number(hw?.ram_total_mib) || 2048,
-            firmware: String(pre.data?.firmware || "").toLowerCase().includes("bios") ? "bios" : "uefi-x64"
+            firmware: (String(pre.data?.arch || "").toLowerCase().includes("aarch64") || String(pre.data?.arch || "").toLowerCase().includes("arm64"))
+              ? "uefi-arm64"
+              : (String(pre.data?.firmware || "").toLowerCase().includes("bios") ? "bios" : "uefi-x64")
           }
         : advisorInput;
       const rec = recommendEdition(liveSpec);
 
       const advisorCard = node("article", "content-card");
       advisorCard.append(
-        node("h3", "", "5-Edition Hardware Recommender"),
+        node("h3", "", "6-Edition Hardware Recommender"),
         node(
           "p",
           "settings-hint",
@@ -459,6 +461,10 @@
         node("pre", "note-area", `# 1. Verify ISO checksum\nnexus-usb-flash --verify-iso --iso ~/Downloads/${chosen.iso} --sha256 ~/Downloads/SHA256SUMS\n\n# 2. List removable USB drives safely\nnexus-usb-flash --list-usb\n\n# 3. Preview flash plan (no writes)\nnexus-usb-flash --flash --iso ~/Downloads/${chosen.iso} --device /dev/sdX --dry-run\n\n# 4. Flash to removable USB drive\nsudo nexus-usb-flash --flash --iso ~/Downloads/${chosen.iso} --device /dev/sdX --yes-erase-usb`)
       );
 
+      const copyCmdBtn = node("button", "action-button secondary-button", "Copy Flash Command");
+      copyCmdBtn.type = "button";
+      copyCmdBtn.dataset.welcomeAction = "copy-flash-cmd";
+
       const bridgeRow = node("div", "");
       bridgeRow.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-top:10px";
       const scanUsbBtn = node("button", "action-button secondary-button", "Scan Removable USB Drives");
@@ -477,7 +483,7 @@
       verifyBtn.type = "button";
       verifyBtn.dataset.welcomeAction = "verify-iso";
       verifyBtn.disabled = !pre.available;
-      bridgeRow.append(scanUsbBtn, isoPathInput, verifyBtn);
+      bridgeRow.append(scanUsbBtn, isoPathInput, verifyBtn, copyCmdBtn);
       usbCard.append(bridgeRow);
 
       if (usbScanResult) {
@@ -582,6 +588,13 @@
           selectedEditionId = matched.edition.id;
           draw();
           setStatus(`Matched best edition: ${matched.edition.label}`);
+          return;
+        }
+        if (wAct === "copy-flash-cmd") {
+          const chosen = EDITIONS.find(e => e.id === selectedEditionId) || EDITIONS[0];
+          const cmd = `sudo nexus-usb-flash --flash --iso ~/Downloads/${chosen.iso} --device /dev/sdX --sha256 ~/Downloads/SHA256SUMS --yes-erase-usb`;
+          navigator?.clipboard?.writeText?.(cmd).catch(() => {});
+          setStatus(`Copied flash command for ${chosen.iso} to clipboard.`);
           return;
         }
         if (wAct === "scan-usb") {

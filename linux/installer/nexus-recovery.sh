@@ -91,11 +91,18 @@ TXT
       sudo mount /dev/sdX2 /mnt
       sudo mount /dev/sdX1 /mnt/boot/efi
       for d in dev dev/pts proc sys run; do sudo mount --bind "/$d" "/mnt/$d"; done
-  - Reinstall UEFI GRUB and refresh signed Secure Boot chain + menu:
+  - Reinstall UEFI GRUB for your architecture and refresh boot menu:
+      # 64-bit x86_64 PCs (cinnamon / xfce / lite-lxqt / lite):
       sudo chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=nexus --recheck
+      # 32-bit IA32 UEFI tablets/mini-PCs (lite-i386 / Bay Trail):
+      # sudo chroot /mnt grub-install --target=i386-efi --efi-directory=/boot/efi --bootloader-id=nexus --recheck --no-nvram
+      # 64-bit ARM64 UEFI systems (lite-arm64):
+      # sudo chroot /mnt grub-install --target=arm64-efi --efi-directory=/boot/efi --bootloader-id=nexus --recheck --no-nvram
       sudo chroot /mnt update-grub
-  - If Secure Boot is enabled, verify /boot/efi/EFI/ubuntu/{shimx64.efi,grubx64.efi,grub.cfg}
-    and /boot/efi/EFI/BOOT/BOOTX64.EFI exist.
+  - Verify the fallback EFI binary exists on your ESP:
+      * x86_64: /boot/efi/EFI/BOOT/BOOTX64.EFI (+ /boot/efi/EFI/ubuntu/{shimx64.efi,grubx64.efi,grub.cfg} for Secure Boot)
+      * IA32 (32-bit UEFI): /boot/efi/EFI/BOOT/BOOTIA32.EFI (+ /boot/efi/EFI/debian/ or /boot/efi/EFI/nexus/)
+      * ARM64 UEFI: /boot/efi/EFI/BOOT/BOOTAA64.EFI (+ /boot/efi/EFI/debian/ or /boot/efi/EFI/nexus/)
 TXT
   fi
 
@@ -315,10 +322,27 @@ if uefi_active and Path("/sys/firmware/efi/efivars").is_dir():
 efi_paths = {
     "boot_x64": safe_is_file("/boot/efi/EFI/BOOT/BOOTX64.EFI"),
     "boot_ia32": safe_is_file("/boot/efi/EFI/BOOT/BOOTIA32.EFI"),
+    "boot_aa64": safe_is_file("/boot/efi/EFI/BOOT/BOOTAA64.EFI"),
     "ubuntu_shim": safe_is_file("/boot/efi/EFI/ubuntu/shimx64.efi"),
     "ubuntu_grub": safe_is_file("/boot/efi/EFI/ubuntu/grubx64.efi"),
     "ubuntu_grub_cfg": safe_is_file("/boot/efi/EFI/ubuntu/grub.cfg"),
-    "nexus_grub": safe_is_file("/boot/efi/EFI/nexus/grubx64.efi") or safe_is_file("/boot/efi/EFI/nexus/grubia32.efi"),
+    "debian_grub": any(
+        safe_is_file(p)
+        for p in (
+            "/boot/efi/EFI/debian/grubx64.efi",
+            "/boot/efi/EFI/debian/grubia32.efi",
+            "/boot/efi/EFI/debian/grubaa64.efi",
+        )
+    ),
+    "debian_grub_cfg": safe_is_file("/boot/efi/EFI/debian/grub.cfg"),
+    "nexus_grub": any(
+        safe_is_file(p)
+        for p in (
+            "/boot/efi/EFI/nexus/grubx64.efi",
+            "/boot/efi/EFI/nexus/grubia32.efi",
+            "/boot/efi/EFI/nexus/grubaa64.efi",
+        )
+    ),
     "nexus_grub_cfg": safe_is_file("/boot/efi/EFI/nexus/grub.cfg"),
 }
 

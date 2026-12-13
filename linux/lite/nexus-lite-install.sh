@@ -17,7 +17,7 @@ detect_lite_edition() {
     ed="$(awk -F= '/^NEXUS_EDITION=/{gsub(/["'"'"']/, "", $2); print tolower($2)}' "$rel" 2>/dev/null || true)"
   fi
   case "$ed" in
-    lite|lite-lxqt) printf '%s\n' "$ed" ;;
+    lite|lite-lxqt|lite-i386|lite-arm64) printf '%s\n' "$ed" ;;
     *) printf 'lite\n' ;;
   esac
 }
@@ -54,7 +54,7 @@ Detects active edition from /etc/nexus-os-release unless --edition is passed.
 
 Options:
   --dry-run          Preview installation steps without modifying disks
-  --edition NAME     Explicitly choose lite | lite-lxqt
+  --edition NAME     Explicitly choose lite | lite-lxqt | lite-i386 | lite-arm64
   --disk DEV ...     Forward installation flags directly to nexus-disk-install
   --help, -h         Show this help message
 USAGE

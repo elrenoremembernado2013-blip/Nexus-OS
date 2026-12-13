@@ -220,6 +220,8 @@ if secure_boot == "unavailable" and shutil.which("mokutil"):
 shim_paths = [
     p for p in (
         "/boot/efi/EFI/BOOT/BOOTX64.EFI",
+        "/boot/efi/EFI/BOOT/BOOTIA32.EFI",
+        "/boot/efi/EFI/BOOT/BOOTAA64.EFI",
         "/boot/efi/EFI/ubuntu/shimx64.efi",
         "/boot/efi/EFI/nexus/shimx64.efi",
         "/usr/lib/shim/shimx64.efi.signed",
@@ -228,7 +230,12 @@ shim_paths = [
 grub_signed_paths = [
     p for p in (
         "/boot/efi/EFI/ubuntu/grubx64.efi",
+        "/boot/efi/EFI/debian/grubx64.efi",
+        "/boot/efi/EFI/debian/grubia32.efi",
+        "/boot/efi/EFI/debian/grubaa64.efi",
         "/boot/efi/EFI/nexus/grubx64.efi",
+        "/boot/efi/EFI/nexus/grubia32.efi",
+        "/boot/efi/EFI/nexus/grubaa64.efi",
         "/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed",
     ) if safe_is_file(p)
 ]

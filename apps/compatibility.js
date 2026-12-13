@@ -98,7 +98,7 @@
       tested: "Estimated",
       arch: ["x86_64"],
       limitations: "Relies on Windows raw USB block-device drivers unavailable in Wine.",
-      guidance: "Use Linux Mint USB Image Writer (mintstick) or BalenaEtcher AppImage.",
+      guidance: "Use NEXUS USB Flasher (nexus-usb-flash or Welcome -> Editions & USB Flash Hub), Linux Mint USB Image Writer (mintstick), or BalenaEtcher AppImage.",
     },
     {
       id: "fdroid-android",

@@ -141,12 +141,19 @@ shim_present = any(safe_is_file(p) for p in (
     "/boot/efi/EFI/nexus/shimx64.efi",
     "/boot/efi/EFI/BOOT/BOOTX64.EFI",
     "/boot/efi/EFI/BOOT/BOOTIA32.EFI",
+    "/boot/efi/EFI/BOOT/BOOTAA64.EFI",
 ))
 grub_efi_signed_present = any(safe_is_file(p) for p in (
     "/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed",
+    "/usr/lib/grub/arm64-efi/modinfo.sh",
+    "/usr/lib/grub/i386-efi/modinfo.sh",
     "/boot/efi/EFI/ubuntu/grubx64.efi",
+    "/boot/efi/EFI/debian/grubx64.efi",
+    "/boot/efi/EFI/debian/grubia32.efi",
+    "/boot/efi/EFI/debian/grubaa64.efi",
     "/boot/efi/EFI/nexus/grubx64.efi",
     "/boot/efi/EFI/nexus/grubia32.efi",
+    "/boot/efi/EFI/nexus/grubaa64.efi",
 ))
 grub_pc_available = Path("/usr/lib/grub/i386-pc").is_dir()
 
@@ -154,9 +161,12 @@ cpu = "unavailable"
 cpuinfo = read_text(Path("/proc/cpuinfo"))
 if cpuinfo:
     for line in cpuinfo.splitlines():
-        if line.lower().startswith("model name"):
-            cpu = line.split(":", 1)[1].strip()
-            break
+        low = line.lower()
+        if low.startswith(("model name", "hardware", "processor")):
+            cand = line.split(":", 1)[1].strip()
+            if cand and not cand.isdigit():
+                cpu = cand
+                break
 
 ram_total_mib = None
 ram_available_mib = None

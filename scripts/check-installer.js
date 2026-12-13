@@ -151,9 +151,11 @@ function mountWelcome(app) {
 
   root.dispatch("click", { target: tabs[1] });
   const edText = collectText(panel);
-  assert.ok(edText.includes("5-Edition Hardware Recommender"));
+  assert.ok(edText.includes("6-Edition Hardware Recommender"));
   assert.ok(edText.includes("NEXUS Lite 32-bit"));
+  assert.ok(edText.includes("NEXUS Lite ARM64"));
   assert.ok(edText.includes("nexus-os-22.3-cinnamon-amd64.iso"));
+  assert.ok(edText.includes("Copy Flash Command"));
 
   root.dispatch("click", { target: tabs[2] });
   const text = collectText(panel);

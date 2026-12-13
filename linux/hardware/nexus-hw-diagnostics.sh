@@ -282,7 +282,21 @@ if shutil.which("apt"):
 boot_recovery = {
     "uefi_active": Path("/sys/firmware/efi").is_dir(),
     "secure_boot_state": (inv.get("secure_boot_chain") or {}).get("secure_boot_state", "unavailable"),
-    "efi_grub_present": any(safe_is_file(p) for p in ("/boot/efi/EFI/ubuntu/grubx64.efi", "/boot/efi/EFI/nexus/grubx64.efi", "/boot/efi/EFI/BOOT/BOOTX64.EFI")),
+    "efi_grub_present": any(
+        safe_is_file(p)
+        for p in (
+            "/boot/efi/EFI/ubuntu/grubx64.efi",
+            "/boot/efi/EFI/debian/grubx64.efi",
+            "/boot/efi/EFI/debian/grubia32.efi",
+            "/boot/efi/EFI/debian/grubaa64.efi",
+            "/boot/efi/EFI/nexus/grubx64.efi",
+            "/boot/efi/EFI/nexus/grubia32.efi",
+            "/boot/efi/EFI/nexus/grubaa64.efi",
+            "/boot/efi/EFI/BOOT/BOOTX64.EFI",
+            "/boot/efi/EFI/BOOT/BOOTIA32.EFI",
+            "/boot/efi/EFI/BOOT/BOOTAA64.EFI",
+        )
+    ),
     "fstab_readable": safe_is_file("/etc/fstab"),
     "recovery_tool_available": safe_is_file("/usr/local/bin/nexus-recovery") or safe_is_file("linux/installer/nexus-recovery.sh"),
 }
