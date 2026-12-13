@@ -101,7 +101,7 @@ Full 64-bit NEXUS OS editions (`cinnamon` and `xfce`) provide integrated tooling
 | **Android** | `.apk`, ADB USB/Wi-Fi | `adb` (Android Debug Bridge), `weston` (nested Wayland on X11) | Optional Waydroid LXC container (`nexus-compat-cli install-runtime waydroid`, requires 3.5+ GiB RAM & `binder_linux`); Google Play Services / Play Integrity are **not** bundled |
 | **Apple (macOS / iOS)** | iPhone/iPad USB, `.heic`/`.heif`, HFS+, Intel Mac hardware | `libimobiledevice-utils` + `ifuse` (iOS USB file mount), `heif-gdk-pixbuf` (HEIC photos), `hfsprogs` (macOS HFS+ volumes), Intel Mac dual-UEFI (`BOOTX64.EFI` + `BOOTIA32.EFI`) | **Direct execution of `.dmg`, `.pkg`, `.app`, and `.ipa` binaries is Unsupported** on Linux (Darwin Mach-O ABI, FairPlay DRM, Apple licensing); Compatibility Centre directs users to iCloud/Apple Web Apps or native Linux equivalents |
 
-*(Lite editions — `lite`, `lite-lxqt`, and `lite-i386` — intentionally omit `wine`, `weston`, and `waydroid` from default ISO manifests to keep memory footprints around `228–273 MiB`, while preserving `nexus-compat-cli` for hardware/binary inspection and optional on-demand runtime installation.)*
+*(Lite editions — `lite`, `lite-lxqt`, `lite-i386`, and `lite-arm64` — intentionally omit `wine`, `weston`, and `waydroid` from default ISO manifests to keep memory footprints around `140–273 MiB`, while preserving `nexus-compat-cli` for hardware/binary inspection and optional on-demand runtime installation.)*
 
 ---
 
@@ -124,7 +124,10 @@ Full 64-bit NEXUS OS editions (`cinnamon` and `xfce`) provide integrated tooling
    - **Falkon:** Fastest cold launch (`0.65–1.24s`) and lowest 6-tab RAM delta at 1024 MiB (`154.7 MiB` LXQt / `175.3 MiB` Openbox).
    - **Firefox / Firefox ESR:** Full web compatibility across modern web apps on `1024+ MiB` systems (`334–355 MiB` 6-tab delta on 64-bit).
 
-See [Standard vs. Lite Editions](docs/STANDARD_VS_LITE_EDITIONS.md), [NEXUS Lite](docs/NEXUS_LITE.md), [ISO Build Guide](docs/ISO_BUILD.md), [Hardware Compatibility](docs/HARDWARE_COMPATIBILITY.md), and [Phase 23 Validation](docs/PHASE_23_BOOTABLE_ISO_VALIDATION.md) for deep dives.
+5. **6-Edition Plymouth Boot Splash Themes (`linux/branding/plymouth/`):**
+   - Each NEXUS OS edition ships its own dedicated Plymouth theme (`nexus-horizon-dawn` for `cinnamon`, `nexus-single-stroke` for `xfce`, `nexus-obsidian-prism` for `lite-lxqt`, `nexus-lite-telemetry` for `lite`, `nexus-amber-phosphor` for `lite-i386`, and `nexus-silicon-pulse` for `lite-arm64`) with weighted `0%–100%` boot progress and LUKS2 unlock prompts installed via `install-nexus-plymouth.sh`.
+
+See [Standard vs. Lite Editions](docs/STANDARD_VS_LITE_EDITIONS.md), [NEXUS Lite](docs/NEXUS_LITE.md), [ISO Build Guide](docs/ISO_BUILD.md), [Hardware Compatibility](docs/HARDWARE_COMPATIBILITY.md), [Branding & Plymouth Guide](linux/branding/README.md), and [Phase 23 Validation](docs/PHASE_23_BOOTABLE_ISO_VALIDATION.md) for deep dives.
 
 ---
 
@@ -167,6 +170,13 @@ sudo bash linux/build/build-nexus-i386-iso.sh
 bash linux/build/verify-nexus-iso.sh --edition lite-i386
 ```
 
+### Option D — Build the 64-Bit ARM (`lite-arm64`) ISO from source (Ubuntu/Debian Linux host)
+```sh
+# Requires debootstrap, xorriso, squashfs-tools, mtools, dosfstools (plus qemu-user-static on x86_64 hosts)
+sudo bash linux/build/build-nexus-arm64-iso.sh
+bash linux/build/verify-nexus-iso.sh --edition lite-arm64
+```
+
 ---
 
 ## 5. Try NEXUS OS Safely in a VM (QEMU)
@@ -179,6 +189,9 @@ bash scripts/launch-qemu.sh --edition lite-lxqt --profile minimum --installer-fi
 
 # 32-bit i386 VM (uses qemu-system-i386 automatically)
 bash scripts/launch-qemu.sh --edition lite-i386 --profile minimum --installer-first
+
+# 64-bit ARM64 UEFI VM (uses qemu-system-aarch64 + AAVMF automatically)
+bash scripts/launch-qemu.sh --edition lite-arm64 --profile minimum --installer-first
 
 # Boot directly from the installed virtual disk after installation
 bash scripts/launch-qemu.sh --edition lite-lxqt --profile minimum --disk-only

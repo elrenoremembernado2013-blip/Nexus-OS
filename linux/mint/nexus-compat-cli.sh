@@ -41,6 +41,7 @@ Commands:
 USAGE
 }
 
+_positional=()
 while (($#)); do
   case "$1" in
     --json) shift ;;
@@ -48,12 +49,13 @@ while (($#)); do
     --confirm) CONFIRM_ACTION=true; shift ;;
     --force-low-ram) FORCE_LOW_RAM=true; shift ;;
     --help|-h) usage; exit 0 ;;
-    --) shift; break ;;
+    --) shift; _positional+=("$@"); break ;;
     -*) printf 'Unknown option: %s\n' "$1" >&2; usage >&2; exit 2 ;;
-    *) break ;;
+    *) _positional+=("$1"); shift ;;
   esac
 done
 
+set -- "${_positional[@]}"
 [[ $# -ge 1 ]] || { usage >&2; exit 2; }
 CMD="$1"
 shift

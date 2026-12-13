@@ -99,10 +99,22 @@ jobs:
             export DEBIAN_FRONTEND=noninteractive
             if ! command -v qemu-aarch64-static >/dev/null 2>&1; then
               for attempt in 1 2 3; do
-                if sudo -E apt-get "${apt_opts[@]}" install -y --no-install-recommends qemu-user-static; then
+                extra_pkgs=()
+                if [ "$attempt" -ge 2 ]; then
+                  extra_pkgs=(qemu-user-)
+                fi
+                if sudo -E apt-get "${apt_opts[@]}" install -y --no-install-recommends qemu-user-static "${extra_pkgs[@]}" >/tmp/apt-qemu-user-static.log 2>&1; then
+                  cat /tmp/apt-qemu-user-static.log
                   break
                 fi
-                [[ "$attempt" -lt 3 ]] || { apt-cache policy qemu-user-static || true; dpkg -l '*qemu*' '*binfmt*' || true; exit 100; }
+                cat /tmp/apt-qemu-user-static.log >&2 || true
+                if [ "$attempt" -eq 3 ]; then
+                  err_tail="$(tail -n 15 /tmp/apt-qemu-user-static.log 2>/dev/null | tr '\n' ' ' | sed 's/  */ /g')"
+                  pol_out="$(apt-cache policy qemu-user-static 2>&1 | tr '\n' ' ' | sed 's/  */ /g')"
+                  echo "::error title=apt-get qemu-user-static failed::${err_tail} | policy: ${pol_out}"
+                  dpkg -l '*qemu*' '*binfmt*' || true
+                  exit 100
+                fi
                 sudo dpkg --configure -a || true
                 sudo -E apt-get "${apt_opts[@]}" -f install -y || true
                 sudo -E apt-get "${apt_opts[@]}" update --fix-missing || true
