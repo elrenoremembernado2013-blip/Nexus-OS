@@ -46,12 +46,13 @@ fi
 
 missing=()
 required_tools=(bash gpg sha256sum xorriso unsquashfs mksquashfs chroot mount umount)
+check_qemu_aarch64=false
 if [[ "$EDITION" == "lite-i386" || "$EDITION" == "lite-arm64" ]]; then
   required_tools=(bash gpg sha256sum xorriso mksquashfs chroot mount umount debootstrap mkfs.vfat mcopy)
   if [[ "$EDITION" == "lite-arm64" ]]; then
     host_m="$(uname -m)"
     if [[ "$host_m" != "aarch64" && "$host_m" != "arm64" ]]; then
-      required_tools+=(qemu-aarch64-static)
+      check_qemu_aarch64=true
     fi
   fi
 fi
@@ -67,6 +68,17 @@ for tool in "${required_tools[@]}"; do
     missing+=("tool:$tool")
   fi
 done
+
+if [[ "$check_qemu_aarch64" == true ]]; then
+  if command -v qemu-aarch64-static >/dev/null 2>&1; then
+    printf '  [OK]      tool: qemu-aarch64-static\n'
+  elif command -v qemu-aarch64 >/dev/null 2>&1; then
+    printf '  [OK]      tool: qemu-aarch64\n'
+  else
+    printf '  [MISSING] tool: qemu-aarch64-static (or qemu-aarch64)\n'
+    missing+=("tool:qemu-aarch64-static")
+  fi
+fi
 
 if [[ "$EDITION" == "lite-i386" ]]; then
   printf '  [OK]      base OS: Debian 12 bookworm i386 (debootstrap)\n'

@@ -73,6 +73,46 @@ jobs:
           selected = "all" if event_name == "push" else os.environ.get("INPUT_EDITION", "all")
           entries = [
               {
+                  "job_slug": "lite-arm64",
+                  "edition": "lite-arm64",
+                  "base_edition": "debian-arm64",
+                  "mode": "matrix",
+                  "ram_matrix": "1024",
+                  "install_ram_matrix": "1024",
+                  "phase125_flags": "",
+                  "upload_iso": True,
+              },
+              {
+                  "job_slug": "lite-i386",
+                  "edition": "lite-i386",
+                  "base_edition": "debian-i386",
+                  "mode": "matrix",
+                  "ram_matrix": "512 1024",
+                  "install_ram_matrix": "1024",
+                  "phase125_flags": "",
+                  "upload_iso": True,
+              },
+              {
+                  "job_slug": "xfce",
+                  "edition": "xfce",
+                  "base_edition": "xfce",
+                  "mode": "matrix",
+                  "ram_matrix": "2048 4096",
+                  "install_ram_matrix": "4096",
+                  "phase125_flags": "",
+                  "upload_iso": True,
+              },
+              {
+                  "job_slug": "cinnamon",
+                  "edition": "cinnamon",
+                  "base_edition": "cinnamon",
+                  "mode": "matrix",
+                  "ram_matrix": "4096",
+                  "install_ram_matrix": "4096",
+                  "phase125_flags": "",
+                  "upload_iso": True,
+              },
+              {
                   "job_slug": "lite-openbox-compare",
                   "edition": "lite",
                   "base_edition": "xfce",
@@ -184,46 +224,6 @@ jobs:
                   "phase125_flags": "",
                   "upload_iso": False,
               },
-              {
-                  "job_slug": "cinnamon",
-                  "edition": "cinnamon",
-                  "base_edition": "cinnamon",
-                  "mode": "matrix",
-                  "ram_matrix": "4096",
-                  "install_ram_matrix": "4096",
-                  "phase125_flags": "",
-                  "upload_iso": True,
-              },
-              {
-                  "job_slug": "xfce",
-                  "edition": "xfce",
-                  "base_edition": "xfce",
-                  "mode": "matrix",
-                  "ram_matrix": "2048 4096",
-                  "install_ram_matrix": "4096",
-                  "phase125_flags": "",
-                  "upload_iso": True,
-              },
-              {
-                  "job_slug": "lite-i386",
-                  "edition": "lite-i386",
-                  "base_edition": "debian-i386",
-                  "mode": "matrix",
-                  "ram_matrix": "512 1024",
-                  "install_ram_matrix": "1024",
-                  "phase125_flags": "",
-                  "upload_iso": True,
-              },
-              {
-                  "job_slug": "lite-arm64",
-                  "edition": "lite-arm64",
-                  "base_edition": "debian-arm64",
-                  "mode": "matrix",
-                  "ram_matrix": "1024",
-                  "install_ram_matrix": "1024",
-                  "phase125_flags": "",
-                  "upload_iso": True,
-              },
           ]
           if selected == "lite-pair":
               entries = [e for e in entries if e["edition"] in ("lite", "lite-lxqt") and e["mode"] == "matrix"]
@@ -287,18 +287,20 @@ jobs:
             sudo -E apt-get "${apt_opts[@]}" install -y --no-install-recommends ovmf-ia32 || true
             ls -la /usr/share/OVMF /usr/share/edk2 2>/dev/null || true
           elif [ "${{ matrix.edition }}" = "lite-arm64" ]; then
-            for pkg in qemu-system-arm qemu-efi-aarch64 qemu-user-static; do
-              if [ "$pkg" = "qemu-user-static" ] && command -v qemu-aarch64-static >/dev/null 2>&1; then
-                echo "qemu-aarch64-static already present: $(command -v qemu-aarch64-static)"
-                continue
-              fi
+            if command -v qemu-aarch64-static >/dev/null 2>&1 || command -v qemu-aarch64 >/dev/null 2>&1; then
+              qemu_user_pkg=""
+            elif [ "$(apt-cache policy qemu-user-static 2>/dev/null | awk '/Candidate:/ {print $2}')" != "" ] && \
+                 [ "$(apt-cache policy qemu-user-static 2>/dev/null | awk '/Candidate:/ {print $2}')" != "(none)" ]; then
+              qemu_user_pkg="qemu-user-static"
+            else
+              qemu_user_pkg="qemu-user-binfmt"
+            fi
+            arm64_pkgs=(qemu-system-arm qemu-efi-aarch64)
+            [ -n "$qemu_user_pkg" ] && arm64_pkgs+=("$qemu_user_pkg")
+            for pkg in "${arm64_pkgs[@]}"; do
               installed=false
               for attempt in 1 2 3; do
-                extra_pkgs=()
-                if [ "$pkg" = "qemu-user-static" ] && [ "$attempt" -ge 2 ]; then
-                  extra_pkgs=(qemu-user-)
-                fi
-                if sudo -E apt-get "${apt_opts[@]}" install -y --no-install-recommends "$pkg" "${extra_pkgs[@]}" >"/tmp/apt-${pkg}.log" 2>&1; then
+                if sudo -E apt-get "${apt_opts[@]}" install -y --no-install-recommends "$pkg" >"/tmp/apt-${pkg}.log" 2>&1; then
                   cat "/tmp/apt-${pkg}.log"
                   installed=true
                   break
@@ -321,7 +323,12 @@ jobs:
             sudo -E apt-get "${apt_opts[@]}" install -y --no-install-recommends qemu-user-binfmt || \
               sudo -E apt-get "${apt_opts[@]}" install -y --no-install-recommends binfmt-support || true
             sudo systemctl restart systemd-binfmt 2>/dev/null || true
-            command -v qemu-aarch64-static
+            if [ ! -x /usr/bin/qemu-aarch64-static ] && [ -x /usr/bin/qemu-aarch64 ]; then
+              sudo ln -sf /usr/bin/qemu-aarch64 /usr/bin/qemu-aarch64-static
+            fi
+            ls -la /usr/bin/qemu-aarch64* || true
+            cat /proc/sys/fs/binfmt_misc/qemu-aarch64 2>/dev/null || true
+            command -v qemu-aarch64-static || command -v qemu-aarch64
             command -v qemu-system-aarch64
             ls -la /usr/share/AAVMF /usr/share/qemu-efi-aarch64 2>/dev/null || true
           fi

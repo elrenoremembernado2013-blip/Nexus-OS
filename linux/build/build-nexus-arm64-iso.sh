@@ -100,10 +100,18 @@ bash "$PREREQ_SCRIPT" --edition lite-arm64 --strict
 
 host_arch="$(uname -m)"
 need_qemu_static=false
+qemu_host_bin=""
 if [[ "$host_arch" != "aarch64" && "$host_arch" != "arm64" ]]; then
   need_qemu_static=true
-  [[ -x /usr/bin/qemu-aarch64-static ]] || {
-    echo 'Cross-building arm64 ISO on non-arm64 host requires /usr/bin/qemu-aarch64-static (install qemu-user-static).' >&2
+  if [[ -x /usr/bin/qemu-aarch64-static ]]; then
+    qemu_host_bin="/usr/bin/qemu-aarch64-static"
+  elif [[ -x /usr/bin/qemu-aarch64 ]]; then
+    qemu_host_bin="/usr/bin/qemu-aarch64"
+  else
+    qemu_host_bin="$(command -v qemu-aarch64-static || command -v qemu-aarch64 || true)"
+  fi
+  [[ -n "$qemu_host_bin" && -x "$qemu_host_bin" ]] || {
+    echo 'Cross-building arm64 ISO on non-arm64 host requires qemu-aarch64-static or qemu-aarch64 (install qemu-user-binfmt / qemu-user-static).' >&2
     exit 1
   }
 fi
@@ -122,7 +130,7 @@ cleanup() {
     policy_rc_added=false
   fi
   if [[ "$qemu_static_staged" == true ]]; then
-    rm -f -- "$squash_root/usr/bin/qemu-aarch64-static" 2>/dev/null || true
+    rm -f -- "$squash_root/usr/bin/qemu-aarch64-static" "$squash_root/usr/bin/qemu-aarch64" 2>/dev/null || true
     qemu_static_staged=false
   fi
   if [[ -n "$resolv_backup" ]]; then
@@ -173,8 +181,9 @@ if [[ "$need_qemu_static" == true ]]; then
     "$conf_codename" \
     "$squash_root" \
     "$DEBIAN_MIRROR"
-  cp -f -- /usr/bin/qemu-aarch64-static "$squash_root/usr/bin/qemu-aarch64-static"
-  chmod 0755 "$squash_root/usr/bin/qemu-aarch64-static"
+  cp -f -- "$qemu_host_bin" "$squash_root/usr/bin/qemu-aarch64-static"
+  cp -f -- "$qemu_host_bin" "$squash_root/usr/bin/qemu-aarch64"
+  chmod 0755 "$squash_root/usr/bin/qemu-aarch64-static" "$squash_root/usr/bin/qemu-aarch64"
   qemu_static_staged=true
   CURRENT_STAGE="debootstrap-arm64-second-stage"
   chroot "$squash_root" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive /debootstrap/debootstrap --second-stage
