@@ -422,19 +422,19 @@ for ram_mb in $RAM_LIST; do
       -drive "if=pflash,format=raw,unit=0,readonly=on,file=${OVMF_CODE}"
       -drive "if=pflash,format=raw,unit=1,file=${vars_copy}"
       -drive "file=${disk},if=virtio,format=qcow2"
-      -netdev user,id=n0 -device virtio-net-pci,netdev=n0
+      -netdev "user,id=n0" -device "virtio-net-pci,netdev=n0"
       -display none -serial "file:${serial_log}"
       -qmp "unix:${qmp_sock},server,nowait"
     )
     if [[ "$EDITION" == "lite-arm64" ]]; then
       uefi_iso_args+=(
         -device virtio-gpu-pci -device qemu-xhci -device usb-kbd -device usb-tablet
-        -device virtio-scsi-pci,id=scsi0
+        -device "virtio-scsi-pci,id=scsi0"
         -drive "file=${ISO_PATH},if=none,id=cd0,readonly=on"
-        -device scsi-cd,drive=cd0,bootindex=1
+        -device "scsi-cd,drive=cd0,bootindex=1"
       )
     else
-      uefi_iso_args+=(-vga "$VGA_MODE" -cdrom "$ISO_PATH" -boot order=d)
+      uefi_iso_args+=(-vga "$VGA_MODE" -cdrom "$ISO_PATH" -boot "order=d")
     fi
     "$QEMU_BIN" "${uefi_iso_args[@]}" >/dev/null 2>&1 &
     qemu_pid=$!

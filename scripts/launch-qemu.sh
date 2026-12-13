@@ -375,7 +375,7 @@ if [[ -n "$DEBUG_LOG" ]]; then
 fi
 if [[ "$DISK_ONLY" == false && -f "$ISO_PATH" ]]; then
   if [[ "$EDITION" == "lite-arm64" ]]; then
-    ARGS+=(-device virtio-scsi-pci,id=scsi0 -drive "file=$ISO_PATH,if=none,id=cdrom0,readonly=on" -device scsi-cd,drive=cdrom0,bootindex=1)
+    ARGS+=(-device "virtio-scsi-pci,id=scsi0" -drive "file=$ISO_PATH,if=none,id=cdrom0,readonly=on" -device "scsi-cd,drive=cdrom0,bootindex=1")
   else
     ARGS+=(-drive "file=$ISO_PATH,media=cdrom,readonly=on,index=0" -boot order=d)
   fi
