@@ -29,7 +29,7 @@ Evaluates installer, build, ISO, VM profile, and virtual qualification checks
 without faking results. Distinguishes PASS, FAIL, BLOCKED, and NOT TESTED.
 
 Options:
-  --edition NAME          cinnamon | xfce | lite | lite-lxqt | lite-i386 (default: lite-lxqt)
+  --edition NAME          cinnamon | xfce | lite | lite-lxqt | lite-i386 | lite-arm64 (default: lite-lxqt)
   --profile NAME          minimum (2 vCPU/4G/30G) | recommended (4 vCPU/8G/50G)
   --iso PATH              Override built ISO path to verify
   --from-qemu-json PATH   Score VM checks from an existing run-qemu-validation.sh JSON output
@@ -58,7 +58,7 @@ done
 
 case "$EDITION" in
   standard) EDITION="cinnamon" ;;
-  cinnamon|xfce|lite|lite-lxqt|lite-i386) ;;
+  cinnamon|xfce|lite|lite-lxqt|lite-i386|lite-arm64) ;;
   *) printf 'Unsupported --edition: %s\n' "$EDITION" >&2; exit 2 ;;
 esac
 case "$PROFILE" in
@@ -70,6 +70,8 @@ esac
 if [[ -z "$ISO_PATH" ]]; then
   if [[ "$EDITION" == "lite-i386" ]]; then
     ISO_PATH="$REPO_ROOT/build/iso/out/nexus-os-12-lite-i386.iso"
+  elif [[ "$EDITION" == "lite-arm64" ]]; then
+    ISO_PATH="$REPO_ROOT/build/iso/out/nexus-os-12-lite-arm64.iso"
   else
     ISO_PATH="$REPO_ROOT/build/iso/out/nexus-os-22.3-${EDITION}-amd64.iso"
   fi

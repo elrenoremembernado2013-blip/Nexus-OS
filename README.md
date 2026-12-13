@@ -1,18 +1,19 @@
 # NEXUS OS — Editions, Architecture, Specs & Installation Guide
 
-NEXUS OS is a multi-architecture Linux operating system suite built around two hardware families — **64-bit (`x86_64` / `amd64`)** editions based on **Linux Mint 22.3 (Ubuntu 24.04 LTS "Noble")** and a pure **32-bit (`i386` / `x86`)** edition based on **Debian 12 ("Bookworm")** — paired with a standalone **browser-based desktop prototype** (`index.html` + `app.js`).
+NEXUS OS is a multi-architecture Linux operating system suite built around three hardware families — **64-bit x86 (`x86_64` / `amd64`)** editions based on **Linux Mint 22.3 (Ubuntu 24.04 LTS "Noble")**, a pure **32-bit x86 (`i386` / `x86`)** edition based on **Debian 12 ("Bookworm")**, and a **64-bit ARM (`arm64` / `aarch64`)** edition based on **Debian 12 ("Bookworm")** — paired with a standalone **browser-based desktop prototype** (`index.html` + `app.js`).
 
-> **Current validation status:** All **5 NEXUS OS editions** (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, and 32-bit `lite-i386`) plus dual-UEFI (`BOOTX64.EFI` + `BOOTIA32.EFI`) & Legacy BIOS packaging are built reproducibly and validated end-to-end in QEMU (`16/16` CI matrix in run [`48996946928`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/48996946928): UEFI & BIOS boot, live desktop, disk installation, 3-reboot persistence, ZRAM pressure, LUKS2 encryption, dual-boot preservation, and enforced UEFI Secure Boot). **Bare-metal physical hardware (Wi-Fi, Bluetooth, audio, hardware GPU acceleration, suspend/resume) has not yet been qualified**, and public signed releases are not yet published. Test in a VM or on spare/backed-up hardware first.
+> **Current validation status:** All **5 x86 NEXUS OS editions** (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, and 32-bit `lite-i386`) plus dual-UEFI (`BOOTX64.EFI` + `BOOTIA32.EFI`) & Legacy BIOS packaging are built reproducibly and validated end-to-end in QEMU (`16/16` CI matrix in run [`48996946928`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/48996946928)). The **6th edition (`lite-arm64`, Debian 12 `arm64`, `BOOTAA64.EFI`)** extends NEXUS OS to ARM64 UEFI hardware & VMs (`qemu-system-aarch64` CI build + AAVMF validation active on this branch). **Bare-metal physical hardware (Wi-Fi, Bluetooth, audio, hardware GPU acceleration, suspend/resume) has not yet been qualified**, and public signed releases are not yet published. Test in a VM or on spare/backed-up hardware first.
 
-> **Will NEXUS OS work on your computer?** Most `x86_64` and `i386` PCs, laptops, Intel Macs (2006–2017), Bay Trail 32-bit UEFI tablets, and Intel/AMD Chromebooks (via MrChromebox/`RW_LEGACY`) are supported; **ARM devices** (Apple Silicon M1–M4 Macs, Snapdragon Copilot+ laptops, ARM Chromebooks, Raspberry Pi) are **not supported** by any variant. See the **[Computer Compatibility Matrix & Unsupported Devices List](docs/HARDWARE_COMPATIBILITY.md#computer-class-compatibility--unsupported-devices)**.
+> **Will NEXUS OS work on your computer?** Most `x86_64` and `i386` PCs, laptops, Intel Macs (2006–2017), Bay Trail 32-bit UEFI tablets, Intel/AMD Chromebooks (via MrChromebox/`RW_LEGACY`), **plus ARM64 UEFI PCs, Raspberry Pi 4/5 (with EDK2 UEFI), Pinebook Pro (UEFI), and Apple Silicon VMs (UTM/Parallels/QEMU via `lite-arm64`)** are supported. Bare-metal Apple Silicon Macs (needing Asahi `m1n1`), ARM Chromebooks (needing Depthcharge FIT), and locked phones/consoles remain unsupported. See the **[Computer Compatibility Matrix & Unsupported Devices List](docs/HARDWARE_COMPATIBILITY.md#computer-class-compatibility--unsupported-devices)**.
 
 ---
 
 ## 1. NEXUS OS Versions & Independent Edition Specs
 
-NEXUS OS editions are organized into **two architecture sections** below:
-1. **[1A. 64-Bit (`x86_64`) Editions](#1a-64-bit-x86_64-editions)** — Flagship Cinnamon, Xfce, Lite LXQt, and Lite Openbox (all supporting **64-bit UEFI `BOOTX64.EFI`**, **32-bit IA32 UEFI `BOOTIA32.EFI`**, and **Legacy BIOS**).
-2. **[1B. 32-Bit (`i386` & 32-Bit Firmware) Editions](#1b-32-bit-i386--32-bit-firmware-editions)** — Pure 32-bit **NEXUS OS Lite `i386`** for 32-bit CPUs, plus **64-bit Lite on 32-bit IA32 UEFI** hardware.
+NEXUS OS editions are organized into **three architecture sections** below:
+1. **[1A. 64-Bit x86 (`x86_64`) Editions](#1a-64-bit-x86_64-editions)** — Flagship Cinnamon, Xfce, Lite LXQt, and Lite Openbox (all supporting **64-bit UEFI `BOOTX64.EFI`**, **32-bit IA32 UEFI `BOOTIA32.EFI`**, and **Legacy BIOS**).
+2. **[1B. 32-Bit x86 (`i386` & 32-Bit Firmware) Editions](#1b-32-bit-i386--32-bit-firmware-editions)** — Pure 32-bit **NEXUS OS Lite `i386`** for 32-bit CPUs, plus **64-bit Lite on 32-bit IA32 UEFI** hardware.
+3. **[1C. 64-Bit ARM (`arm64` / `aarch64`) Edition](#1c-64-bit-arm-arm64--aarch64-edition)** — Standalone **NEXUS OS Lite ARM64 (`lite-arm64`)** for ARM64 UEFI systems, Raspberry Pi 4/5 (EDK2 UEFI), and Apple Silicon / QEMU `aarch64` VMs.
 
 ---
 
@@ -66,6 +67,23 @@ NEXUS OS covers **both** classes of 32-bit hardware independently:
 
 ---
 
+### 1C. 64-Bit ARM (`arm64` / `aarch64`) Edition
+
+| Spec | **NEXUS OS Lite ARM64** (`lite-arm64`) |
+|---|---|
+| **ISO Filename** | `nexus-os-12-lite-arm64.iso` |
+| **Base OS & Kernel** | **Debian 12 ("Bookworm") `arm64`** · `linux-image-arm64` (`live-boot` + `systemd`) |
+| **Boot Firmware** | **64-bit ARM64 UEFI (`EFI/BOOT/BOOTAA64.EFI`)** + hybrid GPT ESP |
+| **Desktop / WM** | X11 · Openbox + `tint2` + LightDM (`NEXUS-Dark` theme, no compositor) |
+| **Core Apps** | `pcmanfm`, `lxterminal`, `lxtask`, `obconf`, `zramswap`, `ufw`, `nexus-*` CLI tools |
+| **Preinstalled Browser** | Optional (`firefox-esr` via `--with-browser` or `nexus-store-cli`) |
+| **Minimum / Rec. RAM** | **512 MiB** min · **1024 MiB+** rec |
+| **Target Disk Space** | `>= 10 GiB` min (`16–32 GiB` target) |
+| **Supported ARM64 Targets** | ARM64 SystemReady/UEFI PCs & servers, Raspberry Pi 4 / 5 / 400 (with EDK2 UEFI), Pinebook Pro (U-Boot UEFI), Apple Silicon M1–M4 **VMs** (UTM / Parallels / QEMU `aarch64`) |
+| **Not Supported Bare-Metal** | Bare-metal Apple Silicon (needs Asahi `m1n1`), ARM Chromebooks (needs Depthcharge FIT), locked phones/tablets/consoles; Snapdragon Copilot+ laptops need SoC-specific DTB/firmware |
+
+---
+
 ### Browser Prototype (`index.html` + `app.js`)
 - Runs locally in any modern browser (`http://localhost:4173`) with zero installation.
 - Includes desktop shell, window manager, Control Centre, File Manager (via browser File System Access API on a user-chosen folder), local-autosave Notes, Software Centre catalog, **Cross-Platform Compatibility Centre**, offline **Quantum Learning Studio** (lessons + single-qubit state-vector simulator), and strict native-capability boundaries (never fabricates hardware telemetry or fake Bash execution).
@@ -95,7 +113,7 @@ Full 64-bit NEXUS OS editions (`cinnamon` and `xfce`) provide integrated tooling
    - `fwupd` background metadata refreshes are guarded off on VMs and `< 1024 MiB` systems (`ConditionVirtualization=no`, `ConditionMemory=>=1024M`).
 
 2. **Unified App Dispatcher (`nexus-launch-app`):**
-   - Desktop shortcuts and menus across all 5 editions (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, `lite-i386`) call `nexus-launch-app <role>` (`files`, `browser`, `terminal`, `monitor`, `settings`, `store`, `firstboot`, `gaming`, `security`, `wallpaper`, `performance`, `compatibility`, `quantum`), automatically launching the native tool installed in that edition.
+   - Desktop shortcuts and menus across all 6 editions (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, `lite-i386`, `lite-arm64`) call `nexus-launch-app <role>` (`files`, `browser`, `terminal`, `monitor`, `settings`, `store`, `firstboot`, `gaming`, `security`, `wallpaper`, `performance`, `compatibility`, `quantum`), automatically launching the native tool installed in that edition.
    - On Lite editions without a preinstalled browser, launching `browser` or `quantum` prompts to install `falkon`, `firefox-esr`, or `firefox` via `nexus-store-cli`.
 
 3. **Native System Bridge (`nexus-system-bridge.service`):**

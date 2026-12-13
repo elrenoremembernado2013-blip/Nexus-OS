@@ -4,7 +4,8 @@
     { id: "xfce", label: "NEXUS Desktop (Xfce)" },
     { id: "lite-lxqt", label: "NEXUS Lite (LXQt)" },
     { id: "lite", label: "NEXUS Lite (Openbox)" },
-    { id: "lite-i386", label: "NEXUS Lite 32-bit (Openbox i386)" }
+    { id: "lite-i386", label: "NEXUS Lite 32-bit (Openbox i386)" },
+    { id: "lite-arm64", label: "NEXUS Lite ARM64 (Openbox aarch64)" }
   ];
 
   const EDITION_CATALOG = [
@@ -57,11 +58,22 @@
       firmware: "Legacy BIOS & 32-bit UEFI (BOOTIA32.EFI)",
       isoFile: "nexus-os-12-lite-i386.iso",
       summary: "Debian 12 32-bit Openbox edition for pure 32-bit CPUs, Atom Bay Trail 32-bit UEFI, and 512 MiB+ legacy PCs."
+    },
+    {
+      id: "lite-arm64",
+      label: "NEXUS Lite ARM64 (Openbox aarch64)",
+      arch: "arm64 (aarch64)",
+      minRamMib: 512,
+      recRamMib: 1024,
+      firmware: "ARM64 UEFI (BOOTAA64.EFI)",
+      isoFile: "nexus-os-12-lite-arm64.iso",
+      summary: "Debian 12 ARM64 Openbox edition for ARM64 UEFI PCs, Raspberry Pi 4/5 (EDK2 UEFI), Pinebook Pro, and Apple Silicon VMs."
     }
   ];
 
   function recommendEditionForSpecs(specs = {}) {
     const rawArch = String(specs.arch || "x86_64").toLowerCase();
+    const isArm64 = rawArch === "aarch64" || rawArch === "arm64";
     const is32Bit = specs.is32Bit === true || rawArch === "i386" || rawArch === "i686" || rawArch === "x86";
     const ramMib = Number(specs.ramMib) || 2048;
     const firmware = String(specs.firmware || "uefi-x64").toLowerCase();
@@ -70,7 +82,10 @@
     let recId = "cinnamon";
     let reason = "64-bit CPU with >= 4 GiB RAM supports the full Cinnamon flagship desktop.";
 
-    if (is32Bit || firmware === "uefi-ia32") {
+    if (isArm64 || firmware === "uefi-arm64") {
+      recId = "lite-arm64";
+      reason = "ARM64 (aarch64) architecture detected — requires the ARM64 kernel and BOOTAA64.EFI in NEXUS Lite ARM64.";
+    } else if (is32Bit || firmware === "uefi-ia32") {
       recId = "lite-i386";
       reason = firmware === "uefi-ia32"
         ? "32-bit IA32 UEFI firmware requires BOOTIA32.EFI and the 32-bit kernel included in NEXUS Lite 32-bit."

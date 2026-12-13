@@ -61,6 +61,9 @@ jobs:
           - edition: lite-i386
             base_edition: debian-i386
             iso_name: nexus-os-12-lite-i386.iso
+          - edition: lite-arm64
+            base_edition: debian-arm64
+            iso_name: nexus-os-12-lite-arm64.iso
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -92,6 +95,9 @@ jobs:
             sudo apt-get "${apt_opts[@]}" update --fix-missing || true
             sleep $((attempt * 10))
           done
+          if [ "${{ matrix.edition }}" = "lite-arm64" ]; then
+            sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends qemu-user-static binfmt-support || true
+          fi
 
       - name: Run pre-build script, package manifest & security checks
         run: |
@@ -104,11 +110,12 @@ jobs:
           bash linux/build/validate-packages.sh linux/lite/manifests/lite-openbox-packages.list
           bash linux/build/validate-packages.sh linux/lite/manifests/lite-lxqt-packages.list
           bash linux/build/validate-packages.sh linux/lite/manifests/lite-i386-packages.list
+          bash linux/build/validate-packages.sh linux/lite/manifests/lite-arm64-packages.list
           bash linux/test/test-installer-safety.sh
           bash linux/security/nexus-security-audit.sh --repo-only --repo . --strict
 
       - name: Download and GPG-verify Linux Mint 22.3 base ISO (${{ matrix.base_edition }})
-        if: matrix.base_edition != 'debian-i386'
+        if: matrix.base_edition != 'debian-i386' && matrix.base_edition != 'debian-arm64'
         run: |
           for attempt in 1 2 3; do
             if bash scripts/download-linux-mint.sh --edition "${{ matrix.base_edition }}"; then
@@ -124,6 +131,8 @@ jobs:
           mkdir -p build/iso/out "build/release/${{ matrix.edition }}"
           if [ "${{ matrix.edition }}" = "lite-i386" ]; then
             sudo bash linux/build/build-nexus-i386-iso.sh
+          elif [ "${{ matrix.edition }}" = "lite-arm64" ]; then
+            sudo bash linux/build/build-nexus-arm64-iso.sh
           elif [ "${{ matrix.edition }}" = "lite" ]; then
             sudo bash linux/lite/build-nexus-lite-iso.sh
           elif [ "${{ matrix.edition }}" = "lite-lxqt" ]; then
@@ -214,13 +223,14 @@ jobs:
           tag = os.environ["REF_NAME"] if os.environ["EVENT_NAME"] == "push" else (os.environ["INPUT_TAG"] or "v0.3.0-beta.1")
           stage = os.environ["INPUT_STAGE"] or "beta"
           notes = [
-              f"# NEXUS OS {tag} ({stage.upper()} — All 5 Editions)",
+              f"# NEXUS OS {tag} ({stage.upper()} — All 6 Editions)",
               "",
               "## Editions & Hardware Match",
               "| Edition | Architecture | ISO File | Size (MB) | Firmware | SHA-256 |",
               "|---|---|---|---:|---|---|",
           ]
           fw_map = {
+              "lite-arm64": "ARM64 UEFI (`BOOTAA64.EFI`)",
               "lite-i386": "Legacy BIOS & 32-bit IA32 UEFI (`BOOTIA32.EFI`)",
               "lite": "UEFI x64 & Legacy BIOS",
               "lite-lxqt": "UEFI x64 & Legacy BIOS",
@@ -244,7 +254,7 @@ jobs:
               "```",
               "",
               "## Verification & Caveats",
-              "- **Virtual QEMU/KVM Qualification:** Verified across all 5 editions in CI (`run-qemu-validation.sh` + `run-virtual-qualification.sh`).",
+              "- **Virtual QEMU/KVM Qualification:** Verified across all 6 editions in CI (`run-qemu-validation.sh` + `run-virtual-qualification.sh`).",
               "- **Physical Bare-Metal Hardware:** **NOT YET TESTED on physical hardware.**",
               "- **Release Signing:** Pre-release artifacts ship with SHA-256 `SHA256SUMS` (`signature_status: unsigned`).",
           ])

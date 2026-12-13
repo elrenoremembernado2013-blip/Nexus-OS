@@ -42,7 +42,7 @@ Options:
   --profile NAME       VM hardware profile:
                          minimum     2 vCPUs, 4096 MiB RAM, 30G disposable disk
                          recommended 4 vCPUs, 8192 MiB RAM, 50G disposable disk
-  --edition NAME       Select built NEXUS ISO: cinnamon | xfce | lite | lite-lxqt | lite-i386
+  --edition NAME       Select built NEXUS ISO: cinnamon | xfce | lite | lite-lxqt | lite-i386 | lite-arm64
                        (omit to use stock Linux Mint 22.3 Xfce ISO)
   --installer-first    Require ISO media and boot installer first (order=d)
   --disk-only          Detach ISO; boot directly from the installed virtual disk (order=c)
@@ -147,11 +147,13 @@ fi
 if [[ -n "$EDITION" ]]; then
   case "$EDITION" in
     standard) EDITION="cinnamon" ;;
-    cinnamon|xfce|lite|lite-lxqt|lite-i386) ;;
-    *) printf 'Unsupported --edition: %s (expected cinnamon | xfce | lite | lite-lxqt | lite-i386)\n' "$EDITION" >&2; exit 2 ;;
+    cinnamon|xfce|lite|lite-lxqt|lite-i386|lite-arm64) ;;
+    *) printf 'Unsupported --edition: %s (expected cinnamon | xfce | lite | lite-lxqt | lite-i386 | lite-arm64)\n' "$EDITION" >&2; exit 2 ;;
   esac
   if [[ "$EDITION" == "lite-i386" ]]; then
     DEFAULT_ISO_PATH="$ISO_OUT_DIR/nexus-os-12-lite-i386.iso"
+  elif [[ "$EDITION" == "lite-arm64" ]]; then
+    DEFAULT_ISO_PATH="$ISO_OUT_DIR/nexus-os-12-lite-arm64.iso"
   else
     DEFAULT_ISO_PATH="$ISO_OUT_DIR/nexus-os-22.3-${EDITION}-amd64.iso"
   fi
@@ -196,6 +198,8 @@ else
 fi
 if [[ "$EDITION" == "lite-i386" ]]; then
   QEMU="${QEMU_SYSTEM_I386:-qemu-system-i386}"
+elif [[ "$EDITION" == "lite-arm64" ]]; then
+  QEMU="${QEMU_SYSTEM_AARCH64:-qemu-system-aarch64}"
 else
   QEMU="${QEMU_SYSTEM_X86_64:-qemu-system-x86_64}"
 fi
@@ -211,6 +215,8 @@ find_firmware_pair() {
   local candidates=(/usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/x64/OVMF_CODE.4m.fd /usr/share/edk2/x64/OVMF_CODE.fd /opt/homebrew/share/qemu/edk2-x86_64-code.fd /usr/local/share/qemu/edk2-x86_64-code.fd)
   if [[ "$EDITION" == "lite-i386" ]]; then
     candidates=(/usr/share/OVMF/OVMF32_CODE_4M.fd /usr/share/OVMF/OVMF32_CODE_4M.secboot.fd /usr/share/OVMF/IA32/OVMF_CODE.fd /usr/share/edk2/ia32/OVMF_CODE.fd /opt/homebrew/share/qemu/edk2-i386-code.fd /usr/local/share/qemu/edk2-i386-code.fd)
+  elif [[ "$EDITION" == "lite-arm64" ]]; then
+    candidates=(/usr/share/AAVMF/AAVMF_CODE.fd /usr/share/AAVMF/AAVMF_CODE.ms.fd /usr/share/edk2/aarch64/QEMU_EFI-pflash.raw /opt/homebrew/share/qemu/edk2-aarch64-code.fd /usr/local/share/qemu/edk2-aarch64-code.fd)
   fi
   for code in "${candidates[@]}"; do
     [[ -r "$code" ]] || continue
@@ -223,6 +229,9 @@ find_firmware_pair() {
       *.4m.fd) vars="${code%CODE.4m.fd}VARS.4m.fd" ;;
       *edk2-x86_64-code.fd) vars="${code%edk2-x86_64-code.fd}edk2-i386-vars.fd" ;;
       *edk2-i386-code.fd) vars="${code%edk2-i386-code.fd}edk2-i386-vars.fd" ;;
+      *edk2-aarch64-code.fd) vars="${code%edk2-aarch64-code.fd}edk2-arm-vars.fd" ;;
+      *QEMU_EFI-pflash.raw) vars="${code%QEMU_EFI-pflash.raw}vars-template-pflash.raw" ;;
+      *AAVMF_CODE.ms.fd) vars="${code%AAVMF_CODE.ms.fd}AAVMF_VARS.ms.fd" ;;
       *) vars="${code%CODE.fd}VARS.fd" ;;
     esac
     if [[ -r "$vars" ]]; then printf '%s\n%s\n' "$code" "$vars"; return 0; fi
@@ -315,6 +324,8 @@ rm -f -- "$MONITOR_SOCK" "$QMP_SOCK"
 
 if [[ "$EDITION" == "lite-i386" ]]; then
   MACHINE_OPT="pc,accel=$ACCEL"
+elif [[ "$EDITION" == "lite-arm64" ]]; then
+  MACHINE_OPT="virt,accel=$ACCEL"
 else
   MACHINE_OPT="q35,accel=$ACCEL"
 fi
@@ -331,9 +342,11 @@ XHCI_DEV_OPT="qemu-xhci,id=xhci"
 MONITOR_OPT="unix:$MONITOR_SOCK,server,nowait"
 QMP_OPT="unix:$QMP_SOCK,server,nowait"
 
+QEMU_CPU_OPT="max"
+[[ "$EDITION" == "lite-arm64" && "$ACCEL" == "tcg" ]] && QEMU_CPU_OPT="cortex-a57"
 ARGS=(
   -machine "$MACHINE_OPT"
-  -cpu max
+  -cpu "$QEMU_CPU_OPT"
   -smp "$CPUS"
   -m "$RAM_MB"
   -drive "$PFLASH_CODE_OPT"
@@ -349,13 +362,23 @@ ARGS=(
   -qmp "$QMP_OPT"
   -display "$DISPLAY_BACKEND"
 )
-if [[ "$VIDEO" == std ]]; then ARGS+=(-vga std); else ARGS+=(-device virtio-vga); fi
+if [[ "$EDITION" == "lite-arm64" ]]; then
+  ARGS+=(-device virtio-gpu-pci)
+elif [[ "$VIDEO" == std ]]; then
+  ARGS+=(-vga std)
+else
+  ARGS+=(-device virtio-vga)
+fi
 if [[ -n "$DEBUG_LOG" ]]; then
   mkdir -p -- "$(dirname -- "$DEBUG_LOG")"
   ARGS+=(-D "$DEBUG_LOG" -d "$DEBUG_FLAGS")
 fi
 if [[ "$DISK_ONLY" == false && -f "$ISO_PATH" ]]; then
-  ARGS+=(-drive "file=$ISO_PATH,media=cdrom,readonly=on,index=0" -boot order=d)
+  if [[ "$EDITION" == "lite-arm64" ]]; then
+    ARGS+=(-device virtio-scsi-pci,id=scsi0 -drive "file=$ISO_PATH,if=none,id=cdrom0,readonly=on" -device scsi-cd,drive=cdrom0,bootindex=1)
+  else
+    ARGS+=(-drive "file=$ISO_PATH,media=cdrom,readonly=on,index=0" -boot order=d)
+  fi
   ACTUAL_BOOT_MODE="installer-first (ISO attached read-only)"
 else
   ARGS+=(-boot order=c)

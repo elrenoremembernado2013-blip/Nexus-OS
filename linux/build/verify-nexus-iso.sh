@@ -18,7 +18,7 @@ Verifies an output NEXUS OS ISO file, SHA-256 manifest, build-info.json, and
 boot/casper filesystem entries via xorriso.
 
 Options:
-  --edition NAME  cinnamon | standard | xfce | lite | lite-lxqt | lite-i386 (selects default ISO path)
+  --edition NAME  cinnamon | standard | xfce | lite | lite-lxqt | lite-i386 | lite-arm64 (selects default ISO path)
   --dry-run       Validate script paths and print planned verification steps
   --help, -h      Show this help message
 USAGE
@@ -42,6 +42,7 @@ else
     lite) ISO_PATH="$OUT_DIR/nexus-os-22.3-lite-amd64.iso" ;;
     lite-lxqt) ISO_PATH="$OUT_DIR/nexus-os-22.3-lite-lxqt-amd64.iso" ;;
     lite-i386) ISO_PATH="$OUT_DIR/nexus-os-12-lite-i386.iso" ;;
+    lite-arm64) ISO_PATH="$OUT_DIR/nexus-os-12-lite-arm64.iso" ;;
     ""|xfce) ISO_PATH="$OUT_DIR/nexus-os-22.3-xfce-amd64.iso" ;;
     *) printf 'Unsupported --edition: %s\n' "$EDITION" >&2; exit 2 ;;
   esac
@@ -66,7 +67,7 @@ fi
 [[ -r "${ISO_PATH}.sha256" ]] || { printf 'Missing checksum file: %s.sha256\n' "$ISO_PATH" >&2; exit 1; }
 
 min_size_bytes=524288000
-if [[ "$EDITION" == "lite-i386" || "${ISO_PATH##*/}" == *"-i386.iso" ]]; then
+if [[ "$EDITION" == "lite-i386" || "$EDITION" == "lite-arm64" || "${ISO_PATH##*/}" == *"-i386.iso" || "${ISO_PATH##*/}" == *"-arm64.iso" ]]; then
   min_size_bytes=314572800
 fi
 size_bytes="$(stat -c %s "$ISO_PATH")"
@@ -101,7 +102,11 @@ PY
 if command -v xorriso >/dev/null 2>&1; then
   listing="$(xorriso -indev "$ISO_PATH" -find / -maxdepth 4 2>/dev/null || true)"
   is_live_boot=false
-  if [[ "$EDITION" == "lite-i386" || "$listing" == *"/live/filesystem.squashfs"* ]]; then
+  is_arm64_live=false
+  if [[ "$EDITION" == "lite-arm64" || "${ISO_PATH##*/}" == *"-arm64.iso" || "$listing" == *"/EFI/BOOT/BOOTAA64.EFI"* || "$listing" == *"/EFI/boot/bootaa64.efi"* ]]; then
+    is_arm64_live=true
+  fi
+  if [[ "$EDITION" == "lite-i386" || "$EDITION" == "lite-arm64" || "$listing" == *"/live/filesystem.squashfs"* ]]; then
     is_live_boot=true
     req_squash="/live/filesystem.squashfs"
     req_vmlinuz="/live/vmlinuz"
@@ -115,7 +120,12 @@ if command -v xorriso >/dev/null 2>&1; then
       exit 1
     }
   done
-  if [[ "$is_live_boot" == true ]]; then
+  if [[ "$is_arm64_live" == true ]]; then
+    if [[ ! "$listing" =~ /boot/grub/efi\.img|/EFI/BOOT/BOOTAA64\.EFI|/EFI/boot/bootaa64\.efi ]]; then
+      echo 'Missing 64-bit ARM64 UEFI boot image (/boot/grub/efi.img or /EFI/BOOT/BOOTAA64.EFI) in ISO' >&2
+      exit 1
+    fi
+  elif [[ "$is_live_boot" == true ]]; then
     if [[ ! "$listing" =~ /boot/grub/efi\.img|/EFI/BOOT/BOOTIA32\.EFI|/EFI/boot/bootia32\.efi ]]; then
       echo 'Missing 32-bit UEFI boot image (/boot/grub/efi.img or /EFI/BOOT/BOOTIA32.EFI) in ISO' >&2
       exit 1
@@ -124,9 +134,11 @@ if command -v xorriso >/dev/null 2>&1; then
     echo 'Missing UEFI boot image (/boot/grub/efi.img or /EFI/boot/bootx64.efi) in ISO' >&2
     exit 1
   fi
-  if [[ ! "$listing" =~ /isolinux/isolinux\.bin|/boot/grub/i386-pc/eltorito\.img ]]; then
-    echo 'Missing BIOS El Torito boot image in ISO' >&2
-    exit 1
+  if [[ "$is_arm64_live" == false ]]; then
+    if [[ ! "$listing" =~ /isolinux/isolinux\.bin|/boot/grub/i386-pc/eltorito\.img ]]; then
+      echo 'Missing BIOS El Torito boot image in ISO' >&2
+      exit 1
+    fi
   fi
   echo "PASS ISO structure and boot entries verified via xorriso."
 

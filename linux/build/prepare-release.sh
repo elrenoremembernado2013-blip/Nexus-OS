@@ -32,7 +32,7 @@ without --vm-verified, and never invents GPG signatures when no key was used.
 Options:
   --stage STAGE        Release stage: development | alpha | beta | rc | testing | stable (default: development)
   --version VER        NEXUS OS release version (default: 0.3.0)
-  --edition NAME       Optional edition label: cinnamon | xfce | lite | lite-lxqt | lite-i386
+  --edition NAME       Optional edition label: cinnamon | xfce | lite | lite-lxqt | lite-i386 | lite-arm64
   --vm-verified        Confirm live VM boot + disk installation test passed
   --build-info PATH    Override build-info.json input path
   --out PATH           Override output release manifest path
@@ -84,6 +84,7 @@ if [[ "$SKIP_AUDIT" == false ]]; then
     bash "$VALIDATE_PKGS" "$REPO_ROOT/linux/lite/manifests/lite-openbox-packages.list" >/dev/null
     bash "$VALIDATE_PKGS" "$REPO_ROOT/linux/lite/manifests/lite-lxqt-packages.list" >/dev/null
     bash "$VALIDATE_PKGS" "$REPO_ROOT/linux/lite/manifests/lite-i386-packages.list" >/dev/null
+    bash "$VALIDATE_PKGS" "$REPO_ROOT/linux/lite/manifests/lite-arm64-packages.list" >/dev/null
   fi
   audit_passed=true
 fi
@@ -137,6 +138,7 @@ for rel in (
     "linux/lite/manifests/lite-openbox-packages.list",
     "linux/lite/manifests/lite-lxqt-packages.list",
     "linux/lite/manifests/lite-i386-packages.list",
+    "linux/lite/manifests/lite-arm64-packages.list",
 ):
     p = repo_root / rel
     if p.is_file():

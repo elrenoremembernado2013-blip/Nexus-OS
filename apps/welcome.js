@@ -89,6 +89,16 @@
       firmware: "Legacy BIOS & 32-bit IA32 UEFI (BOOTIA32.EFI)",
       iso: "nexus-os-12-lite-i386.iso",
       notes: "Debian 12 32-bit Openbox edition (140 MiB idle RAM) for legacy BIOS & Bay Trail 32-bit UEFI."
+    },
+    {
+      id: "lite-arm64",
+      label: "NEXUS Lite ARM64 (Openbox aarch64)",
+      arch: "arm64",
+      minRamMib: 512,
+      recRamMib: 1024,
+      firmware: "ARM64 UEFI (BOOTAA64.EFI)",
+      iso: "nexus-os-12-lite-arm64.iso",
+      notes: "Debian 12 ARM64 Openbox edition for ARM64 UEFI PCs, Raspberry Pi 4/5 (EDK2 UEFI), Pinebook Pro, & Apple Silicon VMs."
     }
   ];
 
@@ -96,6 +106,12 @@
     const arch = String(specs.arch || "x86_64").toLowerCase();
     const ram = Number(specs.ramMib) || 2048;
     const fw = String(specs.firmware || "uefi-x64").toLowerCase();
+    if (arch === "aarch64" || arch === "arm64" || fw === "uefi-arm64") {
+      return {
+        edition: EDITIONS.find(e => e.id === "lite-arm64"),
+        reason: "ARM64 (aarch64) architecture detected — requires the ARM64 kernel and BOOTAA64.EFI in NEXUS Lite ARM64."
+      };
+    }
     if (arch === "i386" || arch === "i686" || fw === "uefi-ia32") {
       return {
         edition: EDITIONS.find(e => e.id === "lite-i386"),

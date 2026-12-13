@@ -223,6 +223,14 @@ async function run() {
       assert.equal(map2["CPU & Architecture"], "Unsupported");
       assert.equal(map2["Memory (RAM)"], "Unsupported");
       assert.equal(map2["Graphics (GPU)"], "Limited support");
+
+      const outArm = execFileSync("bash", ["linux/hardware/nexus-hw-inventory.sh", "--json"], {
+        env: { ...process.env, NEXUS_PROC_ROOT: mockProc2, NEXUS_SYS_ROOT: mockSys2, NEXUS_ARCH_OVERRIDE: "aarch64", NEXUS_EDITION_OVERRIDE: "lite-arm64" },
+        encoding: "utf8"
+      });
+      const invArm = JSON.parse(outArm);
+      const mapArm = Object.fromEntries(invArm.compatibility_report.map(r => [r.component, r.status]));
+      assert.equal(mapArm["CPU & Architecture"], "Working");
     }
 
     // 3. Diagnostic report privacy & export
@@ -339,14 +347,16 @@ async function run() {
       assert.ok(collectText(panelOk).includes("Hardware-to-Edition Advisor"));
       const rec32 = ctxOk.window.NexusHardwareReportUtils.recommendEditionForSpecs({ arch: "i386", ramMib: 512, firmware: "uefi-ia32" });
       assert.equal(rec32.recommended.id, "lite-i386");
+      const recArm64 = ctxOk.window.NexusHardwareReportUtils.recommendEditionForSpecs({ arch: "aarch64", ramMib: 1024, firmware: "uefi-arm64" });
+      assert.equal(recArm64.recommended.id, "lite-arm64");
       const rec64 = ctxOk.window.NexusHardwareReportUtils.recommendEditionForSpecs({ arch: "x86_64", ramMib: 4096, firmware: "uefi-x64" });
       assert.equal(rec64.recommended.id, "cinnamon");
     }
 
-    // 5. Preflight + Recovery + Release Engineering (checksums, provenance, no fake signatures, 5 editions)
+    // 5. Preflight + Recovery + Release Engineering (checksums, provenance, no fake signatures, 6 editions)
     {
-      for (const ed of ["cinnamon", "xfce", "lite-lxqt", "lite", "lite-i386"]) {
-        if (ed !== "lite-i386") {
+      for (const ed of ["cinnamon", "xfce", "lite-lxqt", "lite", "lite-i386", "lite-arm64"]) {
+        if (ed !== "lite-i386" && ed !== "lite-arm64") {
           const pre = JSON.parse(execFileSync("bash", ["linux/installer/nexus-install-preflight.sh", "--edition", ed, "--json"], { encoding: "utf8" }));
           assert.equal(pre.edition, ed);
           assert.ok(pre.network_requirements && pre.network_requirements.offline_iso_install_supported === true);

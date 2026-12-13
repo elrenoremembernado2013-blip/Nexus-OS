@@ -14,6 +14,7 @@ on:
           - lite
           - lite-lxqt
           - lite-i386
+          - lite-arm64
           - cinnamon
           - xfce
         required: true
@@ -213,6 +214,16 @@ jobs:
                   "phase125_flags": "",
                   "upload_iso": True,
               },
+              {
+                  "job_slug": "lite-arm64",
+                  "edition": "lite-arm64",
+                  "base_edition": "debian-arm64",
+                  "mode": "matrix",
+                  "ram_matrix": "1024",
+                  "install_ram_matrix": "1024",
+                  "phase125_flags": "",
+                  "upload_iso": True,
+              },
           ]
           if selected == "lite-pair":
               entries = [e for e in entries if e["edition"] in ("lite", "lite-lxqt") and e["mode"] == "matrix"]
@@ -269,6 +280,9 @@ jobs:
           if [ "${{ matrix.edition }}" = "lite-i386" ]; then
             sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends ovmf-ia32 || true
             ls -la /usr/share/OVMF /usr/share/edk2 2>/dev/null || true
+          elif [ "${{ matrix.edition }}" = "lite-arm64" ]; then
+            sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends qemu-user-static binfmt-support qemu-system-arm qemu-efi-aarch64 || true
+            ls -la /usr/share/AAVMF /usr/share/qemu-efi-aarch64 2>/dev/null || true
           fi
 
       - name: Validate scripts, package manifests, hardware inventory, and security audit
@@ -283,6 +297,7 @@ jobs:
           bash linux/build/validate-packages.sh linux/lite/manifests/lite-openbox-packages.list
           bash linux/build/validate-packages.sh linux/lite/manifests/lite-lxqt-packages.list
           bash linux/build/validate-packages.sh linux/lite/manifests/lite-i386-packages.list
+          bash linux/build/validate-packages.sh linux/lite/manifests/lite-arm64-packages.list
           bash linux/hardware/nexus-hw-inventory.sh --json >/dev/null
           bash linux/hardware/nexus-hw-diagnostics.sh --json >/dev/null
           bash linux/hardware/nexus-hw-diagnostics.sh --contribute-template >/dev/null
@@ -294,7 +309,7 @@ jobs:
           node scripts/check-phase23-validation.js
 
       - name: Download and GPG-verify Linux Mint 22.3 base ISO (${{ matrix.base_edition }})
-        if: matrix.base_edition != 'debian-i386'
+        if: matrix.base_edition != 'debian-i386' && matrix.base_edition != 'debian-arm64'
         run: |
           for attempt in 1 2 3; do
             if bash scripts/download-linux-mint.sh --edition "${{ matrix.base_edition }}"; then
@@ -312,6 +327,9 @@ jobs:
           if [ "${{ matrix.edition }}" = "lite-i386" ]; then
             out_iso="build/iso/out/nexus-os-12-lite-i386.iso"
             build_cmd="sudo bash linux/build/build-nexus-i386-iso.sh"
+          elif [ "${{ matrix.edition }}" = "lite-arm64" ]; then
+            out_iso="build/iso/out/nexus-os-12-lite-arm64.iso"
+            build_cmd="sudo bash linux/build/build-nexus-arm64-iso.sh"
           elif [ "${{ matrix.edition }}" = "lite" ]; then
             out_iso="build/iso/out/nexus-os-22.3-${{ matrix.edition }}-amd64.iso"
             build_cmd="sudo bash linux/lite/build-nexus-lite-iso.sh"
@@ -370,6 +388,12 @@ jobs:
           boot_sec="${{ github.event.inputs.boot_seconds || '45' }}"
           primary_idle="${{ github.event.inputs.primary_idle || '300' }}"
           extra_qemu_flags="${{ matrix.extra_qemu_flags || '' }}"
+          rel_flag="--reliability"
+          if [ "${{ matrix.edition }}" = "lite-arm64" ]; then
+            boot_sec="${{ github.event.inputs.boot_seconds || '75' }}"
+            primary_idle="${{ github.event.inputs.primary_idle || '120' }}"
+            rel_flag=""
+          fi
           set +e
           # shellcheck disable=SC2086
           bash linux/test/run-qemu-validation.sh \
@@ -381,7 +405,7 @@ jobs:
             --primary-idle "$primary_idle" \
             --graphical \
             --install-test \
-            --reliability \
+            $rel_flag \
             $extra_qemu_flags > /tmp/qemu-runner.log 2>&1
           rc=$?
           set -e

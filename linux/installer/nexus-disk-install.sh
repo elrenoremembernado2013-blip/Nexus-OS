@@ -53,7 +53,7 @@ Options:
   --password-hash HASH          Pre-hashed password (e.g. from openssl passwd -6)
   --password-file PATH          File containing plaintext password (read & hashed at runtime, never logged)
   --autologin                   Configure LightDM autologin for the created user
-  --edition NAME                Override edition metadata (lite | lite-lxqt | lite-i386 | cinnamon | xfce)
+  --edition NAME                Override edition metadata (lite | lite-lxqt | lite-i386 | lite-arm64 | cinnamon | xfce)
   --status-file PATH            Write real stage-by-stage JSON progress to PATH
   --validate-only               Validate all installer options without touching disks
   --yes-erase-disk              Required confirmation to format/install onto target
@@ -103,8 +103,8 @@ esac
 if [[ -n "$EDITION_OVERRIDE" ]]; then
   case "$EDITION_OVERRIDE" in
     standard) EDITION_OVERRIDE="cinnamon" ;;
-    cinnamon|xfce|lite|lite-lxqt|lite-i386) ;;
-    *) printf 'Unsupported --edition: %s (expected cinnamon | xfce | lite | lite-lxqt | lite-i386)\n' "$EDITION_OVERRIDE" >&2; exit 2 ;;
+    cinnamon|xfce|lite|lite-lxqt|lite-i386|lite-arm64) ;;
+    *) printf 'Unsupported --edition: %s (expected cinnamon | xfce | lite | lite-lxqt | lite-i386 | lite-arm64)\n' "$EDITION_OVERRIDE" >&2; exit 2 ;;
   esac
 fi
 
@@ -126,13 +126,20 @@ fi
 
 EFFECTIVE_BOOT_MODE="$BOOT_MODE"
 if [[ "$EFFECTIVE_BOOT_MODE" == "auto" ]]; then
-  if [[ -n "$EFI_PART" || -d /sys/firmware/efi ]]; then
+  if [[ "$EDITION_OVERRIDE" == "lite-arm64" || "$(uname -m)" == "aarch64" || "$(uname -m)" == "arm64" ]]; then
+    EFFECTIVE_BOOT_MODE="uefi"
+  elif [[ -n "$EFI_PART" || -d /sys/firmware/efi ]]; then
     EFFECTIVE_BOOT_MODE="uefi"
   elif [[ -d /usr/lib/grub/i386-pc ]]; then
     EFFECTIVE_BOOT_MODE="bios"
   else
     EFFECTIVE_BOOT_MODE="uefi"
   fi
+fi
+
+if [[ "$EFFECTIVE_BOOT_MODE" == "bios" && ( "$EDITION_OVERRIDE" == "lite-arm64" || "$(uname -m)" == "aarch64" || "$(uname -m)" == "arm64" ) ]]; then
+  echo 'Legacy BIOS (--boot-mode bios) is not supported on ARM64; ARM64 systems boot via UEFI (BOOTAA64.EFI).' >&2
+  exit 2
 fi
 
 if [[ "$VALIDATE_ONLY" == true ]]; then
@@ -720,6 +727,22 @@ else
     cp -a "$TARGET/boot/efi/EFI/nexus/." "$TARGET/boot/efi/EFI/debian/"
     if [[ -f "$TARGET/boot/efi/EFI/BOOT/grubia32.efi" ]]; then
       cp -f -- "$TARGET/boot/efi/EFI/BOOT/grubia32.efi" "$TARGET/boot/efi/EFI/BOOT/BOOTIA32.EFI"
+    fi
+  elif [[ "$target_arch" == "arm64" || "$target_arch" == "aarch64" ]]; then
+    # Install 64-bit ARM64 UEFI GRUB bootloader + fallback EFI/BOOT/BOOTAA64.EFI
+    log_msg "Installing 64-bit ARM64 UEFI GRUB bootloader onto $DISK ($PART_EFI)"
+    chroot "$TARGET" /usr/sbin/grub-install \
+      --target=arm64-efi \
+      --efi-directory=/boot/efi \
+      --bootloader-id=nexus \
+      --recheck \
+      --no-nvram
+
+    mkdir -p -- "$TARGET/boot/efi/EFI/BOOT" "$TARGET/boot/efi/EFI/debian"
+    cp -a "$TARGET/boot/efi/EFI/nexus/." "$TARGET/boot/efi/EFI/BOOT/"
+    cp -a "$TARGET/boot/efi/EFI/nexus/." "$TARGET/boot/efi/EFI/debian/"
+    if [[ -f "$TARGET/boot/efi/EFI/BOOT/grubaa64.efi" ]]; then
+      cp -f -- "$TARGET/boot/efi/EFI/BOOT/grubaa64.efi" "$TARGET/boot/efi/EFI/BOOT/BOOTAA64.EFI"
     fi
   else
     # Install 64-bit UEFI GRUB bootloader + fallback EFI/BOOT/BOOTX64.EFI

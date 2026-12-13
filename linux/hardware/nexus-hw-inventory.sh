@@ -819,11 +819,25 @@ except OSError:
 
 def build_compatibility_report():
     items = []
+    detected_edition = os.environ.get("NEXUS_EDITION_OVERRIDE", "").strip()
+    if not detected_edition and os.path.isfile("/etc/nexus-os-release"):
+        try:
+            for line in open("/etc/nexus-os-release", encoding="utf-8"):
+                if line.startswith("NEXUS_EDITION="):
+                    detected_edition = line.split("=", 1)[1].strip().strip('"')
+                    break
+        except OSError:
+            pass
     # CPU
     if arch in ("i386", "i486", "i586", "i686"):
         items.append({"component": "CPU & Architecture", "status": "Limited support", "evidence": f"32-bit x86 ({arch}): supported by NEXUS Lite 32-bit (lite-i386); 64-bit editions require x86_64."})
+    elif arch in ("aarch64", "arm64"):
+        if detected_edition == "lite-arm64":
+            items.append({"component": "CPU & Architecture", "status": "Working", "evidence": f"64-bit ARM64 ({arch}): supported natively by NEXUS Lite ARM64 (lite-arm64) on ARM64 UEFI hardware/VMs."})
+        else:
+            items.append({"component": "CPU & Architecture", "status": "Unsupported", "evidence": f"Architecture {arch} is not x86_64/i386; use NEXUS Lite ARM64 (lite-arm64) for ARM64 UEFI devices (bare-metal Apple Silicon/locked ARM Chromebooks remain unsupported)."})
     elif arch not in ("x86_64", "amd64"):
-        items.append({"component": "CPU & Architecture", "status": "Unsupported", "evidence": f"Architecture {arch} is not x86_64 or i386 (ARM/Apple Silicon/RISC-V/PowerPC are unsupported)."})
+        items.append({"component": "CPU & Architecture", "status": "Unsupported", "evidence": f"Architecture {arch} is not supported (requires x86_64, i386 for lite-i386, or aarch64 UEFI for lite-arm64)."})
     elif cpu_model != "unavailable":
         items.append({"component": "CPU & Architecture", "status": "Working", "evidence": f"{cpu_vendor} {cpu_model} ({cpu_physical_cores or '?'} cores / {cpu_cores} threads)"})
     else:

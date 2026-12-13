@@ -20,7 +20,7 @@ Strictly read-only.
 Options:
   --json            Print JSON output (default)
   --summary         Print human-readable preflight summary instead of JSON
-  --edition NAME    Override detected edition (cinnamon | xfce | lite | lite-lxqt | lite-i386)
+  --edition NAME    Override detected edition (cinnamon | xfce | lite | lite-lxqt | lite-i386 | lite-arm64)
   --help, -h        Show this help message
 USAGE
 }
@@ -363,7 +363,7 @@ eligible_disks_ge_10gib = [d for d in eligible_disks if (d.get("size_gib") or 0)
 
 edition_min_ram = 2048
 edition_rec_ram = 4096
-if edition in ("lite", "lite-i386"):
+if edition in ("lite", "lite-i386", "lite-arm64"):
     edition_min_ram = 512
     edition_rec_ram = 1024
 elif edition == "lite-lxqt":
@@ -384,7 +384,12 @@ def add_warning(wid, severity, problem, why_it_matters, can_continue, recommende
     })
 
 
-allowed_arches = ("x86_64", "i686", "i586", "i486", "i386") if edition == "lite-i386" else ("x86_64",)
+if edition == "lite-i386":
+    allowed_arches = ("x86_64", "i686", "i586", "i486", "i386")
+elif edition == "lite-arm64":
+    allowed_arches = ("aarch64", "arm64")
+else:
+    allowed_arches = ("x86_64",)
 if arch not in allowed_arches:
     add_warning(
         "unsupported_arch",
@@ -392,7 +397,7 @@ if arch not in allowed_arches:
         f"Unsupported CPU architecture ({arch}).",
         "Selected NEXUS OS edition does not match this CPU architecture.",
         False,
-        "Boot on an x86_64 PC (or use NEXUS Lite 32-bit for pure 32-bit x86 hardware).",
+        "Use an x86_64 PC for 64-bit x86 editions, NEXUS Lite 32-bit (lite-i386) for pure 32-bit x86, or NEXUS Lite ARM64 (lite-arm64) for ARM64 UEFI hardware.",
     )
 
 if ram_total_mib is not None:
@@ -570,7 +575,7 @@ payload = {
     "ubiquity_available": ubiquity_path is not None,
     "ubiquity_path": ubiquity_path,
     "requirements_satisfied": requirements_satisfied,
-    "can_continue_cli": requirements_satisfied and uefi_active and len(missing_cli_tools) == 0,
+    "can_continue_cli": requirements_satisfied and (uefi_active or (edition != "lite-arm64" and grub_pc_available)) and len(missing_cli_tools) == 0,
     "can_continue_gui": requirements_satisfied and ubiquity_path is not None and (ram_total_mib is None or ram_total_mib >= 850),
     "required_tools": required_tools,
     "missing_cli_tools": missing_cli_tools,
