@@ -344,13 +344,7 @@ jobs:
               echo "::error title=qemu-system-aarch64 smoke failed::${smoke_err}"
               exit 100
             fi
-            python3 - <<'PY' || true
-import socket
-with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-    s.settimeout(5); s.connect("/tmp/arm64-smoke.sock"); s.recv(4096)
-    s.sendall(b'{"execute":"qmp_capabilities"}\n'); s.recv(4096)
-    s.sendall(b'{"execute":"quit"}\n')
-PY
+            python3 -c 'import socket; s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.settimeout(5); s.connect("/tmp/arm64-smoke.sock"); s.recv(4096); s.sendall(b"{\"execute\":\"qmp_capabilities\"}\n"); s.recv(4096); s.sendall(b"{\"execute\":\"quit\"}\n"); s.close()' || true
             rm -f /tmp/arm64-smoke.sock /tmp/arm64-smoke.log
           fi
 
