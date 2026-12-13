@@ -134,19 +134,31 @@ resolve_expected_sha() {
     return 0
   fi
   if [[ -r "$sha_in" ]]; then
-    local line matched=""
+    local line matched="" single_candidate="" entry_count=0
     while IFS= read -r line; do
       if [[ "$line" =~ ^([0-9A-Fa-f]{64})[[:space:]]+\*?(.+)$ ]]; then
         local digest="${BASH_REMATCH[1],,}"
         local fname="${BASH_REMATCH[2]##*/}"
-        if [[ "$fname" == "$base" || -z "$matched" ]]; then
+        entry_count=$(( entry_count + 1 ))
+        if [[ "$entry_count" -eq 1 ]]; then
+          single_candidate="$digest"
+        fi
+        if [[ "$fname" == "$base" ]]; then
           matched="$digest"
-          [[ "$fname" == "$base" ]] && break
+          break
         fi
       fi
     done < "$sha_in"
-    printf '%s' "$matched"
-    return 0
+    if [[ -n "$matched" ]]; then
+      printf '%s' "$matched"
+      return 0
+    fi
+    if [[ "$entry_count" -eq 1 && -n "$single_candidate" ]]; then
+      printf '%s' "$single_candidate"
+      return 0
+    fi
+    printf 'No checksum entry matching %s found in %s\n' "$base" "$sha_in" >&2
+    return 2
   fi
   echo "Invalid --sha256 digest or unreadable checksum file: $sha_in" >&2
   return 2

@@ -71,7 +71,7 @@ for (const wp of cat.WALLPAPERS) {
   assert.equal(wp.sourceUrl, jsonWp.sourceUrl);
   assert.ok(wp.hd && wp.uhd && wp.thumb && wp.photographer && wp.sourceUrl && wp.license, `Missing metadata on ${wp.id}`);
   assert.equal(wp.mediaType, "real-photograph", `Catalog must exclude AI/CGI artwork: ${wp.id}`);
-  assert.deepEqual([...wp.editions], ["cinnamon", "xfce", "lite-lxqt", "lite"]);
+  assert.deepEqual([...wp.editions], ["cinnamon", "xfce", "lite-lxqt", "lite", "lite-i386", "lite-arm64"]);
 }
 
 console.log("PASS Phase 17 personalisation themes, profiles, 7-category real-photography wallpaper ecosystem, and attribution tests");

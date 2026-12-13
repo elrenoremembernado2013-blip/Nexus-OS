@@ -344,7 +344,7 @@ payload = {
     },
     "storage_devices": storage_devices,
     "cleanup_preview": cleanup_preview,
-    "edition_recommendations": recs.get(edition, recs["xfce"]),
+    "edition_recommendations": recs.get("lite" if edition in ("lite-i386", "lite-arm64") else edition, recs["xfce"]),
     "security_preserved": ["ufw", "polkit", "unattended-upgrades", "NetworkManager"],
 }
 print(json.dumps(payload, indent=2))
@@ -366,14 +366,18 @@ PY
           [[ "$(id -u)" -ne 0 ]] || { echo 'Run low-resource as your regular desktop user, not root.' >&2; exit 1; }
           mkdir -p -- "$STATE_DIR"
           printf 'enabled=true\n' > "$LOW_RES_FILE"
-          if [[ -x "$XFCE_APPLY" && "${XDG_CURRENT_DESKTOP:-}" == *XFCE* ]]; then
+          local_xdg="${XDG_CURRENT_DESKTOP:-}"
+          local_xdg="${local_xdg,,}"
+          local_rel=""
+          [[ -r /etc/nexus-os-release ]] && local_rel="$(awk -F= '/^NEXUS_EDITION=/{gsub(/["'"'"']/, "", $2); print tolower($2)}' /etc/nexus-os-release 2>/dev/null || true)"
+          if [[ -x "$XFCE_APPLY" && ( "$local_xdg" == *xfce* || "$local_rel" == "xfce" ) ]]; then
             bash "$XFCE_APPLY" --lightweight >/dev/null || true
-          elif [[ -x "$CINNAMON_APPLY" && "${XDG_CURRENT_DESKTOP:-}" == *Cinnamon* ]]; then
+          elif [[ -x "$CINNAMON_APPLY" && ( "$local_xdg" == *cinnamon* || "$local_rel" == "cinnamon" ) ]]; then
             bash "$CINNAMON_APPLY" --profile performance >/dev/null || true
-          elif [[ -x "$LXQT_APPLY" && "${XDG_CURRENT_DESKTOP:-}" == *LXQt* ]]; then
+          elif [[ -x "$LXQT_APPLY" && ( "$local_xdg" == *lxqt* || "$local_rel" == "lite-lxqt" ) ]]; then
             lite_saved_args
             bash "$LXQT_APPLY" --profile lite-512 "${LITE_PRESERVE_ARGS[@]}" >/dev/null || true
-          elif [[ -x "$LITE_APPLY" && ( "${XDG_CURRENT_DESKTOP:-}" == *Openbox* || "${XDG_CURRENT_DESKTOP:-}" == *NEXUS-Lite* ) ]]; then
+          elif [[ -x "$LITE_APPLY" && ( "$local_xdg" == *openbox* || "$local_xdg" == *nexus-lite* || "$local_rel" == "lite" || "$local_rel" == "lite-i386" || "$local_rel" == "lite-arm64" ) ]]; then
             lite_saved_args
             bash "$LITE_APPLY" --profile lite-512 "${LITE_PRESERVE_ARGS[@]}" >/dev/null || true
           fi
@@ -388,14 +392,18 @@ PY
           [[ "$(id -u)" -ne 0 ]] || { echo 'Run low-resource as your regular desktop user, not root.' >&2; exit 1; }
           mkdir -p -- "$STATE_DIR"
           printf 'enabled=false\n' > "$LOW_RES_FILE"
-          if [[ -x "$XFCE_APPLY" && "${XDG_CURRENT_DESKTOP:-}" == *XFCE* ]]; then
+          local_xdg="${XDG_CURRENT_DESKTOP:-}"
+          local_xdg="${local_xdg,,}"
+          local_rel=""
+          [[ -r /etc/nexus-os-release ]] && local_rel="$(awk -F= '/^NEXUS_EDITION=/{gsub(/["'"'"']/, "", $2); print tolower($2)}' /etc/nexus-os-release 2>/dev/null || true)"
+          if [[ -x "$XFCE_APPLY" && ( "$local_xdg" == *xfce* || "$local_rel" == "xfce" ) ]]; then
             bash "$XFCE_APPLY" >/dev/null || true
-          elif [[ -x "$CINNAMON_APPLY" && "${XDG_CURRENT_DESKTOP:-}" == *Cinnamon* ]]; then
+          elif [[ -x "$CINNAMON_APPLY" && ( "$local_xdg" == *cinnamon* || "$local_rel" == "cinnamon" ) ]]; then
             bash "$CINNAMON_APPLY" --profile balanced >/dev/null || true
-          elif [[ -x "$LXQT_APPLY" && "${XDG_CURRENT_DESKTOP:-}" == *LXQt* ]]; then
+          elif [[ -x "$LXQT_APPLY" && ( "$local_xdg" == *lxqt* || "$local_rel" == "lite-lxqt" ) ]]; then
             lite_saved_args
             bash "$LXQT_APPLY" --profile lite-1g "${LITE_PRESERVE_ARGS[@]}" >/dev/null || true
-          elif [[ -x "$LITE_APPLY" && ( "${XDG_CURRENT_DESKTOP:-}" == *Openbox* || "${XDG_CURRENT_DESKTOP:-}" == *NEXUS-Lite* ) ]]; then
+          elif [[ -x "$LITE_APPLY" && ( "$local_xdg" == *openbox* || "$local_xdg" == *nexus-lite* || "$local_rel" == "lite" || "$local_rel" == "lite-i386" || "$local_rel" == "lite-arm64" ) ]]; then
             lite_saved_args
             bash "$LITE_APPLY" --profile lite-1g "${LITE_PRESERVE_ARGS[@]}" >/dev/null || true
           fi

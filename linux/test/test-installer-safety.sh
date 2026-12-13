@@ -185,7 +185,14 @@ wiz_arm64="$(bash "$REPO_ROOT/linux/installer/nexus-lite-wizard.sh" --edition li
 grep -Fq 'arm64_uefi_only=true' <<< "$wiz_arm64"
 grep -Fq 'optional LUKS2 encryption' <<< "$wiz_arm64"
 bash "$REPO_ROOT/linux/lite/nexus-lite-install.sh" --edition lite-arm64 --dry-run >/dev/null
-echo "PASS [wizard] nexus-lite-wizard (ARM64 UEFI-only + LUKS2) & nexus-lite-install verified"
+# Multi-entry SHA256SUMS must refuse unmatched ISO filenames instead of picking first entry
+tmp_sums="$(mktemp)"
+tmp_iso="$(mktemp --suffix=.iso)"
+printf '0000000000000000000000000000000000000000000000000000000000000001  nexus-os-22.3-cinnamon-amd64.iso\n0000000000000000000000000000000000000000000000000000000000000002  nexus-os-12-lite-arm64.iso\n' > "$tmp_sums"
+printf 'test-iso\n' > "$tmp_iso"
+expect_fail "usb-flash rejects multi-entry SHA256SUMS missing target ISO" bash "$REPO_ROOT/linux/installer/nexus-usb-flash.sh" --verify-iso --iso "$tmp_iso" --sha256 "$tmp_sums"
+rm -f -- "$tmp_sums" "$tmp_iso"
+echo "PASS [wizard] nexus-lite-wizard (ARM64 UEFI-only + LUKS2), nexus-lite-install, & usb-flash SHA256SUMS guard verified"
 
 # 5. All edition provisioner dry-runs include nexus-recovery + RECOVERY_AND_BOOT.md
 for prov in \

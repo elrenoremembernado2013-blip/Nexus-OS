@@ -1,4 +1,4 @@
-name: Release 5 NEXUS OS ISOs
+name: Release 6 NEXUS OS ISOs
 
 on:
   push:
@@ -96,7 +96,7 @@ jobs:
             sleep $((attempt * 10))
           done
           if [ "${{ matrix.edition }}" = "lite-arm64" ]; then
-            sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends qemu-user-static binfmt-support || true
+            sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends qemu-user-static binfmt-support
           fi
 
       - name: Run pre-build script, package manifest & security checks
@@ -172,7 +172,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download all 5 edition release bundles
+      - name: Download all 6 edition release bundles
         uses: actions/download-artifact@v4
         with:
           path: dist
@@ -193,7 +193,7 @@ jobs:
 
           dist = Path("dist")
           isos = sorted(dist.glob("*.iso"))
-          assert len(isos) == 5, f"Expected 5 ISOs in dist/, found {[p.name for p in isos]}"
+          assert len(isos) == 6, f"Expected 6 ISOs in dist/, found {[p.name for p in isos]}"
 
           sums_lines = []
           rows = []
@@ -206,7 +206,7 @@ jobs:
               sums_lines.append(f"{digest}  {iso.name}")
               size_mb = round(iso.stat().st_size / (1024 * 1024), 1)
               info_path = dist / f"{iso.name}.build-info.json"
-              arch = "i386" if "i386" in iso.name else "amd64"
+              arch = "arm64" if "arm64" in iso.name else ("i386" if "i386" in iso.name else "amd64")
               ed = "unknown"
               if info_path.is_file():
                   info = json.loads(info_path.read_text(encoding="utf-8"))

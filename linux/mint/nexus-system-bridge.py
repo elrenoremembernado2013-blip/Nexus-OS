@@ -438,6 +438,10 @@ def detect_desktop_edition() -> str:
     rel = read_text(Path("/etc/nexus-os-release")) or ""
     if 'NEXUS_EDITION="lite-lxqt"' in rel or 'NEXUS_DESKTOP="lxqt"' in rel:
         return "lite-lxqt"
+    if 'NEXUS_EDITION="lite-i386"' in rel:
+        return "lite-i386"
+    if 'NEXUS_EDITION="lite-arm64"' in rel:
+        return "lite-arm64"
     if 'NEXUS_EDITION="lite"' in rel or 'NEXUS_DESKTOP="openbox"' in rel:
         return "lite"
     if 'NEXUS_DESKTOP="cinnamon"' in rel:
@@ -504,7 +508,7 @@ def resolve_personalisation_cmd(body: dict[str, object]) -> list[str]:
                 cmd.extend(["--profile", profile])
             _append_common_personalisation_flags(cmd, body, allow_appearance=True)
         return cmd
-    if edition == "lite":
+    if edition in ("lite", "lite-i386", "lite-arm64"):
         cmd = resolve_helper("linux/lite/apply-nexus-lite.sh", "nexus-apply-lite")
         if body.get("dryRun"):
             cmd.append("--dry-run")

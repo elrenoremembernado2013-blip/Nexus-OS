@@ -205,6 +205,9 @@
     const advisorInput = { arch: "x86_64", ramMib: 2048, firmware: "uefi-x64" };
     let usbScanResult = null;
     let isoVerifyResult = null;
+    let isoPathValue = "";
+    let expectedShaValue = "";
+    let selectedUsbDevice = "";
 
     const setStatus = (msg, isError = false) => {
       if (!statusEl) return;
@@ -476,14 +479,24 @@
       isoPathInput.type = "text";
       isoPathInput.id = "welcomeIsoPath";
       isoPathInput.placeholder = `Downloads/${chosen.iso} (relative to home)`;
-      isoPathInput.value = `Downloads/${chosen.iso}`;
+      isoPathInput.value = isoPathValue || `Downloads/${chosen.iso}`;
       isoPathInput.style.cssText = "flex:1;min-width:200px";
+
+      const expectedShaInput = document.createElement("input");
+      expectedShaInput.type = "text";
+      expectedShaInput.id = "welcomeExpectedSha";
+      expectedShaInput.placeholder = "Optional expected 64-char SHA-256 digest from SHA256SUMS";
+      expectedShaInput.value = expectedShaValue;
+      expectedShaInput.style.cssText = "flex:1;min-width:240px";
+      if (typeof expectedShaInput.setAttribute === "function") {
+        expectedShaInput.setAttribute("aria-label", "Expected SHA-256 checksum");
+      }
 
       const verifyBtn = node("button", "action-button primary", "Verify ISO SHA-256");
       verifyBtn.type = "button";
       verifyBtn.dataset.welcomeAction = "verify-iso";
       verifyBtn.disabled = !pre.available;
-      bridgeRow.append(scanUsbBtn, isoPathInput, verifyBtn, copyCmdBtn);
+      bridgeRow.append(scanUsbBtn, isoPathInput, expectedShaInput, verifyBtn, copyCmdBtn);
       usbCard.append(bridgeRow);
 
       if (usbScanResult) {
@@ -492,6 +505,32 @@
           ? devs.map(d => `${d.path} (${d.size_gib} GiB, ${d.transport}${d.model ? `, ${d.model}` : ""})`).join(" | ")
           : `No removable USB drives detected (${usbScanResult.excluded_internal_or_live || 0} internal/live disks safely hidden).`;
         usbCard.append(node("p", "settings-hint", `USB Scan: ${txt}`));
+        if (devs.length) {
+          const flashRow = node("div", "");
+          flashRow.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px";
+          const usbSel = document.createElement("select");
+          usbSel.id = "welcomeUsbDevice";
+          if (typeof usbSel.setAttribute === "function") usbSel.setAttribute("aria-label", "Target removable USB drive");
+          devs.forEach(d => {
+            const opt = document.createElement("option");
+            opt.value = d.path;
+            opt.textContent = `${d.path} (${d.size_gib} GiB ${d.model || d.transport})`;
+            usbSel.append(opt);
+          });
+          usbSel.value = devs.some(d => d.path === selectedUsbDevice) ? selectedUsbDevice : devs[0].path;
+          selectedUsbDevice = usbSel.value;
+          const eraseLabel = node("label", "settings-hint");
+          eraseLabel.style.cssText = "display:inline-flex;gap:6px;align-items:center";
+          const eraseBox = document.createElement("input");
+          eraseBox.type = "checkbox";
+          eraseBox.id = "welcomeUsbEraseConfirm";
+          eraseLabel.append(eraseBox, node("span", "", "I understand flashing erases all data on this removable USB drive"));
+          const flashBtn = node("button", "action-button primary", "Flash USB (Polkit)");
+          flashBtn.type = "button";
+          flashBtn.dataset.welcomeAction = "flash-usb";
+          flashRow.append(usbSel, eraseLabel, flashBtn);
+          usbCard.append(flashRow);
+        }
       }
       if (isoVerifyResult) {
         usbCard.append(
@@ -586,6 +625,7 @@
           if (fEl) advisorInput.firmware = fEl.value;
           const matched = recommendEdition(advisorInput);
           selectedEditionId = matched.edition.id;
+          isoPathValue = "";
           draw();
           setStatus(`Matched best edition: ${matched.edition.label}`);
           return;
@@ -598,6 +638,8 @@
           return;
         }
         if (wAct === "scan-usb") {
+          isoPathValue = root.querySelector("#welcomeIsoPath")?.value?.trim() || isoPathValue;
+          expectedShaValue = root.querySelector("#welcomeExpectedSha")?.value?.trim() || expectedShaValue;
           try {
             const res = window.NexusNativeServices.call("installer", "listUsb");
             if (res && typeof res.then === "function") {
@@ -618,22 +660,40 @@
         }
         if (wAct === "verify-iso") {
           const p = root.querySelector("#welcomeIsoPath")?.value?.trim() || "";
+          const expectedSha = root.querySelector("#welcomeExpectedSha")?.value?.trim() || "";
+          isoPathValue = p;
+          expectedShaValue = expectedSha;
+          const curUsb = root.querySelector("#welcomeUsbDevice")?.value?.trim() || "";
+          if (curUsb) selectedUsbDevice = curUsb;
           if (!p) {
             setStatus("Enter a relative path inside your home folder (e.g. Downloads/nexus-os-12-lite-i386.iso).", true);
             return;
           }
+          if (expectedSha && !/^[0-9a-fA-F]{64}$/.test(expectedSha)) {
+            setStatus("Expected SHA-256 must be exactly 64 hexadecimal characters.", true);
+            return;
+          }
           try {
-            const res = window.NexusNativeServices.call("installer", "verifyIso", p, "");
+            const res = window.NexusNativeServices.call("installer", "verifyIso", p, expectedSha);
             if (res && typeof res.then === "function") {
               setStatus("Computing ISO SHA-256 checksum…");
               res.then(data => {
                 isoVerifyResult = data;
                 draw();
-                setStatus(`Verified SHA-256 for ${data.iso}`);
+                const mismatch = data?.checksum_status === "mismatch";
+                setStatus(
+                  mismatch
+                    ? `SHA-256 MISMATCH for ${data.iso} — do NOT flash this file!`
+                    : `Verified SHA-256 for ${data.iso} (${data.checksum_status})`,
+                  mismatch
+                );
               }).catch(err => setStatus(err?.message || "ISO checksum verification failed.", true));
             } else {
               isoVerifyResult = res;
               draw();
+              if (res?.checksum_status === "mismatch") {
+                setStatus(`SHA-256 MISMATCH for ${res.iso} — do NOT flash this file!`, true);
+              }
             }
           } catch (err) {
             setStatus(err?.message || "ISO checksum verification unavailable.", true);
@@ -644,12 +704,24 @@
           const confirmed = Boolean(root.querySelector("#welcomeUsbEraseConfirm")?.checked);
           const device = root.querySelector("#welcomeUsbDevice")?.value?.trim() || "";
           const isoPath = root.querySelector("#welcomeIsoPath")?.value?.trim() || "";
+          const expectedSha = root.querySelector("#welcomeExpectedSha")?.value?.trim() || "";
+          isoPathValue = isoPath;
+          expectedShaValue = expectedSha;
+          if (device) selectedUsbDevice = device;
+          if (isoVerifyResult?.checksum_status === "mismatch") {
+            setStatus("Refusing to flash: ISO SHA-256 checksum mismatch detected.", true);
+            return;
+          }
+          if (expectedSha && !/^[0-9a-fA-F]{64}$/.test(expectedSha)) {
+            setStatus("Expected SHA-256 must be exactly 64 hexadecimal characters.", true);
+            return;
+          }
           if (!confirmed || !device || !isoPath) {
             setStatus("Select a removable USB drive, confirm erase, and enter your ISO path inside home.", true);
             return;
           }
           try {
-            const sha = isoVerifyResult?.sha256 || "";
+            const sha = expectedSha || isoVerifyResult?.sha256 || "";
             const res = window.NexusNativeServices.call("installer", "flashUsb", { path: isoPath, device, sha256: sha, confirm: true });
             if (res && typeof res.then === "function") {
               setStatus(`Flashing ${isoPath} to ${device} via Polkit…`);
