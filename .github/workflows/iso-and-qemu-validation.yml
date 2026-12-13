@@ -299,8 +299,12 @@ jobs:
             [ -n "$qemu_user_pkg" ] && arm64_pkgs+=("$qemu_user_pkg")
             for pkg in "${arm64_pkgs[@]}"; do
               installed=false
+              install_flags=(--no-install-recommends)
+              if [ "$pkg" = "qemu-system-arm" ]; then
+                install_flags=()
+              fi
               for attempt in 1 2 3; do
-                if sudo -E apt-get "${apt_opts[@]}" install -y --no-install-recommends "$pkg" >"/tmp/apt-${pkg}.log" 2>&1; then
+                if sudo -E apt-get "${apt_opts[@]}" install -y "${install_flags[@]}" "$pkg" >"/tmp/apt-${pkg}.log" 2>&1; then
                   cat "/tmp/apt-${pkg}.log"
                   installed=true
                   break
@@ -331,6 +335,23 @@ jobs:
             command -v qemu-aarch64-static || command -v qemu-aarch64
             command -v qemu-system-aarch64
             ls -la /usr/share/AAVMF /usr/share/qemu-efi-aarch64 2>/dev/null || true
+            if ! qemu-system-aarch64 \
+              -machine virt,accel=tcg -cpu cortex-a57 -smp 2 -m 1024 \
+              -device virtio-gpu-pci -device qemu-xhci -device usb-kbd -device usb-tablet \
+              -device virtio-scsi-pci,id=scsi0 -device virtio-serial-pci \
+              -display none -S -qmp unix:/tmp/arm64-smoke.sock,server,nowait -daemonize >/tmp/arm64-smoke.log 2>&1; then
+              smoke_err="$(cat /tmp/arm64-smoke.log 2>/dev/null | tr '\n' ' ' | sed 's/  */ /g')"
+              echo "::error title=qemu-system-aarch64 smoke failed::${smoke_err}"
+              exit 100
+            fi
+            python3 - <<'PY' || true
+import socket
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+    s.settimeout(5); s.connect("/tmp/arm64-smoke.sock"); s.recv(4096)
+    s.sendall(b'{"execute":"qmp_capabilities"}\n'); s.recv(4096)
+    s.sendall(b'{"execute":"quit"}\n')
+PY
+            rm -f /tmp/arm64-smoke.sock /tmp/arm64-smoke.log
           fi
 
       - name: Validate scripts, package manifests, hardware inventory, and security audit

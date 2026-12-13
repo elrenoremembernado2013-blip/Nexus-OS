@@ -329,6 +329,8 @@ def build_annotations(data, slug, vq_rc=0, max_bytes=DEFAULT_MAX_BYTES):
                 "reasons": reasons,
                 "boots": boot_diags,
             }
+            if r.get("uefi_boot_diag"):
+                boot_diag_payload["uefi_boot_diag"] = r.get("uefi_boot_diag")
             if r.get("bios_boot_diag"):
                 boot_diag_payload["bios_boot_diag"] = r.get("bios_boot_diag")
             if r.get("live_successes", 0) < r.get("live_attempts", 0):
@@ -352,6 +354,8 @@ def build_annotations(data, slug, vq_rc=0, max_bytes=DEFAULT_MAX_BYTES):
                     if not lr.get("login_success"):
                         if lr.get("vm_exited_cleanly") is not None:
                             lr_entry["vm_exited_cleanly"] = lr.get("vm_exited_cleanly")
+                        if lr.get("qemu_stderr_tail"):
+                            lr_entry["qemu_stderr_tail"] = _trim_lines(lr.get("qemu_stderr_tail") or [], max_lines=10, max_chars=200)
                         if lr.get("serial_tail"):
                             lr_entry["serial_tail"] = _trim_serial_diag(
                                 lr.get("serial_tail") or [],
