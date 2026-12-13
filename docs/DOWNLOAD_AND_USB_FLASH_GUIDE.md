@@ -36,7 +36,7 @@ You will need a **USB flash drive that is at least 4 GB** (8 GB recommended for 
    - The `SHA256SUMS` file (or `<filename>.iso.sha256`)
 
 ### Method B: From the Verified CI Build (`48996946928`)
-If there is no published Release tag yet, download directly from our latest all-green 5-edition CI build:
+If there is no published Release tag yet, download directly from our latest green x86 CI build (or the PR #6 6-edition CI build):
 1. Open **GitHub Actions Run `48996946928`**:
    `https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/48996946928`
    *(You need to be signed into a GitHub account to download Actions artifacts.)*

@@ -479,6 +479,20 @@ finally:
       assert.equal(bridgeCtx.window.NexusNativeServices.status("hardware").available, true);
     }
 
+    // 7. Device matrix CSV export & 6-edition catalog check
+    {
+      const hwCtx = { window: { NexusAppRegistry: { register() {} } }, console };
+      vm.createContext(hwCtx);
+      vm.runInContext(fs.readFileSync("apps/hardware-centre.js", "utf8"), hwCtx);
+      const utils = hwCtx.window.NexusHardwareReportUtils;
+      assert.equal(utils.EDITION_CATALOG.length, 6);
+      assert.ok(utils.COMPUTER_CLASS_MATRIX.length >= 6);
+      const csv = utils.formatDeviceMatrixCsv();
+      assert.ok(csv.startsWith("device_class,status,recommended_edition,notes\n"));
+      assert.ok(csv.includes("lite-arm64"));
+      assert.ok(csv.includes("lite-i386"));
+    }
+
     console.log("PASS Phase 19 hardware compatibility, mocked envs, diagnostics privacy, beta UI, recovery, bridge HTTP, and release checksum tests");
   } finally {
     fs.rmSync(tmpBase, { recursive: true, force: true });

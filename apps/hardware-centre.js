@@ -261,6 +261,19 @@
     return lines.join("\n") + "\n";
   }
 
+  function csvCell(val) {
+    const s = String(val ?? "");
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, "\"\"")}"` : s;
+  }
+
+  function formatDeviceMatrixCsv(rows = COMPUTER_CLASS_MATRIX) {
+    const header = ["device_class", "status", "recommended_edition", "notes"].join(",");
+    const body = (Array.isArray(rows) ? rows : []).map(r =>
+      [r.deviceClass, r.status, r.edition, r.notes].map(csvCell).join(",")
+    );
+    return [header, ...body].join("\n") + "\n";
+  }
+
   function buildBugReportPayload(formValues, diagData) {
     const payload = {
       schema_version: 1,
@@ -579,7 +592,16 @@
         line.append(info, badge);
         devTable.append(line);
       });
-      classCard.append(filterRow, devTable);
+      const matrixExportRow = node("div", "");
+      matrixExportRow.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-top:10px";
+      const exportMatJson = node("button", "action-button secondary-button", "Export Device Matrix (JSON)");
+      exportMatJson.type = "button";
+      exportMatJson.dataset.hwAction = "export-matrix-json";
+      const exportMatCsv = node("button", "action-button secondary-button", "Export Device Matrix (CSV)");
+      exportMatCsv.type = "button";
+      exportMatCsv.dataset.hwAction = "export-matrix-csv";
+      matrixExportRow.append(exportMatJson, exportMatCsv);
+      classCard.append(filterRow, devTable, matrixExportRow);
 
       panel.append(specsCard, matrixCard, advisorCard, classCard);
     };
@@ -821,6 +843,18 @@
         const md = formatCompatibilityMarkdown(ensureInventory().data);
         downloadTextFile("nexus-hardware-compatibility.md", "text/markdown", md);
         setStatus("Exported local hardware compatibility Markdown (no data uploaded).");
+      } else if (action === "export-matrix-json") {
+        const rows = COMPUTER_CLASS_MATRIX.filter(item =>
+          deviceFilter === "supported" ? item.status !== "Unsupported" : deviceFilter === "unsupported" ? item.status === "Unsupported" : true
+        );
+        downloadTextFile("nexus-device-matrix.json", "application/json", JSON.stringify({ filter: deviceFilter, editions: EDITION_CATALOG.length, devices: rows }, null, 2));
+        setStatus(`Exported ${rows.length} device matrix row(s) as JSON.`);
+      } else if (action === "export-matrix-csv") {
+        const rows = COMPUTER_CLASS_MATRIX.filter(item =>
+          deviceFilter === "supported" ? item.status !== "Unsupported" : deviceFilter === "unsupported" ? item.status === "Unsupported" : true
+        );
+        downloadTextFile("nexus-device-matrix.csv", "text/csv", formatDeviceMatrixCsv(rows));
+        setStatus(`Exported ${rows.length} device matrix row(s) as CSV.`);
       } else if (action === "export-diag-json") {
         const diag = ensureDiagnostics().data || { status: "unavailable_in_preview", privacy_audit: { auto_upload: false } };
         downloadTextFile("nexus-diagnostics-redacted.json", "application/json", JSON.stringify(diag, null, 2));
@@ -872,8 +906,10 @@
   window.NexusAppRegistry.register({ id: "hardware", name: "Hardware & Beta Centre", render, mount });
   window.NexusHardwareReportUtils = Object.freeze({
     formatCompatibilityMarkdown,
+    formatDeviceMatrixCsv,
     buildBugReportPayload,
     recommendEditionForSpecs,
-    EDITION_CATALOG
+    EDITION_CATALOG,
+    COMPUTER_CLASS_MATRIX
   });
 })();

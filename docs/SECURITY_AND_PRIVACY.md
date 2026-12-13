@@ -19,7 +19,7 @@
    - Includes `core:cryptsetup` and `core:cryptsetup-initramfs` across all Lite manifests, strips trailing `\r\n` and rejects blank/whitespace passphrases before piping to `cryptsetup --key-file -`, never stores passphrases on disk or in `/etc/nexus-installed.json`/logs, and writes `/usr/local/share/nexus-os/luks-recovery-guide.txt`.
    - `nexus-disk-install.sh` requires explicit `--yes-erase-disk`, verifies manual/dual-boot partitions belong to `--disk`, are unmounted, `--root-part >= 8 GiB`, and `--efi-part` is `vfat` when `--keep-efi` is set, and runs safe `EXIT`/`ERR` mount & LUKS cleanup traps.
    - `nexus-recovery.sh` is strictly read-only by default (`--diagnose`, `--guide`), supports `--redacted` UUID stripping, explains intended read-only `fsck -n` checks before execution, and refuses `--fsck-dry-run` without `--confirm`.
-   - Also packages `core:shim-signed`, `core:grub-efi-amd64-signed`, and `core:mokutil` across all 5 edition manifests and copies signed `shimx64.efi` (`BOOTX64.EFI`) + `grubx64.efi` during UEFI installation.
+   - Also packages `core:shim-signed`, `core:grub-efi-amd64-signed`, and `core:mokutil` across all 4 `amd64` Mint edition manifests and copies signed `shimx64.efi` (`BOOTX64.EFI`) + `grubx64.efi` during UEFI installation (`lite-i386` uses `grub-efi-ia32-bin` / `BOOTIA32.EFI`; `lite-arm64` uses `grub-efi-arm64-bin` / `BOOTAA64.EFI`).
 4. **`linux/mint/nexus-security-cli.sh` & `linux/mint/nexus-system-bridge.py`**:
    - Polkit-authenticated UFW toggling (`pkexec`), UEFI Secure Boot / LUKS status inspection, Flatpak sandbox permission inspection/overrides, and loopback-only token-authenticated bridge (`X-Nexus-Token` + Origin check).
 5. **Settings Privacy & Security UI (`apps/settings-sections.js`)**:
