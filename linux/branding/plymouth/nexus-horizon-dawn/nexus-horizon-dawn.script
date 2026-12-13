@@ -1,0 +1,142 @@
+// NEXUS OS — Horizon Dawn Plymouth Theme (Standard / Cinnamon)
+Window.SetBackgroundTopColor(0.024, 0.035, 0.071);
+Window.SetBackgroundBottomColor(0.094, 0.078, 0.110);
+
+scr_w = Window.GetWidth();
+scr_h = Window.GetHeight();
+cx = scr_w / 2;
+cy = scr_h / 2;
+
+glow_img = Image("glow.png");
+glow_scaled = glow_img.Scale(scr_w * 0.78, scr_h * 0.45);
+glow_spr = Sprite(glow_scaled);
+glow_spr.SetPosition(cx - glow_scaled.GetWidth() / 2, scr_h - glow_scaled.GetHeight() * 0.85, 1);
+glow_spr.SetOpacity(0.28);
+
+ridge_img = Image("ridge.png");
+ridge_h = scr_h * 0.28;
+ridge_scaled = ridge_img.Scale(scr_w, ridge_h);
+ridge_spr = Sprite(ridge_scaled);
+ridge_spr.SetPosition(0, scr_h - ridge_h, 2);
+
+emblem_img = Image("emblem.png");
+emblem_spr = Sprite(emblem_img);
+base_em_y = cy - 92;
+emblem_spr.SetPosition(cx - emblem_img.GetWidth() / 2, base_em_y + 18, 4);
+emblem_spr.SetOpacity(0.0);
+
+word_img = Image("wordmark.png");
+word_spr = Sprite(word_img);
+word_spr.SetPosition(cx - word_img.GetWidth() / 2, cy + 16, 4);
+word_spr.SetOpacity(0.0);
+
+bar_track_img = Image("bar_track.png");
+bar_fill_img = Image("bar_fill.png");
+spark_img = Image("spark.png");
+bar_w = bar_track_img.GetWidth();
+bar_h = bar_track_img.GetHeight();
+bar_x = cx - bar_w / 2;
+bar_y = cy + 52;
+
+bar_track_spr = Sprite(bar_track_img);
+bar_track_spr.SetPosition(bar_x, bar_y, 4);
+bar_fill_spr = Sprite();
+bar_fill_spr.SetPosition(bar_x, bar_y, 5);
+spark_spr = Sprite(spark_img);
+spark_spr.SetPosition(bar_x - spark_img.GetWidth() / 2, bar_y + bar_h / 2 - spark_img.GetHeight() / 2, 6);
+spark_spr.SetOpacity(0.0);
+
+luks_img = Image("luks_box.png");
+luks_spr = Sprite(luks_img);
+luks_x = cx - luks_img.GetWidth() / 2;
+luks_y = cy + 94;
+luks_spr.SetPosition(luks_x, luks_y, 10);
+luks_spr.SetOpacity(0.0);
+
+bullet_img = Image("bullet.png");
+bullets = [];
+max_bullets = 24;
+for (i = 0; i < max_bullets; i++) {
+  bullets[i] = Sprite(bullet_img);
+  bullets[i].SetPosition(luks_x + 36 + i * 14, luks_y + 58, 11);
+  bullets[i].SetOpacity(0.0);
+}
+
+msg_spr = Sprite();
+msg_spr.SetPosition(cx, bar_y + 24, 6);
+
+boot_progress = 0.0;
+tick = 0.0;
+password_mode = 0;
+
+fun update_progress_bar(p) {
+  if (p < 0.0) p = 0.0;
+  if (p > 1.0) p = 1.0;
+  fill_w = Math.Int(bar_w * p);
+  if (fill_w < 2) {
+    bar_fill_spr.SetOpacity(0.0);
+    spark_spr.SetOpacity(0.0);
+  } else {
+    bar_fill_spr.SetImage(bar_fill_img.Crop(0, 0, fill_w, bar_h));
+    bar_fill_spr.SetOpacity(1.0);
+    spark_spr.SetX(bar_x + fill_w - spark_img.GetWidth() / 2);
+    spark_spr.SetOpacity(0.95);
+  }
+}
+
+fun progress_callback(duration, progress) {
+  boot_progress = progress;
+  update_progress_bar(boot_progress);
+}
+Plymouth.SetBootProgressFunction(progress_callback);
+
+fun refresh_callback() {
+  tick += 0.04;
+  rise = boot_progress * 1.8;
+  if (rise > 1.0) rise = 1.0;
+  float_y = Math.Sin(tick) * 3.0 * rise;
+  emblem_spr.SetY(base_em_y + (1.0 - rise) * 20.0 + float_y);
+  emblem_spr.SetOpacity(0.25 + 0.75 * rise);
+  word_spr.SetOpacity(0.15 + 0.85 * rise);
+  glow_spr.SetOpacity(0.32 + 0.45 * rise + 0.14 * Math.Sin(tick * 0.8));
+}
+Plymouth.SetRefreshFunction(refresh_callback);
+
+fun password_callback(prompt, num_bullets) {
+  password_mode = 1;
+  luks_spr.SetOpacity(1.0);
+  count = num_bullets;
+  if (count > max_bullets) count = max_bullets;
+  for (i = 0; i < max_bullets; i++) {
+    if (i < count) bullets[i].SetOpacity(1.0);
+    else bullets[i].SetOpacity(0.0);
+  }
+}
+Plymouth.SetDisplayPasswordFunction(password_callback);
+
+fun normal_callback() {
+  password_mode = 0;
+  luks_spr.SetOpacity(0.0);
+  for (i = 0; i < max_bullets; i++) {
+    bullets[i].SetOpacity(0.0);
+  }
+}
+Plymouth.SetDisplayNormalFunction(normal_callback);
+
+fun message_callback(text) {
+  img = Image.Text(text, 0.86, 0.88, 0.96);
+  if (img) {
+    msg_spr.SetImage(img);
+    msg_spr.SetX(cx - img.GetWidth() / 2);
+  }
+}
+Plymouth.SetMessageFunction(message_callback);
+
+fun quit_callback() {
+  emblem_spr.SetOpacity(0.0);
+  word_spr.SetOpacity(0.0);
+  bar_track_spr.SetOpacity(0.0);
+  bar_fill_spr.SetOpacity(0.0);
+  spark_spr.SetOpacity(0.0);
+}
+Plymouth.SetQuitFunction(quit_callback);

@@ -281,17 +281,33 @@ jobs:
             sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends ovmf-ia32 || true
             ls -la /usr/share/OVMF /usr/share/edk2 2>/dev/null || true
           elif [ "${{ matrix.edition }}" = "lite-arm64" ]; then
-            for attempt in 1 2 3; do
-              if sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends \
-                qemu-user-static qemu-system-arm qemu-efi-aarch64; then
-                break
+            export DEBIAN_FRONTEND=noninteractive
+            for pkg in qemu-system-arm qemu-efi-aarch64 qemu-user-static; do
+              if [ "$pkg" = "qemu-user-static" ] && command -v qemu-aarch64-static >/dev/null 2>&1; then
+                echo "qemu-aarch64-static already present: $(command -v qemu-aarch64-static)"
+                continue
               fi
-              [[ "$attempt" -lt 3 ]] || exit 100
-              sudo apt-get "${apt_opts[@]}" update --fix-missing || true
-              sleep $((attempt * 10))
+              installed=false
+              for attempt in 1 2 3; do
+                if sudo -E apt-get "${apt_opts[@]}" install -y --no-install-recommends "$pkg"; then
+                  installed=true
+                  break
+                fi
+                echo "Attempt ${attempt}/3 installing ${pkg} failed; repairing dpkg/apt state..." >&2
+                sudo dpkg --configure -a || true
+                sudo -E apt-get "${apt_opts[@]}" -f install -y || true
+                sudo -E apt-get "${apt_opts[@]}" update --fix-missing || true
+                sleep $((attempt * 10))
+              done
+              if [ "$installed" != true ]; then
+                echo "Diagnostic: apt-cache policy ${pkg} & installed qemu packages:" >&2
+                apt-cache policy "$pkg" || true
+                dpkg -l '*qemu*' '*binfmt*' || true
+                exit 100
+              fi
             done
-            sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends qemu-user-binfmt || \
-              sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends binfmt-support || true
+            sudo -E apt-get "${apt_opts[@]}" install -y --no-install-recommends qemu-user-binfmt || \
+              sudo -E apt-get "${apt_opts[@]}" install -y --no-install-recommends binfmt-support || true
             sudo systemctl restart systemd-binfmt 2>/dev/null || true
             command -v qemu-aarch64-static
             command -v qemu-system-aarch64
@@ -301,7 +317,7 @@ jobs:
       - name: Validate scripts, package manifests, hardware inventory, and security audit
         run: |
           shellcheck scripts/download-linux-mint.sh scripts/launch-qemu.sh scripts/check-foundation.sh scripts/check-prototype.sh scripts/check-native-launchers.sh \
-            linux/mint/*.sh linux/branding/*.sh linux/installer/*.sh linux/build/*.sh linux/cinnamon/*.sh \
+            linux/mint/*.sh linux/branding/*.sh linux/branding/plymouth/*.sh linux/installer/*.sh linux/build/*.sh linux/cinnamon/*.sh \
             linux/lite/*.sh linux/lite/scripts/*.sh linux/hardware/*.sh linux/security/*.sh linux/test/*.sh
           bash scripts/check-native-launchers.sh
           bash linux/build/validate-packages.sh linux/config/mint-packages.list

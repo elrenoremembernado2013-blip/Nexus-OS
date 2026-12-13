@@ -287,6 +287,7 @@ done
 
 if [[ "$DRY_RUN" == true ]]; then
   printf '[dry-run] Write /etc/nexus-os-release (preserving /etc/os-release) and stage edition desktop dark defaults\n'
+  bash "$REPO_ROOT/linux/branding/plymouth/install-nexus-plymouth.sh" --edition xfce --dry-run
 else
   detected_de="xfce"
   if command -v cinnamon-session >/dev/null 2>&1; then
@@ -302,6 +303,9 @@ NEXUS_GAMING_PROVISIONED="$WITH_GAMING"
 NEXUS_DEV_PROVISIONED="$WITH_DEV"
 META
   chmod 0644 /etc/nexus-os-release
+  ply_flags=(--edition "$detected_de")
+  [[ "$UFW_OFFLINE" == true ]] && ply_flags+=(--no-initramfs)
+  bash "$REPO_ROOT/linux/branding/plymouth/install-nexus-plymouth.sh" "${ply_flags[@]}"
 
   if [[ "$detected_de" == "cinnamon" ]]; then
     install -d -m 0755 /etc/dconf/profile /etc/dconf/db/local.d

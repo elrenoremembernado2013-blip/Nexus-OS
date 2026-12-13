@@ -1,0 +1,118 @@
+// NEXUS OS — Obsidian Prism Plymouth Theme (Lite LXQt)
+Window.SetBackgroundTopColor(0.043, 0.063, 0.114);
+Window.SetBackgroundBottomColor(0.078, 0.114, 0.212);
+
+scr_w = Window.GetWidth();
+scr_h = Window.GetHeight();
+cx = scr_w / 2;
+cy = scr_h / 2;
+
+ring_img = Image("prism_ring.png");
+ring_spr = Sprite(ring_img);
+ring_spr.SetPosition(cx - ring_img.GetWidth() / 2, cy - 155, 2);
+
+core_img = Image("prism_core.png");
+core_spr = Sprite(core_img);
+core_spr.SetPosition(cx - core_img.GetWidth() / 2, cy - 135, 3);
+
+pill_img = Image("pill.png");
+pill_spr = Sprite(pill_img);
+pill_spr.SetPosition(cx - pill_img.GetWidth() / 2, cy + 52, 4);
+
+bar_track_img = Image("bar_track.png");
+bar_fill_img = Image("bar_fill.png");
+spark_img = Image("spark.png");
+bar_w = bar_track_img.GetWidth();
+bar_h = bar_track_img.GetHeight();
+bar_x = cx - bar_w / 2;
+bar_y = cy + 94;
+
+bar_track_spr = Sprite(bar_track_img);
+bar_track_spr.SetPosition(bar_x, bar_y, 4);
+bar_fill_spr = Sprite();
+bar_fill_spr.SetPosition(bar_x, bar_y, 5);
+spark_spr = Sprite(spark_img);
+spark_spr.SetPosition(bar_x - spark_img.GetWidth() / 2, bar_y + bar_h / 2 - spark_img.GetHeight() / 2, 6);
+spark_spr.SetOpacity(0.0);
+
+luks_img = Image("luks_box.png");
+luks_spr = Sprite(luks_img);
+luks_x = cx - luks_img.GetWidth() / 2;
+luks_y = cy + 126;
+luks_spr.SetPosition(luks_x, luks_y, 10);
+luks_spr.SetOpacity(0.0);
+
+bullet_img = Image("bullet.png");
+bullets = [];
+max_bullets = 24;
+for (i = 0; i < max_bullets; i++) {
+  bullets[i] = Sprite(bullet_img);
+  bullets[i].SetPosition(luks_x + 36 + i * 14, luks_y + 58, 11);
+  bullets[i].SetOpacity(0.0);
+}
+
+msg_spr = Sprite();
+msg_spr.SetPosition(cx, bar_y + 22, 6);
+
+boot_progress = 0.0;
+angle = 0.0;
+
+fun progress_callback(duration, progress) {
+  boot_progress = progress;
+  if (boot_progress < 0.0) boot_progress = 0.0;
+  if (boot_progress > 1.0) boot_progress = 1.0;
+  fill_w = Math.Int(bar_w * boot_progress);
+  if (fill_w < 2) {
+    bar_fill_spr.SetOpacity(0.0);
+    spark_spr.SetOpacity(0.0);
+  } else {
+    bar_fill_spr.SetImage(bar_fill_img.Crop(0, 0, fill_w, bar_h));
+    bar_fill_spr.SetOpacity(1.0);
+    spark_spr.SetX(bar_x + fill_w - spark_img.GetWidth() / 2);
+    spark_spr.SetOpacity(1.0);
+  }
+}
+Plymouth.SetBootProgressFunction(progress_callback);
+
+fun refresh_callback() {
+  angle += 0.018;
+  rot = ring_img.Rotate(angle);
+  ring_spr.SetImage(rot);
+  ring_spr.SetPosition(cx - rot.GetWidth() / 2, (cy - 45) - rot.GetHeight() / 2, 2);
+}
+Plymouth.SetRefreshFunction(refresh_callback);
+
+fun password_callback(prompt, num_bullets) {
+  luks_spr.SetOpacity(1.0);
+  count = num_bullets;
+  if (count > max_bullets) count = max_bullets;
+  for (i = 0; i < max_bullets; i++) {
+    if (i < count) bullets[i].SetOpacity(1.0);
+    else bullets[i].SetOpacity(0.0);
+  }
+}
+Plymouth.SetDisplayPasswordFunction(password_callback);
+
+fun normal_callback() {
+  luks_spr.SetOpacity(0.0);
+  for (i = 0; i < max_bullets; i++) bullets[i].SetOpacity(0.0);
+}
+Plymouth.SetDisplayNormalFunction(normal_callback);
+
+fun message_callback(text) {
+  img = Image.Text(text, 0.85, 0.92, 0.99);
+  if (img) {
+    msg_spr.SetImage(img);
+    msg_spr.SetX(cx - img.GetWidth() / 2);
+  }
+}
+Plymouth.SetMessageFunction(message_callback);
+
+fun quit_callback() {
+  core_spr.SetOpacity(0.0);
+  ring_spr.SetOpacity(0.0);
+  bar_track_spr.SetOpacity(0.0);
+  bar_fill_spr.SetOpacity(0.0);
+  spark_spr.SetOpacity(0.0);
+}
+Plymouth.SetQuitFunction(quit_callback);

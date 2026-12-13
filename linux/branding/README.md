@@ -7,4 +7,12 @@ Files in this directory supply additive NEXUS branding, unified app launching, a
 - `nexus-launch-app.sh`: installed as `/usr/local/bin/nexus-launch-app`; resolves edition-appropriate file manager, terminal, monitor, settings, store, browser, Quantum UI, and NEXUS CLI tools.
 - `applications/`: `.desktop` entries for NEXUS apps and launchers staged into `/usr/share/applications/` across editions.
 
-Edition-specific desktop styling and ISO boot menu labels (`GRUB` / `ISOLINUX` titles, `/etc/skel/Desktop/nexus-installer.desktop`, and offline UI bundle under `/usr/local/share/nexus-os/ui/`) are applied by `linux/cinnamon/apply-nexus-cinnamon.sh`, `linux/mint/apply-nexus-xfce.sh`, `linux/lite/apply-nexus-lite.sh`, `linux/lite/scripts/apply-nexus-lite-lxqt.sh`, and `linux/build/apply-iso-branding.sh`. Custom Plymouth boot splash and LightDM login artwork are not currently overridden (Mint defaults remain in place).
+Edition-specific desktop styling and ISO boot menu labels (`GRUB` / `ISOLINUX` titles, `/etc/skel/Desktop/nexus-installer.desktop`, and offline UI bundle under `/usr/local/share/nexus-os/ui/`) are applied by `linux/cinnamon/apply-nexus-cinnamon.sh`, `linux/mint/apply-nexus-xfce.sh`, `linux/lite/apply-nexus-lite.sh`, `linux/lite/scripts/apply-nexus-lite-lxqt.sh`, and `linux/build/apply-iso-branding.sh`.
+
+- `plymouth/`: Edition-specific Plymouth boot splash themes with weighted `0% → 100%` boot progress bars and LUKS2 passphrase prompts, installed via `linux/branding/plymouth/install-nexus-plymouth.sh`:
+  - `cinnamon` (`standard`) → `nexus-horizon-dawn`
+  - `xfce` → `nexus-single-stroke`
+  - `lite-lxqt` → `nexus-obsidian-prism`
+  - `lite` → `nexus-lite-telemetry`
+  - `lite-i386` → `nexus-amber-phosphor`
+  - `lite-arm64` → `nexus-silicon-pulse`

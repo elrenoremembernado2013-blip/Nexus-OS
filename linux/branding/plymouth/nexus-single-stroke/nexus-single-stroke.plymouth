@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=NEXUS OS Single-Stroke Trace
+Description=NEXUS OS Desktop (Xfce) boot splash with sculpted neon N ribbon trace and weighted progress beam
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/nexus-single-stroke
+ScriptFile=/usr/share/plymouth/themes/nexus-single-stroke/nexus-single-stroke.script

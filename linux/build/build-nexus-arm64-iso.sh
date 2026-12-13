@@ -279,7 +279,7 @@ set timeout=5
 set default=0
 
 menuentry "Start NEXUS OS Lite ARM64 (Openbox)" {
-  linux /live/vmlinuz boot=live components console=ttyAMA0,115200 console=tty0
+  linux /live/vmlinuz boot=live components quiet splash console=ttyAMA0,115200 console=tty0
   initrd /live/initrd.img
 }
 

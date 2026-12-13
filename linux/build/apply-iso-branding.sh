@@ -47,6 +47,7 @@ if [[ "$DRY_RUN" == true ]]; then
   fi
   echo "[dry-run] Stage Install NEXUS OS shortcut in ${SQUASH_ROOT:-<squash-root>}/etc/skel/Desktop/nexus-installer.desktop"
   echo "[dry-run] Stage offline NEXUS desktop UI bundle in ${SQUASH_ROOT:-<squash-root>}/usr/local/share/nexus-os/ui/"
+  bash "$REPO_ROOT/linux/branding/plymouth/install-nexus-plymouth.sh" --edition "$EDITION" --root "${SQUASH_ROOT:-/tmp/dry-root}" --dry-run
   exit 0
 fi
 
@@ -109,5 +110,6 @@ fi
 
 install -d -m 0755 "$SQUASH_ROOT/etc/skel/Desktop"
 install -m 0755 "$REPO_ROOT/linux/branding/applications/nexus-installer.desktop" "$SQUASH_ROOT/etc/skel/Desktop/nexus-installer.desktop"
+bash "$REPO_ROOT/linux/branding/plymouth/install-nexus-plymouth.sh" --edition "$EDITION" --root "$SQUASH_ROOT" --no-initramfs
 
 echo "Applied NEXUS ISO branding (edition=$EDITION) into $ISO_ROOT and $SQUASH_ROOT"

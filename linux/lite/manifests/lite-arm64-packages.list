@@ -55,6 +55,9 @@ core:kmod
 core:udev
 core:procps
 core:initramfs-tools
+core:plymouth
+core:plymouth-label
+core:plymouth-themes
 
 # Minimal Openbox + tint2 desktop (no Cinnamon, no compositor by default)
 desktop:openbox

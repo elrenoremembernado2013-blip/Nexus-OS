@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=NEXUS OS Obsidian Prism
+Description=NEXUS OS Lite LXQt boot splash with rotating cyan-copper prism lattice and weighted boot progress bar
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/nexus-obsidian-prism
+ScriptFile=/usr/share/plymouth/themes/nexus-obsidian-prism/nexus-obsidian-prism.script

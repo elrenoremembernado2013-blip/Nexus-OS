@@ -343,6 +343,7 @@ META
     chmod 0644 /etc/sysctl.d/99-nexus-lite.conf
   fi
 
+  bash "$REPO_ROOT/linux/branding/plymouth/install-nexus-plymouth.sh" --edition lite-arm64 --no-initramfs
   update-initramfs -u -k all
 fi
 

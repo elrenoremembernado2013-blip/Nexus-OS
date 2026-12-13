@@ -1,0 +1,111 @@
+// NEXUS OS — Amber Phosphor Plymouth Theme (Lite 32-bit i386)
+Window.SetBackgroundTopColor(0.078, 0.071, 0.063);
+Window.SetBackgroundBottomColor(0.055, 0.047, 0.043);
+
+scr_w = Window.GetWidth();
+scr_h = Window.GetHeight();
+cx = scr_w / 2;
+cy = scr_h / 2;
+
+emblem_img = Image("emblem.png");
+emblem_spr = Sprite(emblem_img);
+emblem_spr.SetPosition(cx - emblem_img.GetWidth() / 2, cy - 140, 3);
+
+pill_img = Image("pill.png");
+pill_spr = Sprite(pill_img);
+pill_spr.SetPosition(cx - pill_img.GetWidth() / 2, cy + 44, 3);
+
+bar_track_img = Image("bar_track.png");
+bar_fill_img = Image("bar_fill.png");
+spark_img = Image("spark.png");
+bar_w = bar_track_img.GetWidth();
+bar_h = bar_track_img.GetHeight();
+bar_x = cx - bar_w / 2;
+bar_y = cy + 86;
+
+bar_track_spr = Sprite(bar_track_img);
+bar_track_spr.SetPosition(bar_x, bar_y, 3);
+bar_fill_spr = Sprite();
+bar_fill_spr.SetPosition(bar_x, bar_y, 4);
+spark_spr = Sprite(spark_img);
+spark_spr.SetPosition(bar_x - spark_img.GetWidth() / 2, bar_y + bar_h / 2 - spark_img.GetHeight() / 2, 5);
+spark_spr.SetOpacity(0.0);
+
+luks_img = Image("luks_box.png");
+luks_spr = Sprite(luks_img);
+luks_x = cx - luks_img.GetWidth() / 2;
+luks_y = cy + 120;
+luks_spr.SetPosition(luks_x, luks_y, 10);
+luks_spr.SetOpacity(0.0);
+
+bullet_img = Image("bullet.png");
+bullets = [];
+max_bullets = 24;
+for (i = 0; i < max_bullets; i++) {
+  bullets[i] = Sprite(bullet_img);
+  bullets[i].SetPosition(luks_x + 36 + i * 14, luks_y + 58, 11);
+  bullets[i].SetOpacity(0.0);
+}
+
+msg_spr = Sprite();
+msg_spr.SetPosition(cx, bar_y + 24, 6);
+
+tick = 0.0;
+
+fun progress_callback(duration, progress) {
+  p = progress;
+  if (p < 0.0) p = 0.0;
+  if (p > 1.0) p = 1.0;
+  fill_w = Math.Int(bar_w * p);
+  if (fill_w < 2) {
+    bar_fill_spr.SetOpacity(0.0);
+    spark_spr.SetOpacity(0.0);
+  } else {
+    bar_fill_spr.SetImage(bar_fill_img.Crop(0, 0, fill_w, bar_h));
+    bar_fill_spr.SetOpacity(1.0);
+    spark_spr.SetX(bar_x + fill_w - spark_img.GetWidth() / 2);
+    spark_spr.SetOpacity(0.95);
+  }
+}
+Plymouth.SetBootProgressFunction(progress_callback);
+
+fun refresh_callback() {
+  tick += 0.06;
+  emblem_spr.SetOpacity(0.84 + 0.16 * Math.Sin(tick));
+}
+Plymouth.SetRefreshFunction(refresh_callback);
+
+fun password_callback(prompt, num_bullets) {
+  luks_spr.SetOpacity(1.0);
+  count = num_bullets;
+  if (count > max_bullets) count = max_bullets;
+  for (i = 0; i < max_bullets; i++) {
+    if (i < count) bullets[i].SetOpacity(1.0);
+    else bullets[i].SetOpacity(0.0);
+  }
+}
+Plymouth.SetDisplayPasswordFunction(password_callback);
+
+fun normal_callback() {
+  luks_spr.SetOpacity(0.0);
+  for (i = 0; i < max_bullets; i++) bullets[i].SetOpacity(0.0);
+}
+Plymouth.SetDisplayNormalFunction(normal_callback);
+
+fun message_callback(text) {
+  img = Image.Text(text, 0.96, 0.78, 0.52);
+  if (img) {
+    msg_spr.SetImage(img);
+    msg_spr.SetX(cx - img.GetWidth() / 2);
+  }
+}
+Plymouth.SetMessageFunction(message_callback);
+
+fun quit_callback() {
+  emblem_spr.SetOpacity(0.0);
+  pill_spr.SetOpacity(0.0);
+  bar_track_spr.SetOpacity(0.0);
+  bar_fill_spr.SetOpacity(0.0);
+  spark_spr.SetOpacity(0.0);
+}
+Plymouth.SetQuitFunction(quit_callback);

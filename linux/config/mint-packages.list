@@ -31,6 +31,9 @@ core:ntfs-3g
 core:os-prober
 core:cryptsetup
 core:cryptsetup-initramfs
+core:plymouth
+core:plymouth-label
+core:plymouth-themes
 
 # Desktop (Linux Mint Xfce)
 desktop:xfce4-genmon-plugin
