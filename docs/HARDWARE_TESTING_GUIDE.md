@@ -9,7 +9,7 @@
 
 ## 1. Two-Stage Guided Hardware Test Programme (`nexus-hw-qualify`)
 
-Every NEXUS OS edition (`cinnamon`, `xfce`, `lite`, `lite-lxqt`, `lite-i386`) ships `/usr/local/bin/nexus-hw-inventory`, `/usr/local/bin/nexus-hw-diagnostics`, `/usr/local/bin/nexus-hw-qualify`, `/usr/local/bin/nexus-browser-qualify`, `/usr/local/bin/nexus-chromebook-setup`, and `/usr/local/bin/nexus-security-audit`.
+Every NEXUS OS edition (`cinnamon`, `xfce`, `lite`, `lite-lxqt`, `lite-i386`, `lite-arm64`) ships `/usr/local/bin/nexus-hw-inventory`, `/usr/local/bin/nexus-hw-diagnostics`, `/usr/local/bin/nexus-hw-qualify`, `/usr/local/bin/nexus-browser-qualify`, `/usr/local/bin/nexus-chromebook-setup`, and `/usr/local/bin/nexus-security-audit`.
 
 ### Stage A — Read-Only Preflight (Default)
 
@@ -61,7 +61,7 @@ Measured fields per browser:
 - `webgl_probe` (`webgl2`/`webgl1`, `WEBGL_debug_renderer_info`, `requestAnimationFrame` FPS).
 - `video_probe` (`H.264`, `VP9`, `VP8`, `AV1` `HTMLMediaElement.canPlayType` support + frame-loop FPS).
 - `post_close` RSS & system memory recovery.
-- **Current Physical-GPU Status:** **`NOT TESTED`** across all 5 editions until bare-metal submissions are reviewed.
+- **Current Physical-GPU Status:** **`NOT TESTED`** across all 6 editions until bare-metal submissions are reviewed.
 
 ---
 

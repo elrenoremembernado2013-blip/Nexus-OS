@@ -385,7 +385,7 @@
         const archSel = document.createElement("select");
         archSel.id = "welcomeAdvArch";
         if (typeof archSel.setAttribute === "function") archSel.setAttribute("aria-label", "Target CPU architecture");
-        [["x86_64", "64-bit (x86_64)"], ["i386", "32-bit (i386 / i686)"]].forEach(([v, lbl]) => {
+        [["x86_64", "64-bit x86 (x86_64)"], ["i386", "32-bit x86 (i386 / i686)"], ["aarch64", "64-bit ARM (aarch64 / arm64)"]].forEach(([v, lbl]) => {
           const o = document.createElement("option");
           o.value = v;
           o.textContent = lbl;
@@ -405,7 +405,7 @@
         const fwSel = document.createElement("select");
         fwSel.id = "welcomeAdvFw";
         if (typeof fwSel.setAttribute === "function") fwSel.setAttribute("aria-label", "Target firmware");
-        [["uefi-x64", "UEFI (64-bit)"], ["uefi-ia32", "UEFI IA32 (32-bit)"], ["bios", "Legacy BIOS"]].forEach(([v, lbl]) => {
+        [["uefi-x64", "UEFI x64 (64-bit)"], ["uefi-ia32", "UEFI IA32 (32-bit)"], ["uefi-arm64", "UEFI ARM64 (BOOTAA64.EFI)"], ["bios", "Legacy BIOS"]].forEach(([v, lbl]) => {
           const o = document.createElement("option");
           o.value = v;
           o.textContent = lbl;
@@ -428,7 +428,7 @@
 
       const edCard = node("article", "content-card");
       edCard.style.marginTop = "12px";
-      edCard.append(node("h3", "", "Select Any of the 5 NEXUS OS Editions"));
+      edCard.append(node("h3", "", "Select Any of the 6 NEXUS OS Editions"));
       const grid = node("div", "theme-preset-grid");
       grid.style.marginTop = "8px";
       EDITIONS.forEach(ed => {

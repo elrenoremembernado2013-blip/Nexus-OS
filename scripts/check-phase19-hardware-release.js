@@ -287,6 +287,23 @@ async function run() {
       rootOff.append(...tabsOff, panelOff, statusOff);
       hwApp.mount(rootOff);
       assert.ok(collectText(panelOff).includes("Unable to test"), "Disconnected Compatibility must show Unable to test");
+      assert.ok(collectText(panelOff).includes("Computer & Device Compatibility Matrix"), "Should render 6-edition device compatibility matrix");
+
+      // Test ARM64 advisor simulation + device filter in Hardware & Beta Centre
+      rootOff.querySelector("#hwAdvisorArch").value = "aarch64";
+      rootOff.querySelector("#hwAdvisorRam").value = "1024";
+      rootOff.querySelector("#hwAdvisorFw").value = "uefi-arm64";
+      rootOff.querySelector('[data-hw-action="update-advisor"]').click();
+      assert.ok(collectText(panelOff).includes("nexus-os-12-lite-arm64.iso"), "ARM64 simulator should recommend lite-arm64 ISO");
+
+      rootOff.querySelector('[data-hw-device-filter="unsupported"]').click();
+      assert.ok(collectText(panelOff).includes("Bare-Metal Apple Silicon"), "Unsupported filter must show Apple Silicon bare-metal boundary");
+      assert.ok(!collectText(panelOff).includes("Modern Windows/Linux PCs"), "Unsupported filter must hide supported PC classes");
+      rootOff.querySelector('[data-hw-device-filter="all"]').click();
+
+      // Verify nexus-guest-test.py checks BOOTAA64.EFI for ARM64 UEFI installs
+      const guestAgentSrc = fs.readFileSync("linux/test/nexus-guest-test.py", "utf8");
+      assert.ok(guestAgentSrc.includes("BOOTAA64.EFI"), "nexus-guest-test.py must verify BOOTAA64.EFI for lite-arm64 installs");
 
       // Switch to Beta tab & export bug report locally
       tabsOff[2].click();

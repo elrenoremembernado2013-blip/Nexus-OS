@@ -108,6 +108,57 @@
     return { recommended, reason, alternatives };
   }
 
+  const COMPUTER_CLASS_MATRIX = [
+    {
+      deviceClass: "Modern Windows/Linux PCs & Laptops (x86_64, 4+ GiB RAM)",
+      status: "Working",
+      edition: "cinnamon / xfce",
+      notes: "64-bit UEFI (shim-signed Secure Boot) & Legacy BIOS. Switch Intel VMD/RST to AHCI if NVMe is hidden."
+    },
+    {
+      deviceClass: "x86 Chromebooks & Convertibles (e.g. HP x360 MADOO)",
+      status: "Limited support",
+      edition: "xfce / lite-lxqt",
+      notes: "Requires RW_LEGACY or MrChromebox UEFI; run nexus-chromebook-setup for SOF audio & 32 GB eMMC trim."
+    },
+    {
+      deviceClass: "32-bit IA32 UEFI Tablets & Mini-PCs (Bay Trail / Cherry Trail)",
+      status: "Limited support",
+      edition: "lite-lxqt / lite / lite-i386",
+      notes: "Uses BOOTIA32.EFI included in all 5 x86 ISOs; disable Secure Boot when booting lite-i386."
+    },
+    {
+      deviceClass: "Vintage 32-bit x86 PCs (Pentium M, Core Duo, Atom N270, 512 MiB+)",
+      status: "Working",
+      edition: "lite-i386",
+      notes: "Debian 12 bookworm i386 (linux-image-686) with Legacy BIOS & IA32 UEFI."
+    },
+    {
+      deviceClass: "Intel Apple Macs (2006–2017 non-T2)",
+      status: "Limited support",
+      edition: "cinnamon / xfce / lite",
+      notes: "Hold Option at boot (BOOTX64.EFI or BOOTIA32.EFI); Broadcom Wi-Fi may need post-install firmware."
+    },
+    {
+      deviceClass: "ARM64 UEFI PCs, Raspberry Pi 4/5 (EDK2 UEFI), Pinebook Pro & Apple Silicon VMs",
+      status: "Working",
+      edition: "lite-arm64",
+      notes: "Debian 12 arm64 with BOOTAA64.EFI; Apple Silicon M1–M4 supported inside UTM / Parallels / QEMU VMs."
+    },
+    {
+      deviceClass: "Bare-Metal Apple Silicon (M1–M4), ARM Chromebooks & Locked Phones/Consoles",
+      status: "Unsupported",
+      edition: "None (bootloader lock)",
+      notes: "Requires proprietary Apple 1TR/Asahi m1n1, ChromeOS Depthcharge FIT, or vendor-locked bootloaders."
+    },
+    {
+      deviceClass: "Pre-i686 / Non-SSE2 PCs (< 512 MiB RAM), PowerPC, RISC-V & SPARC",
+      status: "Unsupported",
+      edition: "None (CPU / RAM floor)",
+      notes: "Requires at least i686/SSE2 (lite-i386), x86_64, or ARM64 UEFI with >= 512 MiB RAM."
+    }
+  ];
+
   const ISSUE_CATEGORIES = [
     "Hardware & Drivers",
     "Installer & Boot",
@@ -258,6 +309,7 @@
     const statusEl = root.querySelector("#hardwareStatus");
     const tabs = [...root.querySelectorAll("[data-hw-tab]")];
     let activeTab = "compatibility";
+    let deviceFilter = "all";
     let cachedInv = null;
     let cachedDiag = null;
 
@@ -424,12 +476,15 @@
       advisorCard.style.marginTop = "12px";
       const liveArch = String(inv?.cpu?.arch || "").toLowerCase();
       const live32 = liveArch === "i386" || liveArch === "i686";
+      const liveArm64 = liveArch === "aarch64" || liveArch === "arm64";
       const advisorSpecs = available
         ? {
             arch: liveArch || "x86_64",
             is32Bit: live32,
             ramMib: Number(inv?.memory?.ram_total_mib) || 2048,
-            firmware: String(inv?.firmware?.mode || "").toLowerCase().includes("bios") ? "bios" : "uefi-x64",
+            firmware: liveArm64
+              ? "uefi-arm64"
+              : (String(inv?.firmware?.mode || "").toLowerCase().includes("bios") ? "bios" : "uefi-x64"),
             softwareGpu: String(inv?.graphics_qualification?.hardware_acceleration || "").includes("software")
           }
         : {
@@ -456,7 +511,7 @@
         const archSel = document.createElement("select");
         archSel.id = "hwAdvisorArch";
         if (typeof archSel.setAttribute === "function") archSel.setAttribute("aria-label", "Target CPU architecture");
-        [["x86_64", "64-bit (x86_64)"], ["i386", "32-bit (i386 / i686)"]].forEach(([v, lbl]) => {
+        [["x86_64", "64-bit x86 (x86_64)"], ["i386", "32-bit x86 (i386 / i686)"], ["aarch64", "64-bit ARM (aarch64 / arm64)"]].forEach(([v, lbl]) => {
           const o = document.createElement("option");
           o.value = v;
           o.textContent = lbl;
@@ -476,7 +531,7 @@
         const fwSel = document.createElement("select");
         fwSel.id = "hwAdvisorFw";
         if (typeof fwSel.setAttribute === "function") fwSel.setAttribute("aria-label", "Target firmware");
-        [["uefi-x64", "UEFI (64-bit)"], ["uefi-ia32", "UEFI IA32 (32-bit)"], ["bios", "Legacy BIOS"]].forEach(([v, lbl]) => {
+        [["uefi-x64", "UEFI x64 (64-bit)"], ["uefi-ia32", "UEFI IA32 (32-bit)"], ["uefi-arm64", "UEFI ARM64 (BOOTAA64.EFI)"], ["bios", "Legacy BIOS"]].forEach(([v, lbl]) => {
           const o = document.createElement("option");
           o.value = v;
           o.textContent = lbl;
@@ -496,7 +551,37 @@
       );
       advisorCard.append(recBox);
 
-      panel.append(specsCard, matrixCard, advisorCard);
+      const classCard = node("article", "content-card");
+      classCard.style.marginTop = "12px";
+      classCard.append(
+        node("h3", "", "Computer & Device Compatibility Matrix (6 Editions)"),
+        node("p", "settings-hint", "Quick lookup across x86_64, i386, ARM64 UEFI, and devices whose vendor bootloaders remain unsupported.")
+      );
+      const filterRow = node("div", "");
+      filterRow.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin:8px 0";
+      [["all", "All Devices"], ["supported", "Supported Only"], ["unsupported", "Unsupported Only"]].forEach(([fk, fl]) => {
+        const fb = node("button", `theme-preset-btn${deviceFilter === fk ? " selected" : ""}`, fl);
+        fb.type = "button";
+        fb.dataset.hwDeviceFilter = fk;
+        filterRow.append(fb);
+      });
+      const filteredDevices = COMPUTER_CLASS_MATRIX.filter(item => {
+        if (deviceFilter === "supported") return item.status !== "Unsupported";
+        if (deviceFilter === "unsupported") return item.status === "Unsupported";
+        return true;
+      });
+      const devTable = node("div", "hw-matrix");
+      filteredDevices.forEach(row => {
+        const line = node("div", "hw-matrix-row");
+        const badge = node("span", statusClass(row.status), row.status === "Unsupported" ? "Unsupported" : row.edition);
+        const info = node("div", "hw-matrix-info");
+        info.append(node("strong", "", row.deviceClass), node("p", "settings-hint", row.notes));
+        line.append(info, badge);
+        devTable.append(line);
+      });
+      classCard.append(filterRow, devTable);
+
+      panel.append(specsCard, matrixCard, advisorCard, classCard);
     };
 
     const drawDiagnostics = () => {
@@ -701,6 +786,12 @@
       if (tab) {
         if (activeTab === "beta") syncBugFormFromDom();
         activeTab = tab.dataset.hwTab;
+        draw();
+        return;
+      }
+      const devFilt = event.target.closest("[data-hw-device-filter]");
+      if (devFilt) {
+        deviceFilter = devFilt.dataset.hwDeviceFilter;
         draw();
         return;
       }
