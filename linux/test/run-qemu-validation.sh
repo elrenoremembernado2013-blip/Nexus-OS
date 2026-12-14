@@ -441,11 +441,15 @@ for ram_mb in $RAM_LIST; do
     fi
     "$QEMU_BIN" "${uefi_iso_args[@]}" >"$uefi_stderr_log" 2>&1 &
     qemu_pid=$!
-    sleep "$BOOT_SECONDS"
+    uefi_poll_start=$(( BOOT_SECONDS < 45 ? BOOT_SECONDS : 45 ))
+    sleep "$uefi_poll_start"
 
     if kill -0 "$qemu_pid" 2>/dev/null; then
       uefi_alive=true
-      uefi_wait_extra=0
+      uefi_elapsed=$uefi_poll_start
+      uefi_wait_limit=60
+      [[ "$ACCEL" == "tcg" ]] && uefi_wait_limit=150
+      uefi_max_wait=$(( BOOT_SECONDS + uefi_wait_limit ))
       while true; do
         python3 - "$qmp_sock" "$screendump_ppm" <<'PY' 2>/dev/null || true
 import json, socket, sys
@@ -477,13 +481,17 @@ cnt = sum(1 for i in range(0, len(rgb) - 2, 30) if rgb[i] > 8 or rgb[i+1] > 8 or
 print("1" if cnt > 0 else "0")
 PY
 )"
-        uefi_wait_limit=60
-        [[ "$ACCEL" == "tcg" ]] && uefi_wait_limit=150
-        if [[ "$uefi_non_black" == "1" ]] || (( uefi_wait_extra >= uefi_wait_limit )) || ! kill -0 "$qemu_pid" 2>/dev/null; then
+        uefi_serial_ok=1
+        if [[ -s "$serial_log" ]] && (( uefi_elapsed < BOOT_SECONDS )); then
+          if ! grep -qE 'Linux version|systemd|login:|Booting Linux' "$serial_log" 2>/dev/null; then
+            uefi_serial_ok=0
+          fi
+        fi
+        if { [[ "$uefi_non_black" == "1" ]] && [[ "$uefi_serial_ok" == "1" ]]; } || (( uefi_elapsed >= uefi_max_wait )) || ! kill -0 "$qemu_pid" 2>/dev/null; then
           break
         fi
         sleep 5
-        uefi_wait_extra=$(( uefi_wait_extra + 5 ))
+        uefi_elapsed=$(( uefi_elapsed + 5 ))
       done
       python3 - "$qmp_sock" <<'PY' 2>/dev/null || true
 import socket, sys
