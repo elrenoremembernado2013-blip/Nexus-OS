@@ -182,6 +182,16 @@ def get_plymouth_drm_info() -> dict:
             if ln.strip().startswith("Theme="):
                 ply_theme = ln.split("=", 1)[1].strip()
                 break
+    ply_theme_exists = False
+    if ply_theme:
+        ply_theme_exists = Path(f"/usr/share/plymouth/themes/{ply_theme}/{ply_theme}.plymouth").is_file()
+    cmdline_tokens = []
+    cmdline_path = Path("/proc/cmdline")
+    if cmdline_path.is_file():
+        try:
+            cmdline_tokens = cmdline_path.read_text(encoding="utf-8", errors="ignore").split()
+        except Exception:
+            pass
     connectors = []
     drm_root = Path("/sys/class/drm")
     if drm_root.is_dir():
@@ -200,7 +210,11 @@ def get_plymouth_drm_info() -> dict:
         except Exception:
             pass
     return {
+        "plymouth_installed": shutil.which("plymouth") is not None,
         "plymouth_theme": ply_theme,
+        "plymouth_theme_exists": ply_theme_exists,
+        "kernel_cmdline_quiet": "quiet" in cmdline_tokens,
+        "kernel_cmdline_splash": "splash" in cmdline_tokens,
         "drm_connected_outputs": connectors,
         "framebuffer_virtual_size": fb_size,
     }
@@ -210,23 +224,35 @@ inv, diag = load_stage_a()
 env = inv.get("environment") or {}
 gq = inv.get("graphics_qualification") or {}
 sb = inv.get("secure_boot_chain") or {}
+fw_hints = (inv.get("firmware") or {}).get("missing_firmware_hints") or []
+failed_units = diag.get("failed_systemd_services") or []
 boot_splash = get_plymouth_drm_info()
 
 if stage == "a" or not run_test:
-    print("=== NEXUS OS Stage A: Read-Only Hardware Preflight ===")
-    print(f"Environment:           {env.get('label', 'unknown')} (VM={env.get('is_virtual_machine')}, Chromebook={env.get('is_chromebook_board')})")
+    summary_lines = [
+        "=== NEXUS OS Stage A: Read-Only Hardware Preflight ===",
+        f"Environment:           {env.get('label', 'unknown')} (VM={env.get('is_virtual_machine')}, Chromebook={env.get('is_chromebook_board')})",
+    ]
     if env.get("is_virtual_machine"):
-        print("NOTICE: Running inside a virtual machine. Virtual GPU/disk results DO NOT qualify bare-metal hardware.")
+        summary_lines.append("NOTICE: Running inside a virtual machine. Virtual GPU/disk results DO NOT qualify bare-metal hardware.")
     if env.get("is_chromebook_board"):
-        print("SAFETY NOTICE: Chromebook board detected. NEVER run destructive install/disk/firmware tests on a personal Chromebook.")
-    print(f"Architecture / CPU:    {(inv.get('architecture') or {}).get('arch')} / {(inv.get('cpu') or {}).get('model')} ({(inv.get('cpu') or {}).get('category')})")
-    print(f"UEFI / Secure Boot:    UEFI={sb.get('uefi_active')} | SecureBoot={sb.get('secure_boot_state')} | Shim={bool(sb.get('shim_signed_paths'))}")
-    print(f"Graphics Acceleration: {gq.get('hardware_acceleration')} | Drivers={gq.get('pci_drivers')} | GLX={gq.get('glx_renderer')}")
-    print(f"Boot Splash / DRM:     Plymouth={boot_splash.get('plymouth_theme') or 'unconfigured'} | Connected={boot_splash.get('drm_connected_outputs')} | FB={boot_splash.get('framebuffer_virtual_size')}")
-    print(f"Network / Audio / Bat: Wi-Fi={(inv.get('network_qualification') or {}).get('wifi_adapter_count')} | BT={(inv.get('network_qualification') or {}).get('bluetooth_adapter_count')} | AudioCards={len((inv.get('audio') or {}).get('cards', []))} | Batteries={len((inv.get('power_management') or {}).get('batteries', []))}")
-    print(f"Privacy Audit:         {(diag.get('privacy_audit') or {}).get('passed')} (auto_upload=False)")
+        summary_lines.append("SAFETY NOTICE: Chromebook board detected. NEVER run destructive install/disk/firmware tests on a personal Chromebook.")
+    summary_lines.extend([
+        f"Architecture / CPU:    {(inv.get('architecture') or {}).get('arch')} / {(inv.get('cpu') or {}).get('model')} ({(inv.get('cpu') or {}).get('category')})",
+        f"UEFI / Secure Boot:    UEFI={sb.get('uefi_active')} | SecureBoot={sb.get('secure_boot_state')} | Shim={bool(sb.get('shim_signed_paths'))}",
+        f"Graphics Acceleration: {gq.get('hardware_acceleration')} | Drivers={gq.get('pci_drivers')} | GLX={gq.get('glx_renderer')}",
+        f"Boot Splash / DRM:     Plymouth={boot_splash.get('plymouth_theme') or 'unconfigured'} (theme_ok={boot_splash.get('plymouth_theme_exists')}) | SplashCmdline={boot_splash.get('kernel_cmdline_splash')} | Connected={boot_splash.get('drm_connected_outputs')} | FB={boot_splash.get('framebuffer_virtual_size')}",
+        f"Firmware / Units:      MissingFirmwareHints={len(fw_hints)} | FailedSystemdUnits={len(failed_units)}",
+        f"Network / Audio / Bat: Wi-Fi={(inv.get('network_qualification') or {}).get('wifi_adapter_count')} | BT={(inv.get('network_qualification') or {}).get('bluetooth_adapter_count')} | AudioCards={len((inv.get('audio') or {}).get('cards', []))} | Batteries={len((inv.get('power_management') or {}).get('batteries', []))}",
+        f"Privacy Audit:         {(diag.get('privacy_audit') or {}).get('passed')} (auto_upload=False)",
+    ])
+    for line in summary_lines:
+        print(line)
     if export_dir:
-        print(f"Exported Stage A files to: {export_dir}")
+        summary_path = Path(export_dir) / "nexus-stage-a-summary.txt"
+        Path(export_dir).mkdir(parents=True, exist_ok=True)
+        summary_path.write_text(redact("\n".join(summary_lines) + "\n"), encoding="utf-8")
+        print(f"Exported Stage A files to: {export_dir} (including {summary_path.name})")
     print("\n=== Available Stage B Tests (Require Manual Confirmation) ===")
     for name, spec in TEST_SPECS.items():
         print(f"  - {name:13s}: {spec['will_do']}")
