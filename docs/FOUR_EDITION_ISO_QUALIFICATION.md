@@ -1,7 +1,7 @@
-# NEXUS OS Five-Edition ISO Qualification, Testing & Glitch-Fix Report
+# NEXUS OS Six-Edition ISO Qualification, Testing & Glitch-Fix Report
 
-- **Branch:** `main` (`5fefe0b94d707150653e6ad65eb1285c591f4ac2`) / active work branch `arena/f18c36a4-nexus-os`
-- **Latest Verified Full-Matrix Commit:** `8b80f7c` (PR #5 merged to `main`; supersedes `65dd608` / `3ebd89d`)
+- **Branch:** `main` (`e3430c3a26226192eb962d7e3d0232d5abd85174`) / active work branch `arena/f18c36a4-nexus-os`
+- **Latest Verified Full-Matrix Commit:** `aa71b29` (PR #7 merged to `main` at `cd496969`, **17/17 PASS** across all 6 editions including `lite-arm64` in CI run [`49298126611`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49298126611); pre-release `v0.3.0-beta.1` published in [`49362989872`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49362989872); supersedes `8b80f7c` / `65dd608` / `3ebd89d`)
 - **Status Vocabulary:** `PASS`, `FAIL`, `BLOCKED`, `NOT TESTED`
 
 ---
@@ -10,7 +10,9 @@
 
 | Artifact / Evidence Source | Reference / Commit | Current State | Verification Scope |
 |---|---|---|---|
-| Latest 5-Edition ISO & QEMU CI Run | [`48996946928`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/48996946928) (`8b80f7c`, PR #5) | `PASS` (**16/16** jobs succeeded: `plan`, 14 ISO/QEMU jobs across all **5 editions** including `lite-i386`, `compare-lite-report`) | Full 5-edition ISO builds, `verify-nexus-iso.sh`, QEMU UEFI + Legacy BIOS install & boot, 3-reboot persistence across all 5 editions, LUKS2 + manual + recovery, dual-boot + Secure Boot, browser benchmarks, `NEXUS-16-SVC` telemetry, and `lite-i386` 512M/1024M qualification |
+| Latest 6-Edition ISO & QEMU CI Run | [`49298126611`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49298126611) (`aa71b29`, PR #7) | `PASS` (**17/17** jobs succeeded: `plan`, 15 ISO/QEMU jobs across all **6 editions** including `lite-i386` & `lite-arm64`, `compare-lite-report`) | Full 6-edition ISO builds, `verify-nexus-iso.sh` (`casper/initrd` Plymouth & test-artifact exclusion), QEMU UEFI + AAVMF + Legacy BIOS install & boot, 3-reboot persistence across all 6 editions, LUKS2 + manual + recovery, dual-boot + Secure Boot, browser benchmarks, `NEXUS-16-SVC` telemetry, and `lite-i386` 512M/1024M + `lite-arm64` 1024M qualification |
+| 6-Edition `v0.3.0-beta.1` Release Build & Publish | [`49344888126`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49344888126) & [`49362989872`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49362989872) (`e3430c3a`) | `PASS` | Published [`v0.3.0-beta.1`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases/tag/v0.3.0-beta.1) (`29` assets, split `.iso.part.*` for >2 GiB `amd64` ISOs, unified `SHA256SUMS`) |
+| Prior 5-Edition ISO & QEMU CI Run | [`48996946928`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/48996946928) (`8b80f7c`, PR #5) | `PASS` (**16/16** jobs succeeded) | Pre-`lite-arm64` 5-edition x86 baseline |
 | Post-Merge `main` Checks & Pages Deploy | [`49022532159`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49022532159) (`5fefe0b`) | `PASS` | Foundation checks, browser preview suite, and GitHub Pages deployment |
 | Prototype & Phase 27 Reliability CI Runs | [`48996951696`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/48996951696) & [`48996947037`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/48996947037) (`8b80f7c`) | `PASS` | `shellcheck`, Polkit GUI/D-Bus env, diagnostic recovery, native services, wallpaper/bridge/APT resilience regression checks |
 | Prior 4-Edition Full-Matrix CI Run | [`46442602158`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/46442602158) (`65dd608`) | `PASS` (**14/14** jobs) | Pre-`lite-i386` 4-edition baseline |

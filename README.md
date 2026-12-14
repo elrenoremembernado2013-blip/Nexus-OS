@@ -2,7 +2,7 @@
 
 NEXUS OS is a multi-architecture Linux operating system suite built around three hardware families — **64-bit x86 (`x86_64` / `amd64`)** editions based on **Linux Mint 22.3 (Ubuntu 24.04 LTS "Noble")**, a pure **32-bit x86 (`i386` / `x86`)** edition based on **Debian 12 ("Bookworm")**, and a **64-bit ARM (`arm64` / `aarch64`)** edition based on **Debian 12 ("Bookworm")** — paired with a standalone **browser-based desktop prototype** (`index.html` + `app.js`).
 
-> **Current validation status:** All **5 x86 NEXUS OS editions** (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, and 32-bit `lite-i386`) plus dual-UEFI (`BOOTX64.EFI` + `BOOTIA32.EFI`) & Legacy BIOS packaging are built reproducibly and validated end-to-end in QEMU (`16/16` CI matrix in run [`48996946928`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/48996946928)). The **6th edition (`lite-arm64`, Debian 12 `arm64`, `BOOTAA64.EFI`)** extends NEXUS OS to ARM64 UEFI hardware & VMs (`qemu-system-aarch64` CI build + AAVMF validation active on this branch). **Bare-metal physical hardware (Wi-Fi, Bluetooth, audio, hardware GPU acceleration, suspend/resume) has not yet been qualified**, and public signed releases are not yet published. Test in a VM or on spare/backed-up hardware first.
+> **Current validation status:** All **6 NEXUS OS editions** (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, 32-bit `lite-i386`, and ARM64 `lite-arm64`) plus dual-UEFI (`BOOTX64.EFI` + `BOOTIA32.EFI`), ARM64 UEFI (`BOOTAA64.EFI`), Legacy BIOS packaging, and live-ISO `casper/initrd` Plymouth boot-splash themes are built reproducibly and validated end-to-end in QEMU (**17/17** CI matrix in run [`49298126611`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49298126611), merged in PR #7). Pre-release **`v0.3.0-beta.1`** ISOs and unified `SHA256SUMS` are published at **[GitHub Releases](https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases/tag/v0.3.0-beta.1)** (unsigned `SHA256SUMS` beta; **bare-metal physical hardware — Wi-Fi, Bluetooth, audio, hardware GPU acceleration, suspend/resume — has not yet been qualified**, and GPG-signed GA releases await bare-metal testing). Test in a VM or on spare/backed-up hardware first.
 
 > **Will NEXUS OS work on your computer?** Most `x86_64` and `i386` PCs, laptops, Intel Macs (2006–2017), Bay Trail 32-bit UEFI tablets, Intel/AMD Chromebooks (via MrChromebox/`RW_LEGACY`), **plus ARM64 UEFI PCs, Raspberry Pi 4/5 (with EDK2 UEFI), Pinebook Pro (UEFI), and Apple Silicon VMs (UTM/Parallels/QEMU via `lite-arm64`)** are supported. Bare-metal Apple Silicon Macs (needing Asahi `m1n1`), ARM Chromebooks (needing Depthcharge FIT), and locked phones/consoles remain unsupported. See the **[Computer Compatibility Matrix & Unsupported Devices List](docs/HARDWARE_COMPATIBILITY.md#computer-class-compatibility--unsupported-devices)**.
 
@@ -24,7 +24,7 @@ All four 64-bit editions share the `x86_64` Linux Mint 22.3 (Ubuntu 24.04 LTS) k
 | Spec | **Flagship Cinnamon** (`cinnamon`) | **Xfce** (`xfce`) | **Lite LXQt** (`lite-lxqt`) | **Lite Openbox** (`lite`) |
 |---|---|---|---|---|
 | **ISO Filename** | `nexus-os-22.3-cinnamon-amd64.iso` | `nexus-os-22.3-xfce-amd64.iso` | `nexus-os-22.3-lite-lxqt-amd64.iso` | `nexus-os-22.3-lite-amd64.iso` |
-| **ISO Size (CI)** | ~2.88 GiB (`3,089,698,816 B`) | ~2.82 GiB (`3,030,921,216 B`) | ~2.68 GiB (`2,875,232,256 B`) | ~2.65 GiB (`2,844,176,384 B`) |
+| **ISO Size (`v0.3.0-beta.1`)** | ~3.23 GiB (`3,468,328,960 B`, split `.part.00`/`.01` on Releases) | ~3.18 GiB (`3,409,686,528 B`, split `.part.00`/`.01` on Releases) | ~2.69 GiB (`2,891,685,888 B`, split `.part.00`/`.01` on Releases) | ~2.66 GiB (`2,860,648,448 B`, split `.part.00`/`.01` on Releases) |
 | **Base OS & Arch** | Linux Mint 22.3 Cinnamon (`amd64`) | Linux Mint 22.3 Xfce (`amd64`) | Mint 22.3 Xfce base + LXQt (`amd64`) | Mint 22.3 Xfce base + Openbox (`amd64`) |
 | **Firmware Support** | 64-bit UEFI, 32-bit IA32 UEFI, Legacy BIOS | 64-bit UEFI, 32-bit IA32 UEFI, Legacy BIOS | 64-bit UEFI, 32-bit IA32 UEFI, Legacy BIOS | 64-bit UEFI, 32-bit IA32 UEFI, Legacy BIOS |
 | **Display / WM** | X11 · Cinnamon + Muffin (GTK3) | X11 · Xfce + Xfwm4 (GTK3) | X11 · LXQt + Openbox (Qt, no compositor) | X11 · Openbox + `tint2` (no compositor) |
@@ -113,7 +113,7 @@ Full 64-bit NEXUS OS editions (`cinnamon` and `xfce`) provide integrated tooling
    - `fwupd` background metadata refreshes are guarded off on VMs and `< 1024 MiB` systems (`ConditionVirtualization=no`, `ConditionMemory=>=1024M`).
 
 2. **Unified App Dispatcher (`nexus-launch-app`):**
-   - Desktop shortcuts and menus across all 6 editions (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, `lite-i386`, `lite-arm64`) call `nexus-launch-app <role>` (`files`, `browser`, `terminal`, `monitor`, `settings`, `store`, `firstboot`, `gaming`, `security`, `wallpaper`, `performance`, `compatibility`, `quantum`), automatically launching the native tool installed in that edition.
+   - Desktop shortcuts and menus across all 6 editions (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, `lite-i386`, `lite-arm64`) call `nexus-launch-app <role>` (`files`, `browser`, `terminal`, `monitor`, `settings`, `store`, `firstboot`, `installer`, `usb-flash`, `gaming`, `security`, `wallpaper`, `performance`, `compatibility`, `quantum`), automatically launching the native tool installed in that edition.
    - On Lite editions without a preinstalled browser, launching `browser` or `quantum` prompts to install `falkon`, `firefox-esr`, or `firefox` via `nexus-store-cli`.
 
 3. **Native System Bridge (`nexus-system-bridge.service`):**
@@ -133,13 +133,13 @@ See [Standard vs. Lite Editions](docs/STANDARD_VS_LITE_EDITIONS.md), [NEXUS Lite
 
 ## 4. How to Get or Build a NEXUS OS ISO
 
-### Option A — Download CI-built ISOs (Easy Step-by-Step Guide)
-See **[Easy Download & USB Flash Guide](docs/DOWNLOAD_AND_USB_FLASH_GUIDE.md)** for a plain-English walkthrough covering edition picking, SHA-256 verification, safe USB flashing (`linux/installer/nexus-usb-flash.sh`, Rufus DD mode, balenaEtcher), and Legacy BIOS / 64-bit UEFI / 32-bit IA32 UEFI booting.
+### Option A — Download Pre-Built ISOs (Recommended)
+Download **`v0.3.0-beta.1`** directly from **[GitHub Releases](https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases/tag/v0.3.0-beta.1)** (or single-file CI artifacts from passing run [`49298126611`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49298126611)) and follow **[Easy Download & USB Flash Guide](docs/DOWNLOAD_AND_USB_FLASH_GUIDE.md)** for edition picking, `.iso.part.00`/`.part.01` reassembly for >2 GiB `amd64` releases, SHA-256 verification, safe USB flashing (`linux/installer/nexus-usb-flash.sh`, Rufus DD mode, balenaEtcher), and Legacy BIOS / UEFI booting.
 
-Quick terminal check from a passing **Build NEXUS ISOs and QEMU RAM Matrix** workflow run (`48996946928`):
+Quick terminal checksum check:
 
 ```sh
-sha256sum -c nexus-os-*.iso.sha256
+sha256sum -c SHA256SUMS --ignore-missing
 ```
 
 ### Option B — Build a 64-Bit ISO from source (Ubuntu/Debian Linux host)
@@ -172,7 +172,7 @@ bash linux/build/verify-nexus-iso.sh --edition lite-i386
 
 ### Option D — Build the 64-Bit ARM (`lite-arm64`) ISO from source (Ubuntu/Debian Linux host)
 ```sh
-# Requires debootstrap, xorriso, squashfs-tools, mtools, dosfstools (plus qemu-user-static on x86_64 hosts)
+# Requires debootstrap, xorriso, squashfs-tools, mtools, dosfstools (plus qemu-user-binfmt / qemu-user-static on x86_64 hosts)
 sudo bash linux/build/build-nexus-arm64-iso.sh
 bash linux/build/verify-nexus-iso.sh --edition lite-arm64
 ```

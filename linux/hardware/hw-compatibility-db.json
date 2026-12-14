@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "last_updated_utc": "2026-11-27T00:00:00Z",
-  "foundation": "Ubuntu 24.04 Noble / Linux Mint 22.3 (x86_64)",
+  "foundation": "Ubuntu 24.04 Noble / Linux Mint 22.3 (x86_64) + Debian 12 Bookworm (i386 & arm64)",
   "status_taxonomy": [
     "verified",
     "partially_verified",
@@ -13,9 +13,9 @@
   "policy": "Detection alone never implies Tested or Verified on bare metal. QEMU/OVMF runs classify only virtualized VirtIO/QEMU devices as verified in qemu_ovmf_tcg; physical hardware components remain supported_untested or untested until physical qualification runs are contributed and audited.",
   "drivers": {
     "gpu": {
-      "bochs-drm": {"status": "tested", "scope": "qemu_ovmf_vga_std", "tested_editions": ["cinnamon", "xfce", "lite", "lite-lxqt"], "test_environment": "qemu_ovmf_tcg", "required_firmware": [], "known_issues": "Cinnamon llvmpipe >30s initial frame latency under -vga std.", "evidence": "CI Run 45808626482 & 45722286627", "notes": "QEMU std VGA verified in CI (1280x800)."},
-      "virtio-pci": {"status": "tested", "scope": "qemu_virtio_gpu", "tested_editions": ["cinnamon"], "test_environment": "qemu_ovmf_tcg", "required_firmware": [], "known_issues": "Software llvmpipe under TCG CPU emulation.", "evidence": "CI Run 45722286627", "notes": "QEMU virtio-gpu verified in CI."},
-      "virtio_gpu": {"status": "tested", "scope": "qemu_virtio_gpu", "tested_editions": ["cinnamon"], "test_environment": "qemu_ovmf_tcg", "required_firmware": [], "known_issues": "None in QEMU 90s diagnostic.", "evidence": "CI Run 45722286627", "notes": "QEMU virtio-gpu verified in CI."},
+      "bochs-drm": {"status": "tested", "scope": "qemu_ovmf_vga_std", "tested_editions": ["cinnamon", "xfce", "lite", "lite-lxqt", "lite-i386"], "test_environment": "qemu_ovmf_tcg", "required_firmware": [], "known_issues": "Cinnamon llvmpipe >30s initial frame latency under -vga std.", "evidence": "CI Run 45808626482, 45722286627 & 49298126611", "notes": "QEMU std VGA verified in CI (1280x800)."},
+      "virtio-pci": {"status": "tested", "scope": "qemu_virtio_gpu", "tested_editions": ["cinnamon", "lite-arm64"], "test_environment": "qemu_ovmf_tcg", "required_firmware": [], "known_issues": "Software llvmpipe under TCG CPU emulation.", "evidence": "CI Run 45722286627 & 49298126611", "notes": "QEMU virtio-gpu verified in CI (x86_64 & aarch64 AAVMF)."},
+      "virtio_gpu": {"status": "tested", "scope": "qemu_virtio_gpu", "tested_editions": ["cinnamon", "lite-arm64"], "test_environment": "qemu_ovmf_tcg", "required_firmware": [], "known_issues": "None in QEMU diagnostic.", "evidence": "CI Run 45722286627 & 49298126611", "notes": "QEMU virtio-gpu verified in CI (x86_64 & aarch64 AAVMF)."},
       "i915": {"status": "supported", "scope": "bare_metal_untested", "tested_editions": [], "test_environment": "none_bare_metal", "required_firmware": ["linux-firmware (i915/*.bin)"], "known_issues": "Bare-metal HDMI/DP hotplug and GuC/HuC firmware loading untested.", "evidence": "Ubuntu Noble 6.8 kernel driver shipped", "notes": "Intel integrated graphics driver; hardware-dependent until physical test."},
       "xe": {"status": "supported", "scope": "bare_metal_untested", "tested_editions": [], "test_environment": "none_bare_metal", "required_firmware": ["linux-firmware (xe/*.bin)"], "known_issues": "Modern Intel Arc/Core Ultra GPU; bare-metal untested.", "evidence": "Ubuntu Noble kernel driver shipped", "notes": "Modern Intel graphics driver; hardware-dependent."},
       "amdgpu": {"status": "supported", "scope": "bare_metal_untested", "tested_editions": [], "test_environment": "none_bare_metal", "required_firmware": ["linux-firmware (amdgpu/*.bin)"], "known_issues": "Bare-metal VRR, sleep/resume, and Vulkan RADV untested.", "evidence": "Ubuntu Noble kernel + Mesa RADV shipped", "notes": "Open-source AMD Radeon + RADV Vulkan driver."},
@@ -24,15 +24,15 @@
       "nvidia": {"status": "supported", "scope": "proprietary_driver_required", "tested_editions": [], "test_environment": "none_bare_metal", "required_firmware": ["nvidia-driver-* (non-free APT)"], "known_issues": "Requires post-install or live Driver Manager setup; Secure Boot MOK enrollment needed if SB enabled.", "evidence": "Linux Mint mintdrivers available", "notes": "Supported via Ubuntu/Mint Driver Manager."}
     },
     "storage": {
-      "virtio_blk": {"status": "tested", "scope": "qemu_vda", "tested_editions": ["cinnamon", "xfce", "lite", "lite-lxqt"], "test_environment": "qemu_ovmf_tcg", "required_firmware": [], "known_issues": "None in QEMU.", "evidence": "CI Run 45808626482 & 45722286627", "notes": "QEMU VirtIO block storage verified across install + 3 reboots."},
-      "virtio-pci": {"status": "tested", "scope": "qemu_vda", "tested_editions": ["cinnamon", "xfce", "lite", "lite-lxqt"], "test_environment": "qemu_ovmf_tcg", "required_firmware": [], "known_issues": "None in QEMU.", "evidence": "CI Run 45808626482", "notes": "QEMU VirtIO PCI storage verified."},
+      "virtio_blk": {"status": "tested", "scope": "qemu_vda", "tested_editions": ["cinnamon", "xfce", "lite", "lite-lxqt", "lite-i386", "lite-arm64"], "test_environment": "qemu_ovmf_tcg", "required_firmware": [], "known_issues": "None in QEMU.", "evidence": "CI Run 45808626482, 45722286627 & 49298126611", "notes": "QEMU VirtIO block storage verified across install + 3 reboots across all 6 editions."},
+      "virtio-pci": {"status": "tested", "scope": "qemu_vda", "tested_editions": ["cinnamon", "xfce", "lite", "lite-lxqt", "lite-i386", "lite-arm64"], "test_environment": "qemu_ovmf_tcg", "required_firmware": [], "known_issues": "None in QEMU.", "evidence": "CI Run 45808626482 & 49298126611", "notes": "QEMU VirtIO PCI storage verified."},
       "nvme": {"status": "supported", "scope": "bare_metal_untested", "tested_editions": [], "test_environment": "none_bare_metal", "required_firmware": [], "known_issues": "Physical NVMe APST power states and RAID/VMD BIOS modes untested.", "evidence": "Ubuntu Noble nvme kernel module", "notes": "Linux kernel NVMe driver; physical NVMe install untested."},
       "ahci": {"status": "supported", "scope": "bare_metal_untested", "tested_editions": [], "test_environment": "none_bare_metal", "required_firmware": [], "known_issues": "Physical SATA SSD/HDD untested.", "evidence": "Ubuntu Noble ahci kernel module", "notes": "Standard SATA AHCI driver."},
       "vmd": {"status": "partially_tested", "scope": "intel_vmd_rst_untested", "tested_editions": [], "test_environment": "none_bare_metal", "required_firmware": [], "known_issues": "Intel Volume Management Device (VMD / RST RAID) on 11th-14th Gen Intel laptops can hide NVMe drives unless BIOS storage mode is switched to AHCI or VMD is enabled in initramfs.", "evidence": "Ubuntu Noble vmd module", "notes": "If NVMe SSD is invisible in installer, switch BIOS SATA/Storage from RAID/VMD to AHCI."},
       "mmc_block": {"status": "partially_tested", "scope": "chromebook_emmc_untested", "tested_editions": [], "test_environment": "none_bare_metal", "required_firmware": [], "known_issues": "Chromebook eMMC HS400 timing and 32 GB capacity constraints untested on bare metal.", "evidence": "Ubuntu Noble mmc_block module", "notes": "Required for MADOO eMMC; physical eMMC install untested."}
     },
     "network": {
-      "virtio_net": {"status": "tested", "scope": "qemu_virtio_net", "tested_editions": ["cinnamon", "xfce", "lite", "lite-lxqt"], "test_environment": "qemu_ovmf_tcg", "required_firmware": [], "known_issues": "QEMU SLIRP NAT only.", "evidence": "CI Run 45808626482", "notes": "QEMU VirtIO NIC verified via NetworkManager."},
+      "virtio_net": {"status": "tested", "scope": "qemu_virtio_net", "tested_editions": ["cinnamon", "xfce", "lite", "lite-lxqt", "lite-i386", "lite-arm64"], "test_environment": "qemu_ovmf_tcg", "required_firmware": [], "known_issues": "QEMU SLIRP NAT only.", "evidence": "CI Run 45808626482 & 49298126611", "notes": "QEMU VirtIO NIC verified via NetworkManager."},
       "e1000e": {"status": "supported", "scope": "bare_metal_untested", "tested_editions": [], "test_environment": "none_bare_metal", "required_firmware": [], "known_issues": "Bare-metal link negotiation untested.", "evidence": "Ubuntu Noble e1000e module", "notes": "Intel Gigabit Ethernet."},
       "r8169": {"status": "supported", "scope": "bare_metal_untested", "tested_editions": [], "test_environment": "none_bare_metal", "required_firmware": ["linux-firmware (rtl_nic/*)"], "known_issues": "Some RTL8125/RTL8168 revisions depend on firmware blobs.", "evidence": "Ubuntu Noble r8169 module", "notes": "Realtek Gigabit Ethernet."},
       "iwlwifi": {"status": "supported", "scope": "bare_metal_untested", "tested_editions": [], "test_environment": "none_bare_metal", "required_firmware": ["linux-firmware (iwlwifi-*.ucode)"], "known_issues": "Physical Wi-Fi association, 5/6 GHz bands, and suspend recovery untested.", "evidence": "Ubuntu Noble iwlwifi + linux-firmware", "notes": "Intel Wi-Fi (requires linux-firmware iwlwifi blobs)."},
@@ -98,12 +98,12 @@
       "id": "qemu_virtual_gpu",
       "label": "QEMU Virtual Display (bochs-drm / virtio-gpu)",
       "drivers": ["bochs-drm", "virtio_gpu", "virtio-pci"],
-      "tested_editions": ["cinnamon", "xfce", "lite", "lite-lxqt"],
+      "tested_editions": ["cinnamon", "xfce", "lite", "lite-lxqt", "lite-i386", "lite-arm64"],
       "test_environment": "qemu_ovmf_tcg",
       "compatibility_status": "verified",
       "required_firmware": [],
       "known_issues": "QEMU virtualized display only; does not qualify physical GPUs. Cinnamon llvmpipe >30s frame delay under -vga std.",
-      "evidence": "QMP screenshots verified across 45808626482 & 45722286627"
+      "evidence": "QMP screenshots verified across 45808626482, 45722286627 & 49298126611"
     },
     {
       "id": "wifi_adapters",
@@ -197,23 +197,23 @@
       "id": "internal_storage",
       "label": "Internal Storage (QEMU VirtIO vs NVMe / SATA / eMMC)",
       "drivers": ["virtio_blk", "nvme", "ahci", "mmc_block"],
-      "tested_editions": ["cinnamon", "xfce", "lite", "lite-lxqt"],
+      "tested_editions": ["cinnamon", "xfce", "lite", "lite-lxqt", "lite-i386", "lite-arm64"],
       "test_environment": "qemu_ovmf_tcg",
       "compatibility_status": "partially_verified",
       "required_firmware": [],
-      "known_issues": "virtio_blk (/dev/vda) verified in QEMU; physical NVMe, SATA AHCI, and Chromebook eMMC (/dev/mmcblk*) remain untested on bare metal.",
-      "evidence": "QEMU /dev/vda GPT+ext4 installs verified; physical disks untested"
+      "known_issues": "virtio_blk (/dev/vda) verified in QEMU across all 6 editions; physical NVMe, SATA AHCI, and Chromebook eMMC (/dev/mmcblk*) remain untested on bare metal.",
+      "evidence": "QEMU /dev/vda GPT+ext4 installs verified (49298126611); physical disks untested"
     },
     {
       "id": "uefi_boot",
-      "label": "64-bit UEFI Boot",
-      "drivers": ["efifb", "efivars", "grub-efi-amd64"],
-      "tested_editions": ["cinnamon", "xfce", "lite", "lite-lxqt"],
+      "label": "64-bit / ARM64 UEFI Boot",
+      "drivers": ["efifb", "efivars", "grub-efi-amd64", "grub-efi-arm64"],
+      "tested_editions": ["cinnamon", "xfce", "lite", "lite-lxqt", "lite-arm64"],
       "test_environment": "qemu_ovmf_tcg",
       "compatibility_status": "partially_verified",
       "required_firmware": [],
-      "known_issues": "OVMF UEFI verified across live ISO & installed boots; real OEM UEFI NVRAM boot-order quirks and Legacy BIOS untested.",
-      "evidence": "OVMF if=pflash boots verified in QEMU CI"
+      "known_issues": "OVMF x64 & AAVMF ARM64 UEFI verified across live ISO & installed boots; real OEM UEFI NVRAM boot-order quirks and IA32 OVMF runtime untested on bare metal.",
+      "evidence": "OVMF & AAVMF if=pflash boots verified in QEMU CI (49298126611)"
     },
     {
       "id": "secure_boot_shim",
