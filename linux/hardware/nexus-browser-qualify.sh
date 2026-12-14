@@ -21,11 +21,11 @@ usage() {
 Usage: bash linux/hardware/nexus-browser-qualify.sh [OPTIONS]
 
 Runs repeatable browser qualification (Firefox vs Falkon) inside a booted
-X11 desktop session on NEXUS Standard (Cinnamon), MADOO (Xfce), NEXUS Lite
-(Openbox), or NEXUS Lite LXQt.
+X11 desktop session on any NEXUS OS edition (`cinnamon`, `xfce`, `lite`,
+`lite-lxqt`, `lite-i386`, or `lite-arm64`).
 
 Options:
-  --edition NAME      Edition label (auto, cinnamon, xfce, lite, lite-lxqt)
+  --edition NAME      Edition label (auto, cinnamon, xfce, lite, lite-lxqt, lite-i386, lite-arm64)
   --browsers LIST     Comma-separated browsers (default: falkon,firefox)
   --out PATH          Save redacted JSON result to PATH
   --confirm           Confirm running standalone browser benchmark

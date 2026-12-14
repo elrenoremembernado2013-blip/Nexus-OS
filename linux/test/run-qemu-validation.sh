@@ -441,16 +441,63 @@ for ram_mb in $RAM_LIST; do
     fi
     "$QEMU_BIN" "${uefi_iso_args[@]}" >"$uefi_stderr_log" 2>&1 &
     qemu_pid=$!
-    sleep "$BOOT_SECONDS"
+    uefi_poll_start=$(( BOOT_SECONDS < 45 ? BOOT_SECONDS : 45 ))
+    sleep "$uefi_poll_start"
 
     if kill -0 "$qemu_pid" 2>/dev/null; then
       uefi_alive=true
-      python3 - "$qmp_sock" "$screendump_ppm" <<'PY' 2>/dev/null || true
+      uefi_elapsed=$uefi_poll_start
+      uefi_wait_limit=60
+      [[ "$ACCEL" == "tcg" ]] && uefi_wait_limit=150
+      uefi_max_wait=$(( BOOT_SECONDS + uefi_wait_limit ))
+      while true; do
+        python3 - "$qmp_sock" "$screendump_ppm" <<'PY' 2>/dev/null || true
 import json, socket, sys
 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
     s.settimeout(5); s.connect(sys.argv[1]); s.recv(4096)
     s.sendall(b'{"execute":"qmp_capabilities"}\n'); s.recv(4096)
     s.sendall(json.dumps({"execute":"screendump","arguments":{"filename":sys.argv[2]}}).encode()+b"\n"); s.recv(4096)
+PY
+        uefi_non_black="$(python3 - "$screendump_ppm" <<'PY' 2>/dev/null || echo 0
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+if not p.is_file():
+    print("0"); raise SystemExit
+raw = p.read_bytes()
+pos, tokens = 0, []
+while len(tokens) < 4 and pos < len(raw):
+    while pos < len(raw) and raw[pos] in b" \t\r\n": pos += 1
+    if pos < len(raw) and raw[pos:pos+1] == b"#":
+        nl = raw.find(b"\n", pos); pos = len(raw) if nl == -1 else nl + 1; continue
+    end = pos
+    while end < len(raw) and raw[end] not in b" \t\r\n": end += 1
+    tokens.append(raw[pos:end].decode("ascii", "replace")); pos = end + 1
+if len(tokens) < 4 or tokens[0] != "P6":
+    print("0"); raise SystemExit
+w, h = int(tokens[1]), int(tokens[2])
+rgb = raw[pos:pos + w * h * 3]
+cnt = sum(1 for i in range(0, len(rgb) - 2, 30) if rgb[i] > 8 or rgb[i+1] > 8 or rgb[i+2] > 8)
+print("1" if cnt > 0 else "0")
+PY
+)"
+        uefi_serial_ok=1
+        if [[ -s "$serial_log" ]] && (( uefi_elapsed < BOOT_SECONDS )); then
+          if ! grep -qE 'Linux version|systemd|login:|Booting Linux' "$serial_log" 2>/dev/null; then
+            uefi_serial_ok=0
+          fi
+        fi
+        if { [[ "$uefi_non_black" == "1" ]] && [[ "$uefi_serial_ok" == "1" ]]; } || (( uefi_elapsed >= uefi_max_wait )) || ! kill -0 "$qemu_pid" 2>/dev/null; then
+          break
+        fi
+        sleep 5
+        uefi_elapsed=$(( uefi_elapsed + 5 ))
+      done
+      python3 - "$qmp_sock" <<'PY' 2>/dev/null || true
+import socket, sys
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+    s.settimeout(5); s.connect(sys.argv[1]); s.recv(4096)
+    s.sendall(b'{"execute":"qmp_capabilities"}\n'); s.recv(4096)
     s.sendall(b'{"execute":"quit"}\n')
 PY
       sleep 2
