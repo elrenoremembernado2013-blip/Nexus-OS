@@ -174,10 +174,43 @@ def load_stage_a():
     return inv, diag
 
 
+def get_plymouth_drm_info() -> dict:
+    ply_theme = None
+    ply_conf = Path("/etc/plymouth/plymouthd.conf")
+    if ply_conf.is_file():
+        for ln in ply_conf.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if ln.strip().startswith("Theme="):
+                ply_theme = ln.split("=", 1)[1].strip()
+                break
+    connectors = []
+    drm_root = Path("/sys/class/drm")
+    if drm_root.is_dir():
+        for st in sorted(drm_root.glob("card*-*/status")):
+            try:
+                val = st.read_text(encoding="utf-8", errors="ignore").strip()
+                if val == "connected":
+                    connectors.append(st.parent.name)
+            except Exception:
+                pass
+    fb_size = None
+    fb_path = Path("/sys/class/graphics/fb0/virtual_size")
+    if fb_path.is_file():
+        try:
+            fb_size = fb_path.read_text(encoding="utf-8", errors="ignore").strip()
+        except Exception:
+            pass
+    return {
+        "plymouth_theme": ply_theme,
+        "drm_connected_outputs": connectors,
+        "framebuffer_virtual_size": fb_size,
+    }
+
+
 inv, diag = load_stage_a()
 env = inv.get("environment") or {}
 gq = inv.get("graphics_qualification") or {}
 sb = inv.get("secure_boot_chain") or {}
+boot_splash = get_plymouth_drm_info()
 
 if stage == "a" or not run_test:
     print("=== NEXUS OS Stage A: Read-Only Hardware Preflight ===")
@@ -189,6 +222,7 @@ if stage == "a" or not run_test:
     print(f"Architecture / CPU:    {(inv.get('architecture') or {}).get('arch')} / {(inv.get('cpu') or {}).get('model')} ({(inv.get('cpu') or {}).get('category')})")
     print(f"UEFI / Secure Boot:    UEFI={sb.get('uefi_active')} | SecureBoot={sb.get('secure_boot_state')} | Shim={bool(sb.get('shim_signed_paths'))}")
     print(f"Graphics Acceleration: {gq.get('hardware_acceleration')} | Drivers={gq.get('pci_drivers')} | GLX={gq.get('glx_renderer')}")
+    print(f"Boot Splash / DRM:     Plymouth={boot_splash.get('plymouth_theme') or 'unconfigured'} | Connected={boot_splash.get('drm_connected_outputs')} | FB={boot_splash.get('framebuffer_virtual_size')}")
     print(f"Network / Audio / Bat: Wi-Fi={(inv.get('network_qualification') or {}).get('wifi_adapter_count')} | BT={(inv.get('network_qualification') or {}).get('bluetooth_adapter_count')} | AudioCards={len((inv.get('audio') or {}).get('cards', []))} | Batteries={len((inv.get('power_management') or {}).get('batteries', []))}")
     print(f"Privacy Audit:         {(diag.get('privacy_audit') or {}).get('passed')} (auto_upload=False)")
     if export_dir:
@@ -232,6 +266,7 @@ def exec_single(name: str) -> dict:
             "glx_renderer": gq.get("glx_renderer"),
             "vulkan_icds": gq.get("vulkan_icds", []),
             "vulkan_summary": gq.get("vulkan_summary", []),
+            "boot_splash_drm": boot_splash,
             "status": "pass_virtual_software" if gq.get("software_rendering_fallback") else ("pass_hardware_detected" if gq.get("pci_drivers") else "fail_no_gpu"),
         }
         return out

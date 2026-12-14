@@ -300,6 +300,40 @@ fi
 CURRENT_STAGE="chroot-provision"
 chroot "$squash_root" /usr/bin/env -i "${chroot_env[@]}" \
   bash "/tmp/nexus-repo/${PROVISION_SCRIPT}" "${chroot_args[@]}"
+
+casper_initrd_dst=""
+for cand in initrd.lz initrd.gz initrd.xz initrd; do
+  if [[ -f "$iso_root/casper/$cand" ]]; then
+    casper_initrd_dst="$iso_root/casper/$cand"
+    break
+  fi
+done
+if [[ -n "$casper_initrd_dst" && -x "$squash_root/usr/sbin/update-initramfs" && -e "$squash_root/usr/share/initramfs-tools/scripts/casper" ]]; then
+  CURRENT_STAGE="chroot-update-initramfs"
+  if chroot "$squash_root" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin update-initramfs -u -k all; then
+    rm -f -- "$squash_root/boot/"*.bak
+    new_initrd="$(find "$squash_root/boot" -maxdepth 1 -name 'initrd.img-*' -type f | sort -V | tail -n 1 || true)"
+    if [[ -n "$new_initrd" && -s "$new_initrd" ]]; then
+      initrd_contents=""
+      if command -v lsinitramfs >/dev/null 2>&1; then
+        initrd_contents="$(lsinitramfs "$new_initrd" 2>/dev/null || true)"
+      fi
+      if [[ -z "$initrd_contents" ]] || (
+        printf '%s\n' "$initrd_contents" | grep -q 'scripts/casper' &&
+        printf '%s\n' "$initrd_contents" | grep -q 'etc/plymouth/plymouthd\.conf' &&
+        printf '%s\n' "$initrd_contents" | grep -q 'usr/share/plymouth/themes/nexus-'
+      ); then
+        cp -f -- "$new_initrd" "$casper_initrd_dst"
+        echo "Updated live ISO initrd with NEXUS Plymouth theme: $casper_initrd_dst"
+      else
+        echo "WARN rebuilt initrd missing casper or NEXUS Plymouth theme; keeping base $casper_initrd_dst" >&2
+      fi
+    fi
+  else
+    echo "WARN chroot update-initramfs failed; keeping base $casper_initrd_dst" >&2
+  fi
+fi
+
 CURRENT_STAGE="chroot-apt-clean"
 chroot "$squash_root" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin \
   apt-get clean

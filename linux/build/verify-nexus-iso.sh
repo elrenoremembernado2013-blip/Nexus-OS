@@ -163,6 +163,22 @@ if command -v xorriso >/dev/null 2>&1; then
       exit 1
     fi
     echo 'PASS production/test separation: zero test hooks in released ISO initramfs.'
+    expected_ply_theme=""
+    case "$EDITION" in
+      cinnamon|standard) expected_ply_theme="nexus-horizon-dawn" ;;
+      xfce) expected_ply_theme="nexus-single-stroke" ;;
+      lite) expected_ply_theme="nexus-lite-telemetry" ;;
+      lite-lxqt) expected_ply_theme="nexus-obsidian-prism" ;;
+      lite-i386) expected_ply_theme="nexus-amber-phosphor" ;;
+      lite-arm64) expected_ply_theme="nexus-silicon-pulse" ;;
+    esac
+    if [[ -n "$expected_ply_theme" ]]; then
+      if ! find "$sep_tmp/initrd-tree" -path "*/usr/share/plymouth/themes/${expected_ply_theme}/${expected_ply_theme}.plymouth" -print -quit | grep . >/dev/null; then
+        printf 'VERIFY STAGE FAILED (initramfs-plymouth): Missing %s Plymouth theme in released ISO initramfs\n' "$expected_ply_theme" >&2
+        exit 1
+      fi
+      printf 'PASS Plymouth boot theme verified in ISO initramfs: %s\n' "$expected_ply_theme"
+    fi
   fi
   if command -v unsquashfs >/dev/null 2>&1; then
     xorriso -osirrox on -indev "$ISO_PATH" -extract "$req_squash" "$sep_tmp/fs.squashfs" >/dev/null 2>&1
