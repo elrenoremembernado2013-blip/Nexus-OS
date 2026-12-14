@@ -1,6 +1,8 @@
-# NEXUS OS — Historical Release Readiness Snapshot (Phase 18)
+# NEXUS OS — Release Readiness Snapshot (6-Edition Milestone)
 
-> Historical snapshot from Phase 18, dated 2026-11-28. This is not the current release-readiness verdict. Later phases added more functionality and testing requirements; consult the live GitHub Actions runs and newer phase reports before relying on any status below.
+> **Current Status (Updated for 6-Edition Release Automation):** Five x86 NEXUS OS editions (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, `lite-i386`) passed 16/16 ISO & QEMU validation jobs in [`48996946928`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/48996946928) (`8b80f7c`, merged to `main` `5fefe0b94d707150653e6ad65eb1285c591f4ac2`; post-merge [`49022532159`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49022532159) `success`), and the 6th edition (`lite-arm64`) extends support to ARM64 UEFI (`BOOTAA64.EFI`). Added `.github/workflows/release-isos.yml`, `linux/installer/nexus-usb-flash.sh`, and the 6-edition Hardware-to-Edition Advisor (`apps/welcome.js`, `apps/hardware-centre.js`). Physical bare-metal testing remains **`NOT TESTED`** (`HOLD` for `Stable`).
+>
+> Below is the original Phase 18 feature matrix plus the 6-edition & release-tooling updates.
 
 Date: 2026-11-28  
 Branch: `arena/f18c36a4-nexus-os` (`main` untouched)  
@@ -29,8 +31,8 @@ True bare-metal hardware qualification, live ISO booting across physical UEFI/Se
 | **Gaming Hub** | GPU/kernel driver, Vulkan (`vulkaninfo`), llvmpipe warning, Wine/Proton/Steam manifest scanning, Lutris/Heroic/GameMode/MangoHud checks, Gaming Mode toggle | `apps/gaming.js`, `linux/mint/nexus-gaming-cli.sh`, `scripts/check-gaming.js` |
 | **Security & Privacy** | UFW firewall status & `pkexec` toggle, listening ports (`ss`), LUKS/Secure Boot/update checks, autostart list, Flatpak permission inspect/revoke/reset, strict repo security audit | `apps/settings-sections.js`, `linux/mint/nexus-security-cli.sh`, `scripts/check-security-privacy.js`, `linux/security/nexus-security-audit.sh` |
 | **Personalisation & Themes** | 5 theme presets (`Midnight`, `Nebula`, `Arctic`, `Emerald`, `Solar`), Dark/Light appearance, 18 verified photographic wallpapers across 7 categories with attribution, safe download caching (`nexus-wallpaper-cli.sh`) | `apps/personalisation-catalog.js`, `linux/mint/nexus-wallpaper-cli.sh`, `scripts/check-personalisation.js` |
-| **First-Boot & Installer** | Interactive/CLI first-boot (`nexus-firstboot.sh`) forwarding `--theme` and `--appearance` across all 4 editions; Ubiquity preflight, dual-boot (`--keep-efi`), LUKS2, and recovery CLI (`nexus-recovery.sh`) | `apps/welcome.js`, `linux/mint/nexus-firstboot.sh`, `linux/test/test-installer-safety.sh` |
-| **4-Edition Parity & Lite Power** | `cinnamon`, `xfce`, `lite-lxqt`, `lite` (Openbox with Logout/Reboot/Shut Down menu), ZRAM tiers (`lite-512`..`lite-4g`), reduced motion & `:focus-visible` accessibility | `scripts/check-native-launchers.sh`, `scripts/check-phase18-integration.js`, `styles.css` |
+| **First-Boot & Installer** | Interactive/CLI first-boot (`nexus-firstboot.sh`) forwarding `--theme` and `--appearance`; Ubiquity preflight, dual-boot (`--keep-efi`), LUKS2, recovery CLI (`nexus-recovery.sh`), safe USB flasher & SHA-256 verifier (`nexus-usb-flash.sh`), and 6-edition Hardware Advisor | `apps/welcome.js`, `linux/mint/nexus-firstboot.sh`, `linux/installer/nexus-usb-flash.sh`, `linux/test/test-installer-safety.sh` |
+| **6-Edition Parity & Lite Power** | `cinnamon`, `xfce`, `lite-lxqt`, `lite` (Mint 22.3 `amd64`), plus `lite-i386` (Debian 12 Bookworm `i386` Openbox, non-PAE/PAE + `BOOTIA32.EFI`) and `lite-arm64` (Debian 12 Bookworm `arm64` Openbox + `BOOTAA64.EFI`), ZRAM tiers (`lite-512`..`lite-4g`), reduced motion & `:focus-visible` accessibility | `scripts/check-native-launchers.sh`, `linux/build/build-nexus-i386-iso.sh`, `linux/build/build-nexus-arm64-iso.sh`, `.github/workflows/release-isos.yml`, `styles.css` |
 
 ---
 

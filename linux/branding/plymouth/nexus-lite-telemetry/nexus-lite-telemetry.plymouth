@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=NEXUS OS Lite Telemetry Minimal
+Description=NEXUS OS Lite Openbox (512M) zero-shader boot splash with ZRAM pill, mint progress bar, and dual-arc spinner
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/nexus-lite-telemetry
+ScriptFile=/usr/share/plymouth/themes/nexus-lite-telemetry/nexus-lite-telemetry.script

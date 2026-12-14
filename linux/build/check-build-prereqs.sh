@@ -20,7 +20,7 @@ Reports whether this host has the Linux ISO remastering tools, verified base
 Linux Mint 22.3 ISO, and free disk space needed by build-nexus-iso.sh.
 
 Options:
-  --edition NAME  xfce | cinnamon | lite | lite-lxqt | lite-i386 (default: xfce)
+  --edition NAME  xfce | cinnamon | lite | lite-lxqt | lite-i386 | lite-arm64 (default: xfce)
   --strict        Exit non-zero if any ISO build prerequisite is missing
   --help, -h      Show this help message
 USAGE
@@ -39,15 +39,22 @@ if [[ -z "$BASE_ISO" ]]; then
   case "$EDITION" in
     cinnamon|standard) BASE_ISO="$DOWNLOAD_DIR/linuxmint-22.3-cinnamon-64bit.iso" ;;
     xfce|lite|lite-lxqt) BASE_ISO="$DOWNLOAD_DIR/linuxmint-22.3-xfce-64bit.iso" ;;
-    lite-i386) BASE_ISO="" ;;
+    lite-i386|lite-arm64) BASE_ISO="" ;;
     *) printf 'Unsupported --edition: %s\n' "$EDITION" >&2; exit 2 ;;
   esac
 fi
 
 missing=()
 required_tools=(bash gpg sha256sum xorriso unsquashfs mksquashfs chroot mount umount)
-if [[ "$EDITION" == "lite-i386" ]]; then
+check_qemu_aarch64=false
+if [[ "$EDITION" == "lite-i386" || "$EDITION" == "lite-arm64" ]]; then
   required_tools=(bash gpg sha256sum xorriso mksquashfs chroot mount umount debootstrap mkfs.vfat mcopy)
+  if [[ "$EDITION" == "lite-arm64" ]]; then
+    host_m="$(uname -m)"
+    if [[ "$host_m" != "aarch64" && "$host_m" != "arm64" ]]; then
+      check_qemu_aarch64=true
+    fi
+  fi
 fi
 
 echo "NEXUS OS ISO Build Prerequisite Report (edition=$EDITION)"
@@ -62,8 +69,21 @@ for tool in "${required_tools[@]}"; do
   fi
 done
 
+if [[ "$check_qemu_aarch64" == true ]]; then
+  if command -v qemu-aarch64-static >/dev/null 2>&1; then
+    printf '  [OK]      tool: qemu-aarch64-static\n'
+  elif command -v qemu-aarch64 >/dev/null 2>&1; then
+    printf '  [OK]      tool: qemu-aarch64\n'
+  else
+    printf '  [MISSING] tool: qemu-aarch64-static (or qemu-aarch64)\n'
+    missing+=("tool:qemu-aarch64-static")
+  fi
+fi
+
 if [[ "$EDITION" == "lite-i386" ]]; then
   printf '  [OK]      base OS: Debian 12 bookworm i386 (debootstrap)\n'
+elif [[ "$EDITION" == "lite-arm64" ]]; then
+  printf '  [OK]      base OS: Debian 12 bookworm arm64 (debootstrap)\n'
 elif [[ -r "$BASE_ISO" ]]; then
   printf '  [OK]      base ISO: %s\n' "$BASE_ISO"
 else

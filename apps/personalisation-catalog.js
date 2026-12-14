@@ -72,7 +72,7 @@
     { key: "gaming", label: "Gaming" }
   ];
 
-  const ALL_EDITIONS = ["cinnamon", "xfce", "lite-lxqt", "lite"];
+  const ALL_EDITIONS = ["cinnamon", "xfce", "lite-lxqt", "lite", "lite-i386", "lite-arm64"];
 
   const WALLPAPERS = [
     {

@@ -268,7 +268,9 @@ def main():
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     qemu_cmd = json.loads(args.qemu_cmd_json)
-    proc = subprocess.Popen(qemu_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    qemu_stderr_path = out_dir / "qemu.stderr"
+    qemu_stderr_fp = open(qemu_stderr_path, "wb")
+    proc = subprocess.Popen(qemu_cmd, stdout=subprocess.DEVNULL, stderr=qemu_stderr_fp)
 
     qmp = QmpClient(Path(args.qmp_sock))
     qmp_ok = qmp.connect(timeout=25)
@@ -521,8 +523,13 @@ def main():
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait(timeout=5)
+        try:
+            qemu_stderr_fp.close()
+        except Exception:
+            pass
 
     serial_tail = read_serial_tail(args.serial_log)
+    qemu_stderr_tail = read_serial_tail(qemu_stderr_path, max_lines=30)
     failure_reason, failure_category = classify_failure_reason(
         boot_cycles=boot_cycles,
         expected_boots=args.expected_boots,
@@ -562,6 +569,8 @@ def main():
     }
     if serial_tail:
         result["serial_tail"] = serial_tail
+    if qemu_stderr_tail:
+        result["qemu_stderr_tail"] = qemu_stderr_tail
     if args.serial_sock:
         result["luks_unlock_diag"] = luks_diag
     print(json.dumps(result, indent=2))

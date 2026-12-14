@@ -438,6 +438,10 @@ def detect_desktop_edition() -> str:
     rel = read_text(Path("/etc/nexus-os-release")) or ""
     if 'NEXUS_EDITION="lite-lxqt"' in rel or 'NEXUS_DESKTOP="lxqt"' in rel:
         return "lite-lxqt"
+    if 'NEXUS_EDITION="lite-i386"' in rel:
+        return "lite-i386"
+    if 'NEXUS_EDITION="lite-arm64"' in rel:
+        return "lite-arm64"
     if 'NEXUS_EDITION="lite"' in rel or 'NEXUS_DESKTOP="openbox"' in rel:
         return "lite"
     if 'NEXUS_DESKTOP="cinnamon"' in rel:
@@ -504,7 +508,7 @@ def resolve_personalisation_cmd(body: dict[str, object]) -> list[str]:
                 cmd.extend(["--profile", profile])
             _append_common_personalisation_flags(cmd, body, allow_appearance=True)
         return cmd
-    if edition == "lite":
+    if edition in ("lite", "lite-i386", "lite-arm64"):
         cmd = resolve_helper("linux/lite/apply-nexus-lite.sh", "nexus-apply-lite")
         if body.get("dryRun"):
             cmd.append("--dry-run")
@@ -1256,6 +1260,39 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
                     self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
                     return
                 self._run_cli_json(cmd)
+            elif parsed.path == "/api/installer/usb-devices":
+                try:
+                    cmd = resolve_helper("linux/installer/nexus-usb-flash.sh", "nexus-usb-flash") + ["--list-usb", "--json"]
+                except FileNotFoundError as err:
+                    self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
+                    return
+                self._run_cli_json(cmd, timeout=10.0)
+            elif parsed.path == "/api/installer/verify-iso":
+                qs = urllib.parse.parse_qs(parsed.query)
+                path_arg = (qs.get("path") or [""])[0]
+                sha_arg = (qs.get("sha256") or [""])[0].strip()
+                if sha_arg and not re.fullmatch(r"[0-9A-Fa-f]{64}", sha_arg):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid SHA-256 hex digest (expected 64 hex chars)."})
+                    return
+                try:
+                    resolved = files_mgr._resolve_in_home(path_arg, allow_root=False)
+                except PermissionError as err:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(err)})
+                    return
+                except OSError as err:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(err)})
+                    return
+                if not resolved.is_file():
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "ISO file not found inside home directory"})
+                    return
+                try:
+                    cmd = resolve_helper("linux/installer/nexus-usb-flash.sh", "nexus-usb-flash") + ["--verify-iso", "--iso", str(resolved), "--json"]
+                    if sha_arg:
+                        cmd.extend(["--sha256", sha_arg])
+                except FileNotFoundError as err:
+                    self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
+                    return
+                self._run_cli_json(cmd, timeout=60.0)
             elif parsed.path == "/api/hardware/inventory":
                 try:
                     cmd = resolve_helper("linux/hardware/nexus-hw-inventory.sh", "nexus-hw-inventory") + ["--json"]
@@ -1270,6 +1307,13 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
                     self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
                     return
                 self._run_cli_json(cmd, timeout=25.0)
+            elif parsed.path == "/api/hardware/chromebook":
+                try:
+                    cmd = resolve_helper("linux/hardware/nexus-chromebook-setup.sh", "nexus-chromebook-setup") + ["--status", "--json"]
+                except FileNotFoundError as err:
+                    self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
+                    return
+                self._run_cli_json(cmd, timeout=10.0)
             elif parsed.path == "/api/recovery/diagnose":
                 try:
                     cmd = resolve_helper("linux/installer/nexus-recovery.sh", "nexus-recovery") + ["--diagnose", "--json", "--redacted"]
@@ -1409,6 +1453,49 @@ def serve_loopback(port: int, runtime_file: Path | None = None) -> None:
             elif self.path == "/api/tools/launch":
                 res = launch_allowlisted_tool(str(body.get("category", "")))
                 self._send_json(HTTPStatus.OK if res["ok"] else HTTPStatus.BAD_REQUEST, res)
+            elif self.path == "/api/installer/flash-usb":
+                if body.get("confirm") is not True:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Explicit confirm=true is required before flashing a USB drive."})
+                    return
+                iso_arg = str(body.get("path") or "").strip()
+                dev_arg = str(body.get("device") or "").strip()
+                sha_arg = str(body.get("sha256") or "").strip()
+                if not re.fullmatch(r"/dev/(sd[a-z]+|mmcblk[0-9]+)", dev_arg):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Target device must be a removable whole-disk path (e.g. /dev/sdb)."})
+                    return
+                if sha_arg and not re.fullmatch(r"[0-9A-Fa-f]{64}", sha_arg):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid SHA-256 hex digest."})
+                    return
+                try:
+                    resolved = files_mgr._resolve_in_home(iso_arg, allow_root=False)
+                except PermissionError as err:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(err)})
+                    return
+                except OSError as err:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(err)})
+                    return
+                if not resolved.is_file():
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "ISO file not found inside home directory."})
+                    return
+                gui_env = _resolve_display_env()
+                if not gui_env or not shutil.which("pkexec"):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Polkit (pkexec) and active desktop display are required for GUI USB flashing."})
+                    return
+                try:
+                    flash_cmd = resolve_helper("linux/installer/nexus-usb-flash.sh", "nexus-usb-flash") + [
+                        "--flash", "--iso", str(resolved), "--device", dev_arg, "--yes-erase-usb"
+                    ]
+                    if sha_arg:
+                        flash_cmd.extend(["--sha256", sha_arg])
+                except FileNotFoundError as err:
+                    self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(err)})
+                    return
+                try:
+                    proc = subprocess.run(["pkexec"] + flash_cmd, capture_output=True, text=True, env=gui_env, timeout=300.0)
+                    msg = (proc.stdout + "\n" + proc.stderr).strip()
+                    self._send_json(HTTPStatus.OK if proc.returncode == 0 else HTTPStatus.BAD_REQUEST, {"ok": proc.returncode == 0, "message": msg})
+                except subprocess.TimeoutExpired:
+                    self._send_json(HTTPStatus.GATEWAY_TIMEOUT, {"error": "USB flash operation timed out."})
             elif self.path == "/api/control-centre/action":
                 action_type = str(body.get("type", "")).strip()
                 if action_type not in ("volume", "mute", "brightness", "wifi", "bluetooth", "dnd"):

@@ -1,6 +1,6 @@
 # Phase 23: Bootable ISO, Installation & Real-World Validation
 
-This document specifies the reproducible distribution architecture, ISO build pipeline, QEMU validation procedures, safety boundaries, and strictly audited verification status for **NEXUS OS** across all four editions (**Standard Cinnamon**, **XFCE**, **Lite LXQt**, and **Lite Openbox**).
+This document specifies the reproducible distribution architecture, ISO build pipeline, QEMU validation procedures, safety boundaries, and strictly audited verification status for **NEXUS OS** across all 6 editions (**Standard Cinnamon**, **XFCE**, **Lite LXQt**, **Lite Openbox**, **Lite 32-bit `i386`**, and **Lite ARM64 `arm64`**).
 
 All results strictly separate **PASS**, **FAIL**, **BLOCKED**, **NOT TESTED**, and **ESTIMATED** statuses. **128 MB RAM is NOT claimed or supported** (512 MiB is the minimum experimental Lite floor with zstd zram; 1024 MiB is recommended for Lite, 2048 MiB minimum / 4096 MiB recommended for XFCE and Standard Cinnamon).
 

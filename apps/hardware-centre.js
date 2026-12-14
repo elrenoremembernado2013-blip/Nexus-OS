@@ -3,7 +3,160 @@
     { id: "cinnamon", label: "NEXUS Standard (Cinnamon)" },
     { id: "xfce", label: "NEXUS Desktop (Xfce)" },
     { id: "lite-lxqt", label: "NEXUS Lite (LXQt)" },
-    { id: "lite", label: "NEXUS Lite (Openbox)" }
+    { id: "lite", label: "NEXUS Lite (Openbox)" },
+    { id: "lite-i386", label: "NEXUS Lite 32-bit (Openbox i386)" },
+    { id: "lite-arm64", label: "NEXUS Lite ARM64 (Openbox aarch64)" }
+  ];
+
+  const EDITION_CATALOG = [
+    {
+      id: "cinnamon",
+      label: "NEXUS Standard (Cinnamon)",
+      arch: "amd64 (x86_64)",
+      minRamMib: 2048,
+      recRamMib: 4096,
+      firmware: "UEFI x64 & Legacy BIOS",
+      isoFile: "nexus-os-22.3-cinnamon-amd64.iso",
+      summary: "Full Cinnamon desktop with modern visuals and complete productivity suite."
+    },
+    {
+      id: "xfce",
+      label: "NEXUS Desktop (Xfce)",
+      arch: "amd64 (x86_64)",
+      minRamMib: 2048,
+      recRamMib: 4096,
+      firmware: "UEFI x64 & Legacy BIOS",
+      isoFile: "nexus-os-22.3-xfce-amd64.iso",
+      summary: "Fast, traditional Xfce desktop for everyday laptops and modest GPUs."
+    },
+    {
+      id: "lite-lxqt",
+      label: "NEXUS Lite (LXQt)",
+      arch: "amd64 (x86_64)",
+      minRamMib: 512,
+      recRamMib: 1024,
+      firmware: "UEFI x64 & Legacy BIOS",
+      isoFile: "nexus-os-22.3-lite-lxqt-amd64.iso",
+      summary: "Friendly lightweight Qt desktop with ZRAM swap, tuned for 1 GB+ PCs and 512 MB fallback."
+    },
+    {
+      id: "lite",
+      label: "NEXUS Lite (Openbox 64-bit)",
+      arch: "amd64 (x86_64)",
+      minRamMib: 512,
+      recRamMib: 1024,
+      firmware: "UEFI x64 & Legacy BIOS",
+      isoFile: "nexus-os-22.3-lite-amd64.iso",
+      summary: "Minimal Openbox + tint2 shell for 512–1024 MiB 64-bit systems."
+    },
+    {
+      id: "lite-i386",
+      label: "NEXUS Lite 32-bit (Openbox i386)",
+      arch: "i386 (32-bit non-PAE/PAE)",
+      minRamMib: 512,
+      recRamMib: 512,
+      firmware: "Legacy BIOS & 32-bit UEFI (BOOTIA32.EFI)",
+      isoFile: "nexus-os-12-lite-i386.iso",
+      summary: "Debian 12 32-bit Openbox edition for pure 32-bit CPUs, Atom Bay Trail 32-bit UEFI, and 512 MiB+ legacy PCs."
+    },
+    {
+      id: "lite-arm64",
+      label: "NEXUS Lite ARM64 (Openbox aarch64)",
+      arch: "arm64 (aarch64)",
+      minRamMib: 512,
+      recRamMib: 1024,
+      firmware: "ARM64 UEFI (BOOTAA64.EFI)",
+      isoFile: "nexus-os-12-lite-arm64.iso",
+      summary: "Debian 12 ARM64 Openbox edition for ARM64 UEFI PCs, Raspberry Pi 4/5 (EDK2 UEFI), Pinebook Pro, and Apple Silicon VMs."
+    }
+  ];
+
+  function recommendEditionForSpecs(specs = {}) {
+    const rawArch = String(specs.arch || "x86_64").toLowerCase();
+    const isArm64 = rawArch === "aarch64" || rawArch === "arm64";
+    const is32Bit = specs.is32Bit === true || rawArch === "i386" || rawArch === "i686" || rawArch === "x86";
+    const ramMib = Number(specs.ramMib) || 2048;
+    const firmware = String(specs.firmware || "uefi-x64").toLowerCase();
+    const softwareGpu = Boolean(specs.softwareGpu);
+
+    let recId = "cinnamon";
+    let reason = "64-bit CPU with >= 4 GiB RAM supports the full Cinnamon flagship desktop.";
+
+    if (isArm64 || firmware === "uefi-arm64") {
+      recId = "lite-arm64";
+      reason = "ARM64 (aarch64) architecture detected — requires the ARM64 kernel and BOOTAA64.EFI in NEXUS Lite ARM64.";
+    } else if (is32Bit || firmware === "uefi-ia32") {
+      recId = "lite-i386";
+      reason = firmware === "uefi-ia32"
+        ? "32-bit IA32 UEFI firmware requires BOOTIA32.EFI and the 32-bit kernel included in NEXUS Lite 32-bit."
+        : "32-bit CPU detected — requires the i386 non-PAE/PAE kernel in NEXUS Lite 32-bit (140 MiB idle RAM).";
+    } else if (ramMib < 1024) {
+      recId = "lite";
+      reason = `${ramMib} MiB RAM on 64-bit hardware fits best with Openbox + tint2 + ZRAM (512 MiB floor).`;
+    } else if (ramMib < 2048) {
+      recId = "lite-lxqt";
+      reason = `${ramMib} MiB RAM pairs well with NEXUS Lite (LXQt) + ZRAM for low overhead with full GUI conveniences.`;
+    } else if (ramMib < 3584 || softwareGpu) {
+      recId = "xfce";
+      reason = softwareGpu
+        ? `${ramMib} MiB RAM with software/basic GPU acceleration runs snappiest on NEXUS Desktop (Xfce).`
+        : `${ramMib} MiB RAM is ideal for NEXUS Desktop (Xfce) while keeping plenty of headroom for apps.`;
+    }
+
+    const recommended = EDITION_CATALOG.find(e => e.id === recId) || EDITION_CATALOG[0];
+    const alternatives = EDITION_CATALOG.filter(e => e.id !== recId).slice(0, 2);
+    return { recommended, reason, alternatives };
+  }
+
+  const COMPUTER_CLASS_MATRIX = [
+    {
+      deviceClass: "Modern Windows/Linux PCs & Laptops (x86_64, 4+ GiB RAM)",
+      status: "Working",
+      edition: "cinnamon / xfce",
+      notes: "64-bit UEFI (shim-signed Secure Boot) & Legacy BIOS. Switch Intel VMD/RST to AHCI if NVMe is hidden."
+    },
+    {
+      deviceClass: "x86 Chromebooks & Convertibles (e.g. HP x360 MADOO)",
+      status: "Limited support",
+      edition: "xfce / lite-lxqt",
+      notes: "Requires RW_LEGACY or MrChromebox UEFI; run nexus-chromebook-setup for SOF audio & 32 GB eMMC trim."
+    },
+    {
+      deviceClass: "32-bit IA32 UEFI Tablets & Mini-PCs (Bay Trail / Cherry Trail)",
+      status: "Limited support",
+      edition: "lite-lxqt / lite / lite-i386",
+      notes: "Uses BOOTIA32.EFI included in all 5 x86 ISOs; disable Secure Boot when booting lite-i386."
+    },
+    {
+      deviceClass: "Vintage 32-bit x86 PCs (Pentium M, Core Duo, Atom N270, 512 MiB+)",
+      status: "Working",
+      edition: "lite-i386",
+      notes: "Debian 12 bookworm i386 (linux-image-686) with Legacy BIOS & IA32 UEFI."
+    },
+    {
+      deviceClass: "Intel Apple Macs (2006–2017 non-T2)",
+      status: "Limited support",
+      edition: "cinnamon / xfce / lite",
+      notes: "Hold Option at boot (BOOTX64.EFI or BOOTIA32.EFI); Broadcom Wi-Fi may need post-install firmware."
+    },
+    {
+      deviceClass: "ARM64 UEFI PCs, Raspberry Pi 4/5 (EDK2 UEFI), Pinebook Pro & Apple Silicon VMs",
+      status: "Working",
+      edition: "lite-arm64",
+      notes: "Debian 12 arm64 with BOOTAA64.EFI; Apple Silicon M1–M4 supported inside UTM / Parallels / QEMU VMs."
+    },
+    {
+      deviceClass: "Bare-Metal Apple Silicon (M1–M4), ARM Chromebooks & Locked Phones/Consoles",
+      status: "Unsupported",
+      edition: "None (bootloader lock)",
+      notes: "Requires proprietary Apple 1TR/Asahi m1n1, ChromeOS Depthcharge FIT, or vendor-locked bootloaders."
+    },
+    {
+      deviceClass: "Pre-i686 / Non-SSE2 PCs (< 512 MiB RAM), PowerPC, RISC-V & SPARC",
+      status: "Unsupported",
+      edition: "None (CPU / RAM floor)",
+      notes: "Requires at least i686/SSE2 (lite-i386), x86_64, or ARM64 UEFI with >= 512 MiB RAM."
+    }
   ];
 
   const ISSUE_CATEGORIES = [
@@ -108,6 +261,19 @@
     return lines.join("\n") + "\n";
   }
 
+  function csvCell(val) {
+    const s = String(val ?? "");
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, "\"\"")}"` : s;
+  }
+
+  function formatDeviceMatrixCsv(rows = COMPUTER_CLASS_MATRIX) {
+    const header = ["device_class", "status", "recommended_edition", "notes"].join(",");
+    const body = (Array.isArray(rows) ? rows : []).map(r =>
+      [r.deviceClass, r.status, r.edition, r.notes].map(csvCell).join(",")
+    );
+    return [header, ...body].join("\n") + "\n";
+  }
+
   function buildBugReportPayload(formValues, diagData) {
     const payload = {
       schema_version: 1,
@@ -156,6 +322,7 @@
     const statusEl = root.querySelector("#hardwareStatus");
     const tabs = [...root.querySelectorAll("[data-hw-tab]")];
     let activeTab = "compatibility";
+    let deviceFilter = "all";
     let cachedInv = null;
     let cachedDiag = null;
 
@@ -168,6 +335,12 @@
       expected: "",
       actual: "",
       attachDiagnostics: true
+    };
+
+    const advisorProfile = {
+      arch: "x86_64",
+      ramMib: 2048,
+      firmware: "uefi-x64"
     };
 
     const setStatus = (msg, isError = false) => {
@@ -312,7 +485,125 @@
       exportRow.append(jsonBtn, mdBtn, refreshBtn);
       matrixCard.append(exportRow);
 
-      panel.append(specsCard, matrixCard);
+      const advisorCard = node("article", "content-card");
+      advisorCard.style.marginTop = "12px";
+      const liveArch = String(inv?.cpu?.arch || "").toLowerCase();
+      const live32 = liveArch === "i386" || liveArch === "i686";
+      const liveArm64 = liveArch === "aarch64" || liveArch === "arm64";
+      const advisorSpecs = available
+        ? {
+            arch: liveArch || "x86_64",
+            is32Bit: live32,
+            ramMib: Number(inv?.memory?.ram_total_mib) || 2048,
+            firmware: liveArm64
+              ? "uefi-arm64"
+              : (String(inv?.firmware?.mode || "").toLowerCase().includes("bios") ? "bios" : "uefi-x64"),
+            softwareGpu: String(inv?.graphics_qualification?.hardware_acceleration || "").includes("software")
+          }
+        : {
+            arch: advisorProfile.arch,
+            is32Bit: advisorProfile.arch === "i386",
+            ramMib: advisorProfile.ramMib,
+            firmware: advisorProfile.firmware,
+            softwareGpu: false
+          };
+      const advice = recommendEditionForSpecs(advisorSpecs);
+      advisorCard.append(
+        node("h3", "", "Hardware-to-Edition Advisor"),
+        node(
+          "p",
+          "settings-hint",
+          available
+            ? "Recommendation computed from live detected CPU architecture, RAM, firmware, and GPU rendering."
+            : "Browser preview simulator — choose a target machine profile below to find the right NEXUS OS ISO."
+        )
+      );
+      if (!available) {
+        const simRow = node("div", "");
+        simRow.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin:8px 0";
+        const archSel = document.createElement("select");
+        archSel.id = "hwAdvisorArch";
+        if (typeof archSel.setAttribute === "function") archSel.setAttribute("aria-label", "Target CPU architecture");
+        [["x86_64", "64-bit x86 (x86_64)"], ["i386", "32-bit x86 (i386 / i686)"], ["aarch64", "64-bit ARM (aarch64 / arm64)"]].forEach(([v, lbl]) => {
+          const o = document.createElement("option");
+          o.value = v;
+          o.textContent = lbl;
+          if (v === advisorProfile.arch) o.selected = true;
+          archSel.append(o);
+        });
+        const ramSel = document.createElement("select");
+        ramSel.id = "hwAdvisorRam";
+        if (typeof ramSel.setAttribute === "function") ramSel.setAttribute("aria-label", "Target RAM tier");
+        [[512, "512 MiB RAM"], [1024, "1024 MiB (1 GiB) RAM"], [2048, "2048 MiB (2 GiB) RAM"], [4096, "4096+ MiB (4+ GiB) RAM"]].forEach(([v, lbl]) => {
+          const o = document.createElement("option");
+          o.value = String(v);
+          o.textContent = lbl;
+          if (v === advisorProfile.ramMib) o.selected = true;
+          ramSel.append(o);
+        });
+        const fwSel = document.createElement("select");
+        fwSel.id = "hwAdvisorFw";
+        if (typeof fwSel.setAttribute === "function") fwSel.setAttribute("aria-label", "Target firmware");
+        [["uefi-x64", "UEFI x64 (64-bit)"], ["uefi-ia32", "UEFI IA32 (32-bit)"], ["uefi-arm64", "UEFI ARM64 (BOOTAA64.EFI)"], ["bios", "Legacy BIOS"]].forEach(([v, lbl]) => {
+          const o = document.createElement("option");
+          o.value = v;
+          o.textContent = lbl;
+          if (v === advisorProfile.firmware) o.selected = true;
+          fwSel.append(o);
+        });
+        const applySimBtn = node("button", "action-button secondary-button", "Update Recommendation");
+        applySimBtn.type = "button";
+        applySimBtn.dataset.hwAction = "update-advisor";
+        simRow.append(archSel, ramSel, fwSel, applySimBtn);
+        advisorCard.append(simRow);
+      }
+      const recBox = node("aside", "store-trust-note");
+      recBox.append(
+        node("strong", "", `Recommended: ${advice.recommended.label} (${advice.recommended.isoFile})`),
+        node("p", "", `${advice.reason} Architecture: ${advice.recommended.arch} · Firmware: ${advice.recommended.firmware} · Min RAM: ${advice.recommended.minRamMib} MiB.`)
+      );
+      advisorCard.append(recBox);
+
+      const classCard = node("article", "content-card");
+      classCard.style.marginTop = "12px";
+      classCard.append(
+        node("h3", "", "Computer & Device Compatibility Matrix (6 Editions)"),
+        node("p", "settings-hint", "Quick lookup across x86_64, i386, ARM64 UEFI, and devices whose vendor bootloaders remain unsupported.")
+      );
+      const filterRow = node("div", "");
+      filterRow.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin:8px 0";
+      [["all", "All Devices"], ["supported", "Supported Only"], ["unsupported", "Unsupported Only"]].forEach(([fk, fl]) => {
+        const fb = node("button", `theme-preset-btn${deviceFilter === fk ? " selected" : ""}`, fl);
+        fb.type = "button";
+        fb.dataset.hwDeviceFilter = fk;
+        filterRow.append(fb);
+      });
+      const filteredDevices = COMPUTER_CLASS_MATRIX.filter(item => {
+        if (deviceFilter === "supported") return item.status !== "Unsupported";
+        if (deviceFilter === "unsupported") return item.status === "Unsupported";
+        return true;
+      });
+      const devTable = node("div", "hw-matrix");
+      filteredDevices.forEach(row => {
+        const line = node("div", "hw-matrix-row");
+        const badge = node("span", statusClass(row.status), row.status === "Unsupported" ? "Unsupported" : row.edition);
+        const info = node("div", "hw-matrix-info");
+        info.append(node("strong", "", row.deviceClass), node("p", "settings-hint", row.notes));
+        line.append(info, badge);
+        devTable.append(line);
+      });
+      const matrixExportRow = node("div", "");
+      matrixExportRow.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-top:10px";
+      const exportMatJson = node("button", "action-button secondary-button", "Export Device Matrix (JSON)");
+      exportMatJson.type = "button";
+      exportMatJson.dataset.hwAction = "export-matrix-json";
+      const exportMatCsv = node("button", "action-button secondary-button", "Export Device Matrix (CSV)");
+      exportMatCsv.type = "button";
+      exportMatCsv.dataset.hwAction = "export-matrix-csv";
+      matrixExportRow.append(exportMatJson, exportMatCsv);
+      classCard.append(filterRow, devTable, matrixExportRow);
+
+      panel.append(specsCard, matrixCard, advisorCard, classCard);
     };
 
     const drawDiagnostics = () => {
@@ -520,12 +811,27 @@
         draw();
         return;
       }
+      const devFilt = event.target.closest("[data-hw-device-filter]");
+      if (devFilt) {
+        deviceFilter = devFilt.dataset.hwDeviceFilter;
+        draw();
+        return;
+      }
       const btn = event.target.closest("[data-hw-action]");
       if (!btn) return;
       const action = btn.dataset.hwAction;
       if (action === "refresh-hw") {
         cachedInv = null;
         draw();
+      } else if (action === "update-advisor") {
+        const aEl = root.querySelector("#hwAdvisorArch");
+        const rEl = root.querySelector("#hwAdvisorRam");
+        const fEl = root.querySelector("#hwAdvisorFw");
+        if (aEl) advisorProfile.arch = aEl.value;
+        if (rEl) advisorProfile.ramMib = Number(rEl.value) || 2048;
+        if (fEl) advisorProfile.firmware = fEl.value;
+        draw();
+        setStatus(`Updated edition recommendation for ${advisorProfile.arch} / ${advisorProfile.ramMib} MiB / ${advisorProfile.firmware}.`);
       } else if (action === "refresh-diag") {
         cachedDiag = null;
         draw();
@@ -537,6 +843,18 @@
         const md = formatCompatibilityMarkdown(ensureInventory().data);
         downloadTextFile("nexus-hardware-compatibility.md", "text/markdown", md);
         setStatus("Exported local hardware compatibility Markdown (no data uploaded).");
+      } else if (action === "export-matrix-json") {
+        const rows = COMPUTER_CLASS_MATRIX.filter(item =>
+          deviceFilter === "supported" ? item.status !== "Unsupported" : deviceFilter === "unsupported" ? item.status === "Unsupported" : true
+        );
+        downloadTextFile("nexus-device-matrix.json", "application/json", JSON.stringify({ filter: deviceFilter, editions: EDITION_CATALOG.length, devices: rows }, null, 2));
+        setStatus(`Exported ${rows.length} device matrix row(s) as JSON.`);
+      } else if (action === "export-matrix-csv") {
+        const rows = COMPUTER_CLASS_MATRIX.filter(item =>
+          deviceFilter === "supported" ? item.status !== "Unsupported" : deviceFilter === "unsupported" ? item.status === "Unsupported" : true
+        );
+        downloadTextFile("nexus-device-matrix.csv", "text/csv", formatDeviceMatrixCsv(rows));
+        setStatus(`Exported ${rows.length} device matrix row(s) as CSV.`);
       } else if (action === "export-diag-json") {
         const diag = ensureDiagnostics().data || { status: "unavailable_in_preview", privacy_audit: { auto_upload: false } };
         downloadTextFile("nexus-diagnostics-redacted.json", "application/json", JSON.stringify(diag, null, 2));
@@ -588,6 +906,10 @@
   window.NexusAppRegistry.register({ id: "hardware", name: "Hardware & Beta Centre", render, mount });
   window.NexusHardwareReportUtils = Object.freeze({
     formatCompatibilityMarkdown,
-    buildBugReportPayload
+    formatDeviceMatrixCsv,
+    buildBugReportPayload,
+    recommendEditionForSpecs,
+    EDITION_CATALOG,
+    COMPUTER_CLASS_MATRIX
   });
 })();

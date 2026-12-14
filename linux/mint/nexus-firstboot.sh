@@ -141,11 +141,17 @@ fi
 echo "NEXUS First-Boot: preset=$THEME_PRESET, profile=$PROFILE, theme=$THEME"
 
 if [[ "$SKIP_SETUP" == false ]]; then
-  if [[ -x "$CINNAMON_APPLY" && "${XDG_CURRENT_DESKTOP:-}" == *Cinnamon* ]]; then
+  xdg_low="${XDG_CURRENT_DESKTOP:-}"
+  xdg_low="${xdg_low,,}"
+  rel_ed=""
+  if [[ -r /etc/nexus-os-release ]]; then
+    rel_ed="$(awk -F= '/^NEXUS_EDITION=/{gsub(/["'"'"']/, "", $2); print tolower($2)}' /etc/nexus-os-release 2>/dev/null || true)"
+  fi
+  if [[ -x "$CINNAMON_APPLY" && ( "$xdg_low" == *cinnamon* || "$rel_ed" == "cinnamon" ) ]]; then
     cin_args=(--theme "$THEME_PRESET" --profile "$PROFILE")
     [[ "$DRY_RUN" == true ]] && cin_args+=(--dry-run)
     bash "$CINNAMON_APPLY" "${cin_args[@]}"
-  elif [[ -x "$LITE_LXQT_APPLY" && "${XDG_CURRENT_DESKTOP:-}" == *LXQt* ]]; then
+  elif [[ -x "$LITE_LXQT_APPLY" && ( "$xdg_low" == *lxqt* || "$rel_ed" == "lite-lxqt" ) ]]; then
     lite_prof="lite-1g"
     if [[ "$PROFILE" == "lightweight" ]]; then
       lite_prof="lite-512"
@@ -153,7 +159,7 @@ if [[ "$SKIP_SETUP" == false ]]; then
     lxqt_args=(--profile "$lite_prof" --theme "$THEME_PRESET" --appearance "$THEME")
     [[ "$DRY_RUN" == true ]] && lxqt_args+=(--dry-run)
     bash "$LITE_LXQT_APPLY" "${lxqt_args[@]}"
-  elif [[ -x "$LITE_OPENBOX_APPLY" && "${XDG_CURRENT_DESKTOP:-}" == *Openbox* ]]; then
+  elif [[ -x "$LITE_OPENBOX_APPLY" && ( "$xdg_low" == *openbox* || "$rel_ed" == "lite" || "$rel_ed" == "lite-i386" || "$rel_ed" == "lite-arm64" ) ]]; then
     lite_prof="lite-1g"
     if [[ "$PROFILE" == "lightweight" ]]; then
       lite_prof="lite-512"

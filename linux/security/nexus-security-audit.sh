@@ -80,7 +80,17 @@ if not repo_only:
 
     untrusted_opts = []
     repo_uris = []
-    trusted_hosts = ("ubuntu.com", "linuxmint.com", "canonical.com", "archive.ubuntu.com", "security.ubuntu.com", "packages.linuxmint.com")
+    trusted_hosts = (
+        "ubuntu.com",
+        "linuxmint.com",
+        "canonical.com",
+        "archive.ubuntu.com",
+        "security.ubuntu.com",
+        "packages.linuxmint.com",
+        "debian.org",
+        "deb.debian.org",
+        "security.debian.org",
+    )
     third_party_uris = []
     for sf in sources_files:
         try:

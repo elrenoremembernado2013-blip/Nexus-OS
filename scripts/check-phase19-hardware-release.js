@@ -223,6 +223,14 @@ async function run() {
       assert.equal(map2["CPU & Architecture"], "Unsupported");
       assert.equal(map2["Memory (RAM)"], "Unsupported");
       assert.equal(map2["Graphics (GPU)"], "Limited support");
+
+      const outArm = execFileSync("bash", ["linux/hardware/nexus-hw-inventory.sh", "--json"], {
+        env: { ...process.env, NEXUS_PROC_ROOT: mockProc2, NEXUS_SYS_ROOT: mockSys2, NEXUS_ARCH_OVERRIDE: "aarch64", NEXUS_EDITION_OVERRIDE: "lite-arm64" },
+        encoding: "utf8"
+      });
+      const invArm = JSON.parse(outArm);
+      const mapArm = Object.fromEntries(invArm.compatibility_report.map(r => [r.component, r.status]));
+      assert.equal(mapArm["CPU & Architecture"], "Working");
     }
 
     // 3. Diagnostic report privacy & export
@@ -279,6 +287,23 @@ async function run() {
       rootOff.append(...tabsOff, panelOff, statusOff);
       hwApp.mount(rootOff);
       assert.ok(collectText(panelOff).includes("Unable to test"), "Disconnected Compatibility must show Unable to test");
+      assert.ok(collectText(panelOff).includes("Computer & Device Compatibility Matrix"), "Should render 6-edition device compatibility matrix");
+
+      // Test ARM64 advisor simulation + device filter in Hardware & Beta Centre
+      rootOff.querySelector("#hwAdvisorArch").value = "aarch64";
+      rootOff.querySelector("#hwAdvisorRam").value = "1024";
+      rootOff.querySelector("#hwAdvisorFw").value = "uefi-arm64";
+      rootOff.querySelector('[data-hw-action="update-advisor"]').click();
+      assert.ok(collectText(panelOff).includes("nexus-os-12-lite-arm64.iso"), "ARM64 simulator should recommend lite-arm64 ISO");
+
+      rootOff.querySelector('[data-hw-device-filter="unsupported"]').click();
+      assert.ok(collectText(panelOff).includes("Bare-Metal Apple Silicon"), "Unsupported filter must show Apple Silicon bare-metal boundary");
+      assert.ok(!collectText(panelOff).includes("Modern Windows/Linux PCs"), "Unsupported filter must hide supported PC classes");
+      rootOff.querySelector('[data-hw-device-filter="all"]').click();
+
+      // Verify nexus-guest-test.py checks BOOTAA64.EFI for ARM64 UEFI installs
+      const guestAgentSrc = fs.readFileSync("linux/test/nexus-guest-test.py", "utf8");
+      assert.ok(guestAgentSrc.includes("BOOTAA64.EFI"), "nexus-guest-test.py must verify BOOTAA64.EFI for lite-arm64 installs");
 
       // Switch to Beta tab & export bug report locally
       tabsOff[2].click();
@@ -336,15 +361,24 @@ async function run() {
       await new Promise(r => setTimeout(r, 15));
       assert.ok(collectText(panelOk).includes("Ryzen 7"));
       assert.ok(collectText(panelOk).includes("1920x1080 @ 60.00Hz"));
+      assert.ok(collectText(panelOk).includes("Hardware-to-Edition Advisor"));
+      const rec32 = ctxOk.window.NexusHardwareReportUtils.recommendEditionForSpecs({ arch: "i386", ramMib: 512, firmware: "uefi-ia32" });
+      assert.equal(rec32.recommended.id, "lite-i386");
+      const recArm64 = ctxOk.window.NexusHardwareReportUtils.recommendEditionForSpecs({ arch: "aarch64", ramMib: 1024, firmware: "uefi-arm64" });
+      assert.equal(recArm64.recommended.id, "lite-arm64");
+      const rec64 = ctxOk.window.NexusHardwareReportUtils.recommendEditionForSpecs({ arch: "x86_64", ramMib: 4096, firmware: "uefi-x64" });
+      assert.equal(rec64.recommended.id, "cinnamon");
     }
 
-    // 5. Preflight + Recovery + Release Engineering (checksums, provenance, no fake signatures, 4 editions)
+    // 5. Preflight + Recovery + Release Engineering (checksums, provenance, no fake signatures, 6 editions)
     {
-      for (const ed of ["cinnamon", "xfce", "lite-lxqt", "lite"]) {
-        const pre = JSON.parse(execFileSync("bash", ["linux/installer/nexus-install-preflight.sh", "--edition", ed, "--json"], { encoding: "utf8" }));
-        assert.equal(pre.edition, ed);
-        assert.ok(pre.network_requirements && pre.network_requirements.offline_iso_install_supported === true);
-        assert.ok(Array.isArray(pre.installation_risks));
+      for (const ed of ["cinnamon", "xfce", "lite-lxqt", "lite", "lite-i386", "lite-arm64"]) {
+        if (ed !== "lite-i386" && ed !== "lite-arm64") {
+          const pre = JSON.parse(execFileSync("bash", ["linux/installer/nexus-install-preflight.sh", "--edition", ed, "--json"], { encoding: "utf8" }));
+          assert.equal(pre.edition, ed);
+          assert.ok(pre.network_requirements && pre.network_requirements.offline_iso_install_supported === true);
+          assert.ok(Array.isArray(pre.installation_risks));
+        }
 
         const relDry = execFileSync("bash", ["linux/build/prepare-release.sh", "--dry-run", "--stage", "beta", "--edition", ed], { encoding: "utf8" });
         assert.ok(relDry.includes("signature: unsigned"));
@@ -443,6 +477,20 @@ finally:
       vm.createContext(bridgeCtx);
       vm.runInContext(fs.readFileSync("apps/native-services.js", "utf8"), bridgeCtx);
       assert.equal(bridgeCtx.window.NexusNativeServices.status("hardware").available, true);
+    }
+
+    // 7. Device matrix CSV export & 6-edition catalog check
+    {
+      const hwCtx = { window: { NexusAppRegistry: { register() {} } }, console };
+      vm.createContext(hwCtx);
+      vm.runInContext(fs.readFileSync("apps/hardware-centre.js", "utf8"), hwCtx);
+      const utils = hwCtx.window.NexusHardwareReportUtils;
+      assert.equal(utils.EDITION_CATALOG.length, 6);
+      assert.ok(utils.COMPUTER_CLASS_MATRIX.length >= 6);
+      const csv = utils.formatDeviceMatrixCsv();
+      assert.ok(csv.startsWith("device_class,status,recommended_edition,notes\n"));
+      assert.ok(csv.includes("lite-arm64"));
+      assert.ok(csv.includes("lite-i386"));
     }
 
     console.log("PASS Phase 19 hardware compatibility, mocked envs, diagnostics privacy, beta UI, recovery, bridge HTTP, and release checksum tests");

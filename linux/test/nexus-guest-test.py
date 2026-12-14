@@ -1559,7 +1559,11 @@ def perform_install_and_stage_test_agent(edition, port_fd, port_file, sess, inst
                 raise RuntimeError(f"UEFI mode expected vfat ESP on /dev/vda1, got {vda1_fstype or 'unformatted'}")
             mount_with_retry("/dev/vda1", mnt / "boot" / "efi")
             efi_mounted_here = True
-            efi_ok = (mnt / "boot/efi/EFI/BOOT/BOOTX64.EFI").is_file() or (mnt / "boot/efi/EFI/BOOT/BOOTIA32.EFI").is_file()
+            efi_ok = (
+                (mnt / "boot/efi/EFI/BOOT/BOOTX64.EFI").is_file()
+                or (mnt / "boot/efi/EFI/BOOT/BOOTIA32.EFI").is_file()
+                or (mnt / "boot/efi/EFI/BOOT/BOOTAA64.EFI").is_file()
+            )
             efi_dir_files = sorted(str(p.relative_to(mnt / "boot/efi")) for p in (mnt / "boot/efi").rglob("*") if p.is_file())
         else:
             # Legacy BIOS: never mount bios_grub (/dev/vda1) as /boot/efi
@@ -2410,7 +2414,11 @@ def _run_agent(port_fd, port_file, edition, mode, boot_num, agent_ctx=None):
                 and not Path("/lib/live/mount/medium/live/filesystem.squashfs").exists()
                 and not Path("/cdrom/casper/filesystem.squashfs").exists()
             ),
-            "efi_boot_ok": Path("/boot/efi/EFI/BOOT/BOOTX64.EFI").is_file() or Path("/boot/efi/EFI/BOOT/BOOTIA32.EFI").is_file(),
+            "efi_boot_ok": (
+                Path("/boot/efi/EFI/BOOT/BOOTX64.EFI").is_file()
+                or Path("/boot/efi/EFI/BOOT/BOOTIA32.EFI").is_file()
+                or Path("/boot/efi/EFI/BOOT/BOOTAA64.EFI").is_file()
+            ),
             "grub_cfg_ok": Path("/boot/grub/grub.cfg").is_file(),
             "installed_meta_ok": Path("/etc/nexus-installed.json").is_file(),
             "mint_user_absent": not Path("/home/mint").exists(),

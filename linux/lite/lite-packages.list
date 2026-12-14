@@ -25,6 +25,9 @@ core:ntfs-3g
 core:os-prober
 core:cryptsetup
 core:cryptsetup-initramfs
+core:plymouth
+core:plymouth-label
+core:plymouth-themes
 
 # Minimal Openbox + tint2 desktop (no Cinnamon, no picom compositor by default)
 desktop:openbox

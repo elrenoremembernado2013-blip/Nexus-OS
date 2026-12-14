@@ -1020,7 +1020,7 @@ function bootDesktop(initialStorage = {}, extraOptions = {}) {
 {
   const desktopDir = path.join(rootDir, "linux", "branding", "applications");
   const files = fs.readdirSync(desktopDir).filter(f => f.endsWith(".desktop")).sort();
-  assert.equal(files.length, 15, "Expected 15 .desktop launcher files");
+  assert.equal(files.length, 16, "Expected 16 .desktop launcher files");
   const contents = new Map();
   for (const file of files) {
     const text = fs.readFileSync(path.join(desktopDir, file), "utf8");

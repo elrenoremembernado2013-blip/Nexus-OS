@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=NEXUS OS Silicon Pulse
+Description=NEXUS OS Lite ARM64 boot splash with octagonal SoC silicon bus core and weighted UEFI boot progress bar
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/nexus-silicon-pulse
+ScriptFile=/usr/share/plymouth/themes/nexus-silicon-pulse/nexus-silicon-pulse.script

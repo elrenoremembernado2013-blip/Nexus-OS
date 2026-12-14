@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=NEXUS OS Horizon Dawn
+Description=NEXUS OS Standard (Cinnamon) boot splash with alpine sunrise, rising squircle, and weighted boot progress bar
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/nexus-horizon-dawn
+ScriptFile=/usr/share/plymouth/themes/nexus-horizon-dawn/nexus-horizon-dawn.script

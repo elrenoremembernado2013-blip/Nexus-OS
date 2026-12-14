@@ -80,6 +80,13 @@ _bg_executor = ThreadPoolExecutor(max_workers=2)
 sec_future = _bg_executor.submit(run, ["bash", security_cli, "status"], 12.0) if Path(security_cli).is_file() else None
 gam_future = _bg_executor.submit(run, ["bash", gaming_cli, "status"], 8.0) if Path(gaming_cli).is_file() else None
 
+rel_edition = ""
+if Path("/etc/nexus-os-release").is_file():
+    rel_txt = Path("/etc/nexus-os-release").read_text(encoding="utf-8", errors="replace")
+    m = re.search(r'^NEXUS_EDITION="?([a-z0-9-]+)"?', rel_txt, re.M)
+    if m:
+        rel_edition = m.group(1)
+
 desktop = (os.environ.get("XDG_CURRENT_DESKTOP") or os.environ.get("DESKTOP_SESSION") or "").lower()
 if "cinnamon" in desktop:
     edition = "cinnamon"
@@ -87,21 +94,12 @@ elif "xfce" in desktop:
     edition = "xfce"
 elif "lxqt" in desktop:
     edition = "lite-lxqt"
+elif rel_edition in ("lite", "lite-i386", "lite-arm64"):
+    edition = rel_edition
 elif "openbox" in desktop:
     edition = "lite"
-elif Path("/etc/nexus-os-release").is_file():
-    rel_txt = Path("/etc/nexus-os-release").read_text(encoding="utf-8", errors="replace")
-    m = re.search(r'^NEXUS_EDITION="?([a-z0-9-]+)"?', rel_txt, re.M)
-    if m:
-        edition = m.group(1)
-    elif shutil.which("cinnamon-settings"):
-        edition = "cinnamon"
-    elif shutil.which("xfconf-query"):
-        edition = "xfce"
-    elif shutil.which("pcmanfm-qt"):
-        edition = "lite-lxqt"
-    else:
-        edition = "lite"
+elif rel_edition:
+    edition = rel_edition
 elif Path("/etc/nexus-os/edition").is_file():
     edition = Path("/etc/nexus-os/edition").read_text(encoding="utf-8").strip() or "lite"
 elif shutil.which("cinnamon-settings"):

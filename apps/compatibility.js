@@ -98,7 +98,7 @@
       tested: "Estimated",
       arch: ["x86_64"],
       limitations: "Relies on Windows raw USB block-device drivers unavailable in Wine.",
-      guidance: "Use Linux Mint USB Image Writer (mintstick) or BalenaEtcher AppImage.",
+      guidance: "Use NEXUS USB Flasher (nexus-usb-flash or Welcome -> Editions & USB Flash Hub), Linux Mint USB Image Writer (mintstick), or BalenaEtcher AppImage.",
     },
     {
       id: "fdroid-android",
@@ -151,6 +151,45 @@
       arch: ["arm64"],
       limitations: "Encrypted App Store FairPlay binaries and iOS UIKit cannot run legally or technically on Linux.",
       guidance: "Use the service's Web App or an open-source Linux/Android alternative.",
+    },
+    {
+      id: "bottles-win",
+      name: "Windows Apps via Bottles + DXVK",
+      source_os: "Windows",
+      format: ".exe / .msi",
+      execution: "Translated",
+      runtime: "Bottles (Flatpak · Wine + DXVK/VKD3D + VC++/DOTNET)",
+      status: "Compatible",
+      tested: "Estimated",
+      arch: ["x86_64"],
+      limitations: "Isolated Wine/Proton runners with one-click DXVK and VC++ runtimes; kernel anti-cheat remains Unsupported.",
+      guidance: "Install Bottles for modern Windows productivity software and installers.",
+    },
+    {
+      id: "dosbox-legacy",
+      name: "Classic MS-DOS & Win16 Apps (.exe / .com)",
+      source_os: "Windows / DOS",
+      format: "Legacy MZ / .com",
+      execution: "Translated",
+      runtime: "DOSBox",
+      status: "Compatible",
+      tested: "Estimated",
+      arch: ["x86_64", "i386"],
+      limitations: "16-bit DOS programs require DOSBox rather than 64-bit Wine.",
+      guidance: "Install DOSBox (`nexus-compat-cli install-runtime dosbox --confirm`).",
+    },
+    {
+      id: "java-desktop",
+      name: "Cross-Platform Java Applications (.jar)",
+      source_os: "Linux / Windows / macOS",
+      format: ".jar (JVM bytecode)",
+      execution: "Native (JVM)",
+      runtime: "OpenJDK Java Runtime",
+      status: "Compatible",
+      tested: "Estimated",
+      arch: ["x86_64", "i386", "arm64"],
+      limitations: "Requires OpenJDK Java Runtime (`default-jre`).",
+      guidance: "Install Java (`nexus-compat-cli install-runtime java --confirm`).",
     },
   ];
 
@@ -340,6 +379,42 @@
         out.guidance = "iOS .ipa apps cannot run on Linux. Use a Web App or native Linux/Android alternative.";
         return out;
       }
+      if (containsBytes(bytes, "AppxManifest.xml") || lower.endsWith(".msix") || lower.endsWith(".appx")) {
+        out.format = "Windows Store Package (.msix / .appx)";
+        out.source_os = "Windows";
+        out.target_arch = "x86 / x86_64 / arm64";
+        out.execution_kind = "Unsupported";
+        out.runtime = "Windows UWP / AppContainer";
+        out.status = "Unsupported";
+        out.confidence = "Verified unsupported Windows Store UWP/MSIX container";
+        out.guidance = "Windows Store .msix/.appx packages rely on UWP/AppContainer APIs unavailable in Wine. Use a Win32 .exe/.msi, Web App, or Linux Flatpak/APT equivalent.";
+        return out;
+      }
+      if (containsBytes(bytes, "META-INF/MANIFEST.MF") || lower.endsWith(".jar")) {
+        const javaOk = knownHost ? Boolean(linuxRt.java_installed) : false;
+        out.format = "Cross-Platform Java Archive (.jar)";
+        out.source_os = "Cross-Platform (JVM)";
+        out.target_arch = "Architecture-independent (JVM bytecode)";
+        out.execution_kind = "Native (JVM)";
+        out.runtime = "OpenJDK Java Runtime";
+        out.runtime_installed = javaOk;
+        out.status = javaOk ? "Compatible" : "Partially compatible";
+        out.guidance = javaOk ? "Launch via `java -jar` after verifying source trust." : "Install OpenJDK (`nexus-compat-cli install-runtime java --confirm`).";
+        if (knownHost && !javaOk) out.missing_dependencies.push("default-jre (java runtime)");
+        return out;
+      }
+    }
+
+    // Linux RPM package
+    if ((bytes.length >= 4 && bytes[0] === 0xed && bytes[1] === 0xab && bytes[2] === 0xee && bytes[3] === 0xdb) || lower.endsWith(".rpm")) {
+      out.format = "Red Hat / Fedora Package (.rpm)";
+      out.source_os = "Linux (Fedora / RHEL)";
+      out.target_arch = hostArch;
+      out.execution_kind = "Conversion / Flatpak alternative";
+      out.runtime = "alien (.rpm -> .deb) or Flatpak";
+      out.status = "Partially compatible";
+      out.guidance = "NEXUS OS uses .deb/APT and Flatpak natively. Prefer Flatpak/AppImage/.deb or convert carefully with `alien`.";
+      return out;
     }
 
     // Apple macOS DMG / PKG / Mach-O

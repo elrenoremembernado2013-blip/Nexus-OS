@@ -2,7 +2,7 @@
 
 ## Installer Components
 
-NEXUS OS ships two complementary installation paths plus a dedicated read-only-by-default recovery tool across all four editions (`cinnamon`, `xfce`, `lite`, `lite-lxqt`):
+NEXUS OS ships two complementary installation paths plus a dedicated read-only-by-default recovery tool across all 6 editions (`cinnamon`, `xfce`, `lite`, `lite-lxqt`, `lite-i386`, `lite-arm64`):
 
 1. **Read-Only Preflight & Live Launcher (`nexus-install-preflight.sh`, `nexus-installer-launcher.sh`, `nexus-lite-install.sh`)**:
    - `linux/installer/nexus-install-preflight.sh` performs strictly read-only checks for CPU architecture, total & available RAM, VM vs. bare-metal environment (`environment.is_virtual_machine`), active NEXUS edition (`--edition` or `/etc/nexus-os-release`), UEFI vs. BIOS firmware, Secure Boot chain (`shimx64.efi`, `grub-efi-amd64-signed`, `grub-pc`), disk sizes/types (`nvme_ssd`, `sata_or_usb_ssd`, `hdd_rotational`, `virtio_virtual_disk`), dual-boot/NTFS/ESP partition detection (`os-prober`, `ntfs-3g`), required CLI/GUI tools, network state (confirming offline squashfs installation works), and `structured_warnings` (each stating `problem`, `why_it_matters`, `can_continue`, and `recommended_action`).
@@ -18,7 +18,7 @@ NEXUS OS ships two complementary installation paths plus a dedicated read-only-b
    - **Guided LUKS2 Full-Disk Encryption** (`--luks --luks-passphrase-file FILE`, `aes-xts-plain64` 512-bit, `sha256`, `argon2id --pbkdf-memory 65536`, unencrypted `1 GiB` `/boot` + `512 MiB` ESP + encrypted root `/dev/mapper/nexus_crypt`, `/etc/crypttab`, `cryptsetup-initramfs`, and non-secret `/usr/local/share/nexus-os/luks-recovery-guide.txt`).
    - **Strict Secret & Test Hygiene:** Strips `\r\n` and rejects blank/whitespace passphrase files, never logs passphrases, and never installs `nexus-test-agent.service` or `org.nexus.test.0`.
 4. **Read-Only-by-Default Recovery Tool (`linux/installer/nexus-recovery.sh`, `/usr/local/bin/nexus-recovery`, `docs/RECOVERY_AND_BOOT.md`)**:
-   - Packaged in all 4 editions (`cinnamon`, `xfce`, `lite`, `lite-lxqt`) with `nexus-recovery.desktop`.
+   - Packaged in all 6 editions (`cinnamon`, `xfce`, `lite`, `lite-lxqt`, `lite-i386`, `lite-arm64`) with `nexus-recovery.desktop`.
    - `--diagnose` inspects firmware, Secure Boot, `/boot/efi/EFI/*`, `/etc/fstab` & `/etc/crypttab` consistency, failed systemd units, and installer logs without modifying disks (`--redacted` strips UUIDs).
    - `--guide` prints step-by-step backup-first, UEFI GRUB, `fsck -n` / `e2fsck`, LUKS2 header/slot recovery, `dpkg`/`apt` repair, and dual-boot guidance; `--fsck-dry-run` explains the read-only `fsck -n` action and requires `--confirm`.
 

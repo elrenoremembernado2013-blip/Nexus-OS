@@ -2,7 +2,7 @@
 
 ## Overview
 
-Phase 20 optimises NEXUS OS across all four editions (`cinnamon`, `xfce`, `lite-lxqt`, `lite`) while preserving security (`ufw`, `polkit`, `unattended-upgrades`, `NetworkManager`), accessibility, and visual clarity.
+Phase 20 optimises NEXUS OS across all editions (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, `lite-i386`, `lite-arm64`) while preserving security (`ufw`, `polkit`, `unattended-upgrades`, `NetworkManager`), accessibility, and visual clarity.
 
 ## Key Optimisations
 

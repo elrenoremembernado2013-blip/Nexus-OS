@@ -16,21 +16,22 @@ CHECK_ONLY=false
 CONFIRM_LAUNCH=false
 FORCE_LOW_RAM=false
 DEBUG_MODE=false
+USE_LITE_WIZARD=false
 
 usage() {
   cat <<'USAGE'
 Usage: bash linux/installer/nexus-installer-launcher.sh [OPTIONS]
 
 Validates system readiness for installing NEXUS OS via Linux Mint's Ubiquity
-installer (supporting Guided erase, Alongside existing OS, Manual partitioning,
-and optional LUKS full-disk encryption inside Ubiquity).
+installer (or `nexus-lite-wizard` on `lite-i386`, `lite-arm64`, and < 850 MiB systems).
 
 Options:
   --check           Run hardware/firmware/Ubiquity preflight and exit
-  --launch          Launch Ubiquity installer via pkexec (live Mint session only)
+  --launch          Launch installer via pkexec (live session only)
+  --lite-wizard     Use lightweight guided `nexus-lite-wizard` instead of Ubiquity
   --debug           Pass --debug to Ubiquity when launching (non-secret installer trace)
   --force-low-ram   Acknowledge low-RAM warning (< 850 MiB) and attempt GUI launch anyway
-  --dry-run         Print preflight and exact pkexec ubiquity command without running
+  --dry-run         Print preflight and exact installer command without running
   --help, -h        Show this help message
 USAGE
 }
@@ -39,6 +40,7 @@ while (($#)); do
   case "$1" in
     --check) CHECK_ONLY=true; shift ;;
     --launch) CONFIRM_LAUNCH=true; shift ;;
+    --lite-wizard) USE_LITE_WIZARD=true; shift ;;
     --debug) DEBUG_MODE=true; shift ;;
     --force-low-ram) FORCE_LOW_RAM=true; shift ;;
     --dry-run) DRY_RUN=true; shift ;;
@@ -121,8 +123,18 @@ if [[ -n "$HARD_BLOCKER" ]]; then
 fi
 
 RAM_MIB="$(printf '%s\n' "$PREFLIGHT_JSON" | python3 -c 'import json, sys; print(json.load(sys.stdin).get("hardware", {}).get("ram_total_mib") or 0)')"
+LITE_WIZARD="$SCRIPT_DIR/nexus-lite-wizard.sh"
+[[ -x "$LITE_WIZARD" ]] || LITE_WIZARD="$(command -v nexus-lite-wizard || true)"
+
+if [[ "$USE_LITE_WIZARD" == true ]] || { ! command -v ubiquity >/dev/null 2>&1 && [[ -n "$LITE_WIZARD" && -x "$LITE_WIZARD" ]] && [[ -r /etc/nexus-os-release ]]; }; then
+  exec bash "$LITE_WIZARD" --launch
+fi
+
 if (( RAM_MIB > 0 && RAM_MIB < 850 )) && [[ "$FORCE_LOW_RAM" == false ]]; then
-  low_ram_msg="Detected ${RAM_MIB} MiB RAM (below 850 MiB safe floor for graphical Ubiquity). Open a terminal and run: sudo nexus-lite-install --disk /dev/sdX --user <name> --yes-erase-disk"
+  if [[ -n "$LITE_WIZARD" && -x "$LITE_WIZARD" && -r /etc/nexus-os-release ]]; then
+    exec bash "$LITE_WIZARD" --launch
+  fi
+  low_ram_msg="Detected ${RAM_MIB} MiB RAM (below 850 MiB safe floor for graphical Ubiquity). Run 'nexus-lite-wizard --launch' or 'sudo nexus-lite-install --disk /dev/sdX --user <name> --yes-erase-disk'."
   echo "WARNING: $low_ram_msg" >&2
   echo "Or pass --force-low-ram if you explicitly want to attempt Ubiquity GTK anyway." >&2
   notify_gui_warning "NEXUS OS Low-RAM Installer Guidance" "$low_ram_msg"

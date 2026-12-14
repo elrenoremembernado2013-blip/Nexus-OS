@@ -133,7 +133,7 @@ def classify(category: str, driver: str, fallback: str = "detected") -> dict:
 
 
 arch = os.environ.get("NEXUS_ARCH_OVERRIDE") or platform.machine()
-arch_status = "supported" if arch == "x86_64" else "unsupported"
+arch_status = "supported" if arch in ("x86_64", "amd64", "i386", "i486", "i586", "i686") else "unsupported"
 
 cpu_vendor = "unavailable"
 cpu_model = "unavailable"
@@ -220,6 +220,8 @@ if secure_boot == "unavailable" and shutil.which("mokutil"):
 shim_paths = [
     p for p in (
         "/boot/efi/EFI/BOOT/BOOTX64.EFI",
+        "/boot/efi/EFI/BOOT/BOOTIA32.EFI",
+        "/boot/efi/EFI/BOOT/BOOTAA64.EFI",
         "/boot/efi/EFI/ubuntu/shimx64.efi",
         "/boot/efi/EFI/nexus/shimx64.efi",
         "/usr/lib/shim/shimx64.efi.signed",
@@ -228,7 +230,12 @@ shim_paths = [
 grub_signed_paths = [
     p for p in (
         "/boot/efi/EFI/ubuntu/grubx64.efi",
+        "/boot/efi/EFI/debian/grubx64.efi",
+        "/boot/efi/EFI/debian/grubia32.efi",
+        "/boot/efi/EFI/debian/grubaa64.efi",
         "/boot/efi/EFI/nexus/grubx64.efi",
+        "/boot/efi/EFI/nexus/grubia32.efi",
+        "/boot/efi/EFI/nexus/grubaa64.efi",
         "/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed",
     ) if safe_is_file(p)
 ]
@@ -819,9 +826,25 @@ except OSError:
 
 def build_compatibility_report():
     items = []
+    detected_edition = os.environ.get("NEXUS_EDITION_OVERRIDE", "").strip()
+    if not detected_edition and os.path.isfile("/etc/nexus-os-release"):
+        try:
+            for line in open("/etc/nexus-os-release", encoding="utf-8"):
+                if line.startswith("NEXUS_EDITION="):
+                    detected_edition = line.split("=", 1)[1].strip().strip('"')
+                    break
+        except OSError:
+            pass
     # CPU
-    if arch != "x86_64":
-        items.append({"component": "CPU & Architecture", "status": "Unsupported", "evidence": f"Architecture {arch} is not x86_64."})
+    if arch in ("i386", "i486", "i586", "i686"):
+        items.append({"component": "CPU & Architecture", "status": "Limited support", "evidence": f"32-bit x86 ({arch}): supported by NEXUS Lite 32-bit (lite-i386); 64-bit editions require x86_64."})
+    elif arch in ("aarch64", "arm64"):
+        if detected_edition == "lite-arm64":
+            items.append({"component": "CPU & Architecture", "status": "Working", "evidence": f"64-bit ARM64 ({arch}): supported natively by NEXUS Lite ARM64 (lite-arm64) on ARM64 UEFI hardware/VMs."})
+        else:
+            items.append({"component": "CPU & Architecture", "status": "Unsupported", "evidence": f"Architecture {arch} is not x86_64/i386; use NEXUS Lite ARM64 (lite-arm64) for ARM64 UEFI devices (bare-metal Apple Silicon/locked ARM Chromebooks remain unsupported)."})
+    elif arch not in ("x86_64", "amd64"):
+        items.append({"component": "CPU & Architecture", "status": "Unsupported", "evidence": f"Architecture {arch} is not supported (requires x86_64, i386 for lite-i386, or aarch64 UEFI for lite-arm64)."})
     elif cpu_model != "unavailable":
         items.append({"component": "CPU & Architecture", "status": "Working", "evidence": f"{cpu_vendor} {cpu_model} ({cpu_physical_cores or '?'} cores / {cpu_cores} threads)"})
     else:
@@ -920,6 +943,14 @@ def build_compatibility_report():
     return items
 
 
+dmi_sys_vendor = (read_text(SYS_ROOT / "class/dmi/id/sys_vendor") or "").lower()
+dmi_prod_name = (read_text(SYS_ROOT / "class/dmi/id/product_name") or "").lower()
+fw_platform_size = read_text(SYS_ROOT / "firmware/efi/fw_platform_size")
+uefi_bitness = fw_platform_size if fw_platform_size in ("32", "64") else ("64" if uefi_active else None)
+intel_vmd_detected = any(s.get("driver") == "vmd" for s in storage_controllers) or (SYS_ROOT / "bus/pci/drivers/vmd").is_dir()
+apple_intel_mac = (not is_vm) and ("apple" in dmi_sys_vendor) and arch in ("x86_64", "amd64", "i386", "i686")
+apple_t2_detected = apple_intel_mac and ((SYS_ROOT / "bus/pci/drivers/apple-bce").is_dir() or any((SYS_ROOT / "bus/pci/devices").glob("*/vendor")) and any((read_text(d / "vendor") == "0x106b" and read_text(d / "device") in ("0x1801", "0x1802")) for d in ((SYS_ROOT / "bus/pci/devices").iterdir() if (SYS_ROOT / "bus/pci/devices").is_dir() else [])))
+
 payload = {
     "schema_version": 2,
     "privacy_redacted": True,
@@ -928,6 +959,15 @@ payload = {
         "is_virtual_machine": is_vm,
         "is_qemu": is_qemu,
         "is_chromebook_board": is_chromebook,
+    },
+    "device_class_hints": {
+        "uefi_bitness": uefi_bitness,
+        "ia32_uefi_bay_trail_or_mac": uefi_bitness == "32",
+        "intel_vmd_rst_detected": intel_vmd_detected,
+        "apple_intel_mac": apple_intel_mac,
+        "apple_t2_chip_detected": apple_t2_detected,
+        "chromebook_board": is_chromebook,
+        "unsupported_non_x86": arch_status == "unsupported",
     },
     "architecture": {"arch": arch, "status": arch_status},
     "firmware": {

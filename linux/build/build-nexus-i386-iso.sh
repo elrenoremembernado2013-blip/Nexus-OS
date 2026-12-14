@@ -271,7 +271,7 @@ set timeout=5
 set default=0
 
 menuentry "Start NEXUS OS Lite 32-bit (Openbox)" {
-  linux /live/vmlinuz boot=live components console=ttyS0,115200 console=tty1
+  linux /live/vmlinuz boot=live components quiet splash console=ttyS0,115200 console=tty1
   initrd /live/initrd.img
 }
 

@@ -6,7 +6,7 @@
 
 ## 1. Quick Read-Only Diagnosis (`nexus-recovery`)
 
-NEXUS OS ships a strictly read-only-by-default diagnostic tool across all four editions (`cinnamon`, `xfce`, `lite`, `lite-lxqt`):
+NEXUS OS ships a strictly read-only-by-default diagnostic tool across all **6 editions** (`cinnamon`, `xfce`, `lite`, `lite-lxqt`, `lite-i386`, `lite-arm64`):
 
 ```bash
 nexus-recovery --diagnose
@@ -17,7 +17,7 @@ nexus-recovery --guide
 What `--diagnose` checks safely without modifying disks:
 - Live session vs. installed system mode and active NEXUS edition (`/etc/nexus-os-release`).
 - UEFI vs. Legacy BIOS firmware mode and Secure Boot state.
-- Presence of signed UEFI bootloaders (`/boot/efi/EFI/BOOT/BOOTX64.EFI`, `/boot/efi/EFI/ubuntu/{shimx64.efi,grubx64.efi,grub.cfg}`, `/boot/efi/EFI/nexus/`).
+- Presence of UEFI bootloaders across architectures (`/boot/efi/EFI/BOOT/{BOOTX64,BOOTIA32,BOOTAA64}.EFI`, `/boot/efi/EFI/ubuntu/{shimx64.efi,grubx64.efi,grub.cfg}`, `/boot/efi/EFI/debian/`, `/boot/efi/EFI/nexus/`).
 - `/etc/fstab` and `/etc/crypttab` syntax and `UUID=` consistency against `blkid`.
 - Failed systemd units (`systemctl --failed`) and installer log paths (`/var/log/nexus-install.log`, `/var/log/installer/syslog`).
 
@@ -58,12 +58,17 @@ If an installed NEXUS OS system fails to boot or drops to a `grub>` prompt:
    sudo mount /dev/sdX1 /mnt/boot/efi
    for d in dev dev/pts proc sys run; do sudo mount --bind "/$d" "/mnt/$d"; done
    ```
-4. Reinstall UEFI GRUB and refresh the signed Secure Boot chain and menu:
+4. Reinstall UEFI GRUB for your architecture and refresh the bootloader menu:
    ```bash
+   # 64-bit x86_64 (cinnamon / xfce / lite-lxqt / lite):
    sudo chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=nexus --recheck
+   # 32-bit IA32 UEFI (lite-i386 / Bay Trail):
+   # sudo chroot /mnt grub-install --target=i386-efi --efi-directory=/boot/efi --bootloader-id=nexus --recheck --no-nvram
+   # 64-bit ARM64 UEFI (lite-arm64):
+   # sudo chroot /mnt grub-install --target=arm64-efi --efi-directory=/boot/efi --bootloader-id=nexus --recheck --no-nvram
    sudo chroot /mnt update-grub
    ```
-5. Verify `/mnt/boot/efi/EFI/ubuntu/grub.cfg` and `/mnt/boot/efi/EFI/BOOT/BOOTX64.EFI` exist (Mint/Ubuntu signed `grubx64.efi` reads `/EFI/ubuntu/grub.cfg`), then cleanly unmount (`sudo umount -R /mnt`) and reboot with the live USB removed.
+5. Verify `/mnt/boot/efi/EFI/BOOT/BOOTX64.EFI` (plus `/mnt/boot/efi/EFI/ubuntu/grub.cfg` on Mint `x86_64`), `/mnt/boot/efi/EFI/BOOT/BOOTIA32.EFI` (`i386`), or `/mnt/boot/efi/EFI/BOOT/BOOTAA64.EFI` (`arm64`) exists, then cleanly unmount (`sudo umount -R /mnt`) and reboot with the live USB removed.
 
 ---
 

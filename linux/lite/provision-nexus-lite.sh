@@ -138,6 +138,9 @@ run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-install-preflight.sh" 
 run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-installer-launcher.sh" /usr/local/bin/nexus-installer-launcher
 run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-disk-install.sh" /usr/local/bin/nexus-disk-install
 run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-recovery.sh" /usr/local/bin/nexus-recovery
+run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-usb-flash.sh" /usr/local/bin/nexus-usb-flash
+run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-lite-wizard.sh" /usr/local/bin/nexus-lite-wizard
+run_cmd install -m 0755 "$REPO_ROOT/linux/hardware/nexus-chromebook-setup.sh" /usr/local/bin/nexus-chromebook-setup
 run_cmd install -m 0644 "$REPO_ROOT/docs/RECOVERY_AND_BOOT.md" /usr/local/share/nexus-os/docs/RECOVERY_AND_BOOT.md
 run_cmd install -m 0755 "$REPO_ROOT/linux/hardware/nexus-hw-inventory.sh" /usr/local/bin/nexus-hw-inventory
 run_cmd install -m 0755 "$REPO_ROOT/linux/hardware/nexus-hw-diagnostics.sh" /usr/local/bin/nexus-hw-diagnostics
@@ -193,6 +196,7 @@ run_cmd install -m 0644 "$SCRIPT_DIR/openbox/tint2rc" /etc/xdg/tint2/tint2rc
 if [[ "$DRY_RUN" == true ]]; then
   echo '[dry-run] Disable heavy XDG tray autostart bloat in /etc/skel/.config/autostart/'
   echo '[dry-run] Write /etc/skel/.config/nexus-os/lite-profile, /etc/lightdm/lightdm.conf.d/90-nexus-lite.conf, /etc/nexus-os-release'
+  bash "$REPO_ROOT/linux/branding/plymouth/install-nexus-plymouth.sh" --edition lite --dry-run
   if [[ "$SKIP_UFW" == false ]]; then
     echo '[dry-run] Configure zram swap + UFW default deny incoming'
   else
@@ -267,6 +271,9 @@ NEXUS_BASE_CODENAME="noble"
 NEXUS_DESKTOP="openbox"
 META
   chmod 0644 /etc/nexus-os-release
+  ply_flags=(--edition lite)
+  [[ "$UFW_OFFLINE" == true ]] && ply_flags+=(--no-initramfs)
+  bash "$REPO_ROOT/linux/branding/plymouth/install-nexus-plymouth.sh" "${ply_flags[@]}"
 
   if [[ -d /etc/systemd/system ]]; then
     for fw_unit in fwupd-refresh.service fwupd.service; do

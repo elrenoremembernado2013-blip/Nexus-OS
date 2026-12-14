@@ -124,7 +124,7 @@ function mountWelcome(app) {
   panel.id = "welcomePanel";
   const statusEl = makeNode("p");
   statusEl.id = "welcomeStatus";
-  const tabs = ["firstboot", "installer"].map(m => {
+  const tabs = ["firstboot", "editions", "installer"].map(m => {
     const b = makeNode("button");
     b.dataset.welcomeMode = m;
     return b;
@@ -150,6 +150,15 @@ function mountWelcome(app) {
   assert.ok(statusEl.textContent.includes("skipped"));
 
   root.dispatch("click", { target: tabs[1] });
+  const edText = collectText(panel);
+  assert.ok(edText.includes("6-Edition Hardware Recommender"));
+  assert.ok(edText.includes("NEXUS Lite 32-bit"));
+  assert.ok(edText.includes("NEXUS Lite ARM64"));
+  assert.ok(edText.includes("nexus-os-22.3-cinnamon-amd64.iso"));
+  assert.ok(edText.includes("Copy Flash Command"));
+  assert.ok(findById(panel, "welcomeExpectedSha"));
+
+  root.dispatch("click", { target: tabs[2] });
   const text = collectText(panel);
   assert.ok(text.includes("Unavailable in browser preview"));
   cleanup();
@@ -176,7 +185,7 @@ function mountWelcome(app) {
     }
   });
   const { root, panel, statusEl, tabs, cleanup } = mountWelcome(app);
-  root.dispatch("click", { target: tabs[1] });
+  root.dispatch("click", { target: tabs[2] });
   const text = collectText(panel);
   assert.ok(text.includes("/dev/vda (40G, QEMU)"));
   assert.ok(text.includes("lite-lxqt (min 1024 MiB RAM)"));
@@ -194,6 +203,60 @@ function mountWelcome(app) {
   root.dispatch("click", { target: launchBtn });
   assert.equal(launched, true);
   assert.equal(statusEl.textContent, "Launched Ubiquity installer.");
+  cleanup();
+}
+
+// 3. Editions & USB Flash Hub: USB scan renders selector + erase confirm; SHA-256 mismatch blocks flash
+{
+  let flashedArgs = null;
+  const goodSha = "a".repeat(64);
+  const badSha = "b".repeat(64);
+  const { app } = loadWelcome({
+    preflight: () => ({ arch: "aarch64", edition: "lite-arm64", firmware: "UEFI", hardware: { ram_total_mib: 1024 } }),
+    listUsb: () => ({
+      removable_devices: [{ path: "/dev/sdb", size_gib: 16, transport: "usb", model: "SanDisk" }],
+      excluded_internal_or_live: 1
+    }),
+    verifyIso: (iso, exp) => ({
+      iso,
+      sha256: goodSha,
+      checksum_status: exp && exp.toLowerCase() !== goodSha ? "mismatch" : "matched"
+    }),
+    flashUsb: args => {
+      flashedArgs = args;
+      return { ok: true, message: `Flashed ${args.path} to ${args.device}.` };
+    }
+  });
+  const { root, panel, statusEl, tabs, cleanup } = mountWelcome(app);
+  root.dispatch("click", { target: tabs[1] });
+  assert.ok(collectText(panel).includes("NEXUS Lite ARM64"), "Live aarch64 preflight should recommend lite-arm64");
+
+  const scanBtn = (function findAct(n, act) {
+    if (n?.dataset?.welcomeAction === act) return n;
+    for (const ch of n?.children || []) {
+      const f = findAct(ch, act);
+      if (f) return f;
+    }
+    return null;
+  });
+
+  root.dispatch("click", { target: scanBtn(panel, "scan-usb") });
+  assert.ok(findById(panel, "welcomeUsbDevice"), "USB scan should render #welcomeUsbDevice");
+  assert.ok(findById(panel, "welcomeUsbEraseConfirm"), "USB scan should render #welcomeUsbEraseConfirm");
+
+  findById(panel, "welcomeExpectedSha").value = badSha;
+  root.dispatch("click", { target: scanBtn(panel, "verify-iso") });
+  assert.ok(statusEl.textContent.includes("MISMATCH"), "Mismatch SHA-256 should warn immediately");
+
+  findById(panel, "welcomeUsbEraseConfirm").checked = true;
+  root.dispatch("click", { target: scanBtn(panel, "flash-usb") });
+  assert.equal(flashedArgs, null, "Must refuse flashing when SHA-256 checksum mismatched");
+
+  findById(panel, "welcomeExpectedSha").value = goodSha;
+  root.dispatch("click", { target: scanBtn(panel, "verify-iso") });
+  findById(panel, "welcomeUsbEraseConfirm").checked = true;
+  root.dispatch("click", { target: scanBtn(panel, "flash-usb") });
+  assert.deepEqual(JSON.parse(JSON.stringify(flashedArgs)), { path: "Downloads/nexus-os-22.3-cinnamon-amd64.iso", device: "/dev/sdb", sha256: goodSha, confirm: true });
   cleanup();
 }
 

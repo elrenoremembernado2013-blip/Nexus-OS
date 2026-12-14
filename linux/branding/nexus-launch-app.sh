@@ -11,6 +11,8 @@ PERF_CLI="${NEXUS_PERF_CLI:-/usr/local/bin/nexus-performance-cli}"
 COMPAT_CLI="${NEXUS_COMPAT_CLI:-/usr/local/bin/nexus-compat-cli}"
 SECURITY_CLI="${NEXUS_SECURITY_CLI:-/usr/local/bin/nexus-security-cli}"
 WALLPAPER_CLI="${NEXUS_WALLPAPER_CLI:-/usr/local/bin/nexus-wallpaper}"
+INSTALLER_CLI="${NEXUS_INSTALLER_CLI:-/usr/local/bin/nexus-installer-launcher}"
+USB_FLASH_CLI="${NEXUS_USB_FLASH_CLI:-/usr/local/bin/nexus-usb-flash}"
 
 DRY_RUN=false
 if [[ "${1:-}" == "--dry-run" ]]; then
@@ -158,6 +160,16 @@ case "${1:-}" in
     [[ -x "$COMPAT_CLI" ]] || fail "NEXUS Compatibility CLI is not installed at $COMPAT_CLI"
     run_in_terminal_wait "$COMPAT_CLI" status || fail "no supported terminal emulator is available for NEXUS Compatibility Centre"
     ;;
+  installer)
+    shift
+    [[ -x "$INSTALLER_CLI" ]] || fail "NEXUS Installer launcher is not installed at $INSTALLER_CLI"
+    launch_app "$INSTALLER_CLI" --launch
+    ;;
+  usb-flash)
+    shift
+    [[ -x "$USB_FLASH_CLI" ]] || fail "NEXUS USB Flasher is not installed at $USB_FLASH_CLI"
+    run_in_terminal_wait "$USB_FLASH_CLI" --list-usb || fail "no supported terminal emulator is available for NEXUS USB Flasher"
+    ;;
   quantum)
     shift
     local_ui="${NEXUS_OFFLINE_UI:-/usr/local/share/nexus-os/ui/index.html}"
@@ -174,7 +186,7 @@ case "${1:-}" in
     notify_missing_browser quantum
     ;;
   *)
-    printf 'Usage: %s [--dry-run] {files|browser|terminal|monitor|settings|store|firstboot|gaming|security|wallpaper|performance|compatibility|quantum}\n' "$0" >&2
+    printf 'Usage: %s [--dry-run] {files|browser|terminal|monitor|settings|store|firstboot|gaming|security|wallpaper|performance|compatibility|installer|usb-flash|quantum}\n' "$0" >&2
     exit 2
     ;;
 esac

@@ -9,7 +9,7 @@
 
 ## 1. Two-Stage Guided Hardware Test Programme (`nexus-hw-qualify`)
 
-Every NEXUS OS edition (`cinnamon`, `xfce`, `lite`, `lite-lxqt`) ships `/usr/local/bin/nexus-hw-inventory`, `/usr/local/bin/nexus-hw-diagnostics`, `/usr/local/bin/nexus-hw-qualify`, `/usr/local/bin/nexus-browser-qualify`, and `/usr/local/bin/nexus-security-audit`.
+Every NEXUS OS edition (`cinnamon`, `xfce`, `lite`, `lite-lxqt`, `lite-i386`, `lite-arm64`) ships `/usr/local/bin/nexus-hw-inventory`, `/usr/local/bin/nexus-hw-diagnostics`, `/usr/local/bin/nexus-hw-qualify`, `/usr/local/bin/nexus-browser-qualify`, `/usr/local/bin/nexus-chromebook-setup`, and `/usr/local/bin/nexus-security-audit`.
 
 ### Stage A — Read-Only Preflight (Default)
 
@@ -48,7 +48,7 @@ nexus-hw-qualify --run-test battery --confirm-test battery --export ~/nexus-hw-r
 
 ## 2. Physical-GPU Browser Qualification (`nexus-browser-qualify`)
 
-QEMU/OVMF tests run under `bochs-drm` + Mesa `llvmpipe` software rendering and **do not** measure physical GPU acceleration. On a physical machine booted into any of the four editions (`cinnamon`, `xfce`, `lite`, `lite-lxqt`), install optional `falkon` and/or `firefox` and run:
+QEMU/OVMF tests run under `bochs-drm` + Mesa `llvmpipe` software rendering and **do not** measure physical GPU acceleration. On a physical machine booted into any of the 6 editions (`cinnamon`, `xfce`, `lite`, `lite-lxqt`, `lite-i386`, `lite-arm64`), install optional `falkon` and/or `firefox` (`firefox-esr` on Debian editions) and run:
 
 ```bash
 nexus-browser-qualify --dry-run
@@ -61,7 +61,7 @@ Measured fields per browser:
 - `webgl_probe` (`webgl2`/`webgl1`, `WEBGL_debug_renderer_info`, `requestAnimationFrame` FPS).
 - `video_probe` (`H.264`, `VP9`, `VP8`, `AV1` `HTMLMediaElement.canPlayType` support + frame-loop FPS).
 - `post_close` RSS & system memory recovery.
-- **Current Physical-GPU Status:** **`NOT TESTED`** across all 4 editions until bare-metal submissions are reviewed.
+- **Current Physical-GPU Status:** **`NOT TESTED`** across all 6 editions until bare-metal submissions are reviewed.
 
 ---
 
@@ -71,7 +71,7 @@ While automated QEMU tests cover `nexus-disk-install` guided, manual partitionin
 1. Run `nexus-install-preflight --summary` in a live session (`>= 1024 MiB` RAM for GUI; use `nexus-lite-install` CLI for `512–768 MiB` Openbox Lite) and verify all structured warnings before launching `nexus-installer-launcher --launch`.
 2. Verify Ubiquity "Something else" manual partition table display, EFI selection, dual-boot `os-prober` entry detection, and interactive LUKS+LVM passphrase entry (`partman-auto-crypto`), completion, reboot, and live media removal.
 3. Verify `nexus-recovery --diagnose` and `docs/RECOVERY_AND_BOOT.md` from a live session before any repair, backing up personal files read-only first (`mount -o ro`) and never running write-mode `fsck` on mounted partitions.
-4. Verify Legacy BIOS / MBR boot behavior separately if testing non-UEFI hardware (`nexus-disk-install.sh` requires UEFI `x86_64-efi`; Legacy BIOS/MBR remains `Unsupported` in CLI path / `NOT TESTED`).
+4. Verify Legacy BIOS / MBR boot behavior separately if testing non-UEFI hardware (`nexus-disk-install.sh --boot-mode bios` uses `grub-pc-bin` / `i386-pc` and is verified in QEMU CI for `lite-lxqt` and `lite-i386`; physical bare-metal BIOS firmware remains `NOT TESTED`).
 
 ---
 

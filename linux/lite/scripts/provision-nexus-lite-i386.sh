@@ -153,6 +153,9 @@ run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-install-preflight.sh" 
 run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-installer-launcher.sh" /usr/local/bin/nexus-installer-launcher
 run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-disk-install.sh" /usr/local/bin/nexus-disk-install
 run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-recovery.sh" /usr/local/bin/nexus-recovery
+run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-usb-flash.sh" /usr/local/bin/nexus-usb-flash
+run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-lite-wizard.sh" /usr/local/bin/nexus-lite-wizard
+run_cmd install -m 0755 "$REPO_ROOT/linux/hardware/nexus-chromebook-setup.sh" /usr/local/bin/nexus-chromebook-setup
 run_cmd install -m 0644 "$REPO_ROOT/docs/RECOVERY_AND_BOOT.md" /usr/local/share/nexus-os/docs/RECOVERY_AND_BOOT.md
 run_cmd install -m 0755 "$REPO_ROOT/linux/hardware/nexus-hw-inventory.sh" /usr/local/bin/nexus-hw-inventory
 run_cmd install -m 0755 "$REPO_ROOT/linux/hardware/nexus-hw-diagnostics.sh" /usr/local/bin/nexus-hw-diagnostics
@@ -339,6 +342,18 @@ META
     chmod 0644 /etc/sysctl.d/99-nexus-lite.conf
   fi
 
+  bash "$REPO_ROOT/linux/branding/plymouth/install-nexus-plymouth.sh" --edition lite-i386 --no-initramfs
+  if command -v setupcon >/dev/null 2>&1; then
+    setupcon --save-only >/dev/null 2>&1 || true
+  fi
+  install -d -m 0755 /etc/systemd/system/console-setup.service.d
+  cat > /etc/systemd/system/console-setup.service.d/nexus-before-plymouth.conf <<'EOF'
+[Unit]
+Before=plymouth-start.service display-manager.service
+
+[Service]
+ExecCondition=/bin/sh -c '! plymouth --ping 2>/dev/null'
+EOF
   update-initramfs -u -k all
 fi
 

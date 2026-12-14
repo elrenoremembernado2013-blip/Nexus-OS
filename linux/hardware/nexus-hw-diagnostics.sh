@@ -282,7 +282,21 @@ if shutil.which("apt"):
 boot_recovery = {
     "uefi_active": Path("/sys/firmware/efi").is_dir(),
     "secure_boot_state": (inv.get("secure_boot_chain") or {}).get("secure_boot_state", "unavailable"),
-    "efi_grub_present": any(safe_is_file(p) for p in ("/boot/efi/EFI/ubuntu/grubx64.efi", "/boot/efi/EFI/nexus/grubx64.efi", "/boot/efi/EFI/BOOT/BOOTX64.EFI")),
+    "efi_grub_present": any(
+        safe_is_file(p)
+        for p in (
+            "/boot/efi/EFI/ubuntu/grubx64.efi",
+            "/boot/efi/EFI/debian/grubx64.efi",
+            "/boot/efi/EFI/debian/grubia32.efi",
+            "/boot/efi/EFI/debian/grubaa64.efi",
+            "/boot/efi/EFI/nexus/grubx64.efi",
+            "/boot/efi/EFI/nexus/grubia32.efi",
+            "/boot/efi/EFI/nexus/grubaa64.efi",
+            "/boot/efi/EFI/BOOT/BOOTX64.EFI",
+            "/boot/efi/EFI/BOOT/BOOTIA32.EFI",
+            "/boot/efi/EFI/BOOT/BOOTAA64.EFI",
+        )
+    ),
     "fstab_readable": safe_is_file("/etc/fstab"),
     "recovery_tool_available": safe_is_file("/usr/local/bin/nexus-recovery") or safe_is_file("linux/installer/nexus-recovery.sh"),
 }
@@ -317,6 +331,15 @@ report = redact_obj({
     "graphics_qualification": inv.get("graphics_qualification", {}),
     "audio_sinks": audio_sinks,
     "audio_service_errors": (inv.get("audio") or {}).get("audio_service_errors", []),
+    "chromebook_and_emmc": {
+        "is_chromebook_board": (inv.get("environment") or {}).get("is_chromebook_board", False),
+        "sof_modules": (inv.get("audio") or {}).get("sof_modules", []),
+        "sof_firmware_files_count": (inv.get("audio") or {}).get("sof_firmware_files_count", 0),
+        "emmc_devices": [d["device"] for d in inv.get("storage", []) if str(d.get("device", "")).startswith("mmcblk")],
+        "low_disk_warning": any(s.get("mount") == "/" and float(s.get("available_gib") or 99) < 4.0 for s in storage_availability),
+        "iio_sensor_proxy_present": shutil.which("monitor-sensor") is not None,
+        "onboard_osk_present": any(shutil.which(c) is not None for c in ("onboard", "florence", "squeekboard")),
+    },
     "batteries": (inv.get("power_management") or {}).get("batteries", []),
     "suspend_capabilities": inv.get("suspend_capabilities", {}),
     "secure_boot_chain": inv.get("secure_boot_chain", {}),

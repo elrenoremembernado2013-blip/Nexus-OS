@@ -264,6 +264,9 @@ run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-install-preflight.sh" 
 run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-installer-launcher.sh" "$bin_dir/nexus-installer-launcher"
 run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-disk-install.sh" "$bin_dir/nexus-disk-install"
 run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-recovery.sh" "$bin_dir/nexus-recovery"
+run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-usb-flash.sh" "$bin_dir/nexus-usb-flash"
+run_cmd install -m 0755 "$REPO_ROOT/linux/installer/nexus-lite-wizard.sh" "$bin_dir/nexus-lite-wizard"
+run_cmd install -m 0755 "$REPO_ROOT/linux/hardware/nexus-chromebook-setup.sh" "$bin_dir/nexus-chromebook-setup"
 run_cmd install -m 0644 "$REPO_ROOT/docs/RECOVERY_AND_BOOT.md" "$share_dir/docs/RECOVERY_AND_BOOT.md"
 run_cmd install -m 0755 "$REPO_ROOT/linux/hardware/nexus-hw-inventory.sh" "$bin_dir/nexus-hw-inventory"
 run_cmd install -m 0755 "$REPO_ROOT/linux/hardware/nexus-hw-diagnostics.sh" "$bin_dir/nexus-hw-diagnostics"
@@ -284,6 +287,7 @@ done
 
 if [[ "$DRY_RUN" == true ]]; then
   printf '[dry-run] Write /etc/nexus-os-release (preserving /etc/os-release) and stage edition desktop dark defaults\n'
+  bash "$REPO_ROOT/linux/branding/plymouth/install-nexus-plymouth.sh" --edition xfce --dry-run
 else
   detected_de="xfce"
   if command -v cinnamon-session >/dev/null 2>&1; then
@@ -299,6 +303,9 @@ NEXUS_GAMING_PROVISIONED="$WITH_GAMING"
 NEXUS_DEV_PROVISIONED="$WITH_DEV"
 META
   chmod 0644 /etc/nexus-os-release
+  ply_flags=(--edition "$detected_de")
+  [[ "$UFW_OFFLINE" == true ]] && ply_flags+=(--no-initramfs)
+  bash "$REPO_ROOT/linux/branding/plymouth/install-nexus-plymouth.sh" "${ply_flags[@]}"
 
   if [[ "$detected_de" == "cinnamon" ]]; then
     install -d -m 0755 /etc/dconf/profile /etc/dconf/db/local.d

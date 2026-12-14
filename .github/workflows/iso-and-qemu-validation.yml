@@ -14,6 +14,7 @@ on:
           - lite
           - lite-lxqt
           - lite-i386
+          - lite-arm64
           - cinnamon
           - xfce
         required: true
@@ -71,6 +72,46 @@ jobs:
           event_name = os.environ["EVENT_NAME"]
           selected = "all" if event_name == "push" else os.environ.get("INPUT_EDITION", "all")
           entries = [
+              {
+                  "job_slug": "lite-arm64",
+                  "edition": "lite-arm64",
+                  "base_edition": "debian-arm64",
+                  "mode": "matrix",
+                  "ram_matrix": "1024",
+                  "install_ram_matrix": "1024",
+                  "phase125_flags": "",
+                  "upload_iso": True,
+              },
+              {
+                  "job_slug": "lite-i386",
+                  "edition": "lite-i386",
+                  "base_edition": "debian-i386",
+                  "mode": "matrix",
+                  "ram_matrix": "512 1024",
+                  "install_ram_matrix": "1024",
+                  "phase125_flags": "",
+                  "upload_iso": True,
+              },
+              {
+                  "job_slug": "xfce",
+                  "edition": "xfce",
+                  "base_edition": "xfce",
+                  "mode": "matrix",
+                  "ram_matrix": "2048 4096",
+                  "install_ram_matrix": "4096",
+                  "phase125_flags": "",
+                  "upload_iso": True,
+              },
+              {
+                  "job_slug": "cinnamon",
+                  "edition": "cinnamon",
+                  "base_edition": "cinnamon",
+                  "mode": "matrix",
+                  "ram_matrix": "4096",
+                  "install_ram_matrix": "4096",
+                  "phase125_flags": "",
+                  "upload_iso": True,
+              },
               {
                   "job_slug": "lite-openbox-compare",
                   "edition": "lite",
@@ -183,36 +224,6 @@ jobs:
                   "phase125_flags": "",
                   "upload_iso": False,
               },
-              {
-                  "job_slug": "cinnamon",
-                  "edition": "cinnamon",
-                  "base_edition": "cinnamon",
-                  "mode": "matrix",
-                  "ram_matrix": "4096",
-                  "install_ram_matrix": "4096",
-                  "phase125_flags": "",
-                  "upload_iso": True,
-              },
-              {
-                  "job_slug": "xfce",
-                  "edition": "xfce",
-                  "base_edition": "xfce",
-                  "mode": "matrix",
-                  "ram_matrix": "2048 4096",
-                  "install_ram_matrix": "4096",
-                  "phase125_flags": "",
-                  "upload_iso": True,
-              },
-              {
-                  "job_slug": "lite-i386",
-                  "edition": "lite-i386",
-                  "base_edition": "debian-i386",
-                  "mode": "matrix",
-                  "ram_matrix": "512 1024",
-                  "install_ram_matrix": "1024",
-                  "phase125_flags": "",
-                  "upload_iso": True,
-              },
           ]
           if selected == "lite-pair":
               entries = [e for e in entries if e["edition"] in ("lite", "lite-lxqt") and e["mode"] == "matrix"]
@@ -246,35 +257,101 @@ jobs:
 
       - name: Install ISO remastering, cpio, and QEMU/OVMF dependencies
         run: |
+          export DEBIAN_FRONTEND=noninteractive
           apt_opts=(-o Acquire::ForceIPv4=true -o Acquire::Retries=5 -o Acquire::http::Timeout=30)
           for attempt in 1 2 3; do
-            if sudo apt-get "${apt_opts[@]}" update; then
+            if sudo -E apt-get "${apt_opts[@]}" update; then
               break
             fi
             [[ "$attempt" -lt 3 ]] || exit 100
             sleep $((attempt * 10))
           done
+          base_pkgs=(
+            bash coreutils curl gnupg xorriso squashfs-tools
+            qemu-utils shellcheck cpio gzip
+            initramfs-tools-core zstd xz-utils desktop-file-utils nodejs
+            debootstrap mtools dosfstools
+          )
+          if [ "${{ matrix.edition }}" != "lite-arm64" ]; then
+            base_pkgs+=(qemu-system-x86 ovmf)
+          fi
           for attempt in 1 2 3; do
-            if sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends \
-              bash coreutils curl gnupg xorriso squashfs-tools \
-              qemu-system-x86 qemu-utils ovmf shellcheck cpio gzip \
-              initramfs-tools-core zstd xz-utils desktop-file-utils nodejs \
-              debootstrap mtools dosfstools; then
+            if sudo -E apt-get "${apt_opts[@]}" install -y --no-install-recommends "${base_pkgs[@]}"; then
               break
             fi
             [[ "$attempt" -lt 3 ]] || exit 100
-            sudo apt-get "${apt_opts[@]}" update --fix-missing || true
+            sudo -E apt-get "${apt_opts[@]}" update --fix-missing || true
             sleep $((attempt * 10))
           done
           if [ "${{ matrix.edition }}" = "lite-i386" ]; then
-            sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends ovmf-ia32 || true
+            sudo -E apt-get "${apt_opts[@]}" install -y --no-install-recommends ovmf-ia32 || true
             ls -la /usr/share/OVMF /usr/share/edk2 2>/dev/null || true
+          elif [ "${{ matrix.edition }}" = "lite-arm64" ]; then
+            if command -v qemu-aarch64-static >/dev/null 2>&1 || command -v qemu-aarch64 >/dev/null 2>&1; then
+              qemu_user_pkg=""
+            elif [ "$(apt-cache policy qemu-user-static 2>/dev/null | awk '/Candidate:/ {print $2}')" != "" ] && \
+                 [ "$(apt-cache policy qemu-user-static 2>/dev/null | awk '/Candidate:/ {print $2}')" != "(none)" ]; then
+              qemu_user_pkg="qemu-user-static"
+            else
+              qemu_user_pkg="qemu-user-binfmt"
+            fi
+            arm64_pkgs=(qemu-system-arm qemu-efi-aarch64)
+            [ -n "$qemu_user_pkg" ] && arm64_pkgs+=("$qemu_user_pkg")
+            for pkg in "${arm64_pkgs[@]}"; do
+              installed=false
+              install_flags=(--no-install-recommends)
+              if [ "$pkg" = "qemu-system-arm" ]; then
+                install_flags=()
+              fi
+              for attempt in 1 2 3; do
+                if sudo -E apt-get "${apt_opts[@]}" install -y "${install_flags[@]}" "$pkg" >"/tmp/apt-${pkg}.log" 2>&1; then
+                  cat "/tmp/apt-${pkg}.log"
+                  installed=true
+                  break
+                fi
+                cat "/tmp/apt-${pkg}.log" >&2 || true
+                echo "Attempt ${attempt}/3 installing ${pkg} failed; repairing dpkg/apt state..." >&2
+                sudo dpkg --configure -a || true
+                sudo -E apt-get "${apt_opts[@]}" -f install -y || true
+                sudo -E apt-get "${apt_opts[@]}" update --fix-missing || true
+                sleep $((attempt * 10))
+              done
+              if [ "$installed" != true ]; then
+                err_tail="$(tail -n 15 "/tmp/apt-${pkg}.log" 2>/dev/null | tr '\n' ' ' | sed 's/  */ /g')"
+                pol_out="$(apt-cache policy "$pkg" 2>&1 | tr '\n' ' ' | sed 's/  */ /g')"
+                echo "::error title=apt-get ${pkg} failed::${err_tail} | policy: ${pol_out}"
+                dpkg -l '*qemu*' '*binfmt*' || true
+                exit 100
+              fi
+            done
+            sudo -E apt-get "${apt_opts[@]}" install -y --no-install-recommends qemu-user-binfmt || \
+              sudo -E apt-get "${apt_opts[@]}" install -y --no-install-recommends binfmt-support || true
+            sudo systemctl restart systemd-binfmt 2>/dev/null || true
+            if [ ! -x /usr/bin/qemu-aarch64-static ] && [ -x /usr/bin/qemu-aarch64 ]; then
+              sudo ln -sf /usr/bin/qemu-aarch64 /usr/bin/qemu-aarch64-static
+            fi
+            ls -la /usr/bin/qemu-aarch64* || true
+            cat /proc/sys/fs/binfmt_misc/qemu-aarch64 2>/dev/null || true
+            command -v qemu-aarch64-static || command -v qemu-aarch64
+            command -v qemu-system-aarch64
+            ls -la /usr/share/AAVMF /usr/share/qemu-efi-aarch64 2>/dev/null || true
+            if ! qemu-system-aarch64 \
+              -machine virt,accel=tcg -cpu cortex-a57 -smp 2 -m 1024 \
+              -device virtio-gpu-pci -device qemu-xhci -device usb-kbd -device usb-tablet \
+              -device virtio-scsi-pci,id=scsi0 -device virtio-serial-pci \
+              -display none -S -qmp unix:/tmp/arm64-smoke.sock,server,nowait -daemonize >/tmp/arm64-smoke.log 2>&1; then
+              smoke_err="$(cat /tmp/arm64-smoke.log 2>/dev/null | tr '\n' ' ' | sed 's/  */ /g')"
+              echo "::error title=qemu-system-aarch64 smoke failed::${smoke_err}"
+              exit 100
+            fi
+            python3 -c 'import socket; s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.settimeout(5); s.connect("/tmp/arm64-smoke.sock"); s.recv(4096); s.sendall(b"{\"execute\":\"qmp_capabilities\"}\n"); s.recv(4096); s.sendall(b"{\"execute\":\"quit\"}\n"); s.close()' || true
+            rm -f /tmp/arm64-smoke.sock /tmp/arm64-smoke.log
           fi
 
       - name: Validate scripts, package manifests, hardware inventory, and security audit
         run: |
           shellcheck scripts/download-linux-mint.sh scripts/launch-qemu.sh scripts/check-foundation.sh scripts/check-prototype.sh scripts/check-native-launchers.sh \
-            linux/mint/*.sh linux/branding/*.sh linux/installer/*.sh linux/build/*.sh linux/cinnamon/*.sh \
+            linux/mint/*.sh linux/branding/*.sh linux/branding/plymouth/*.sh linux/installer/*.sh linux/build/*.sh linux/cinnamon/*.sh \
             linux/lite/*.sh linux/lite/scripts/*.sh linux/hardware/*.sh linux/security/*.sh linux/test/*.sh
           bash scripts/check-native-launchers.sh
           bash linux/build/validate-packages.sh linux/config/mint-packages.list
@@ -283,6 +360,7 @@ jobs:
           bash linux/build/validate-packages.sh linux/lite/manifests/lite-openbox-packages.list
           bash linux/build/validate-packages.sh linux/lite/manifests/lite-lxqt-packages.list
           bash linux/build/validate-packages.sh linux/lite/manifests/lite-i386-packages.list
+          bash linux/build/validate-packages.sh linux/lite/manifests/lite-arm64-packages.list
           bash linux/hardware/nexus-hw-inventory.sh --json >/dev/null
           bash linux/hardware/nexus-hw-diagnostics.sh --json >/dev/null
           bash linux/hardware/nexus-hw-diagnostics.sh --contribute-template >/dev/null
@@ -294,7 +372,7 @@ jobs:
           node scripts/check-phase23-validation.js
 
       - name: Download and GPG-verify Linux Mint 22.3 base ISO (${{ matrix.base_edition }})
-        if: matrix.base_edition != 'debian-i386'
+        if: matrix.base_edition != 'debian-i386' && matrix.base_edition != 'debian-arm64'
         run: |
           for attempt in 1 2 3; do
             if bash scripts/download-linux-mint.sh --edition "${{ matrix.base_edition }}"; then
@@ -312,6 +390,9 @@ jobs:
           if [ "${{ matrix.edition }}" = "lite-i386" ]; then
             out_iso="build/iso/out/nexus-os-12-lite-i386.iso"
             build_cmd="sudo bash linux/build/build-nexus-i386-iso.sh"
+          elif [ "${{ matrix.edition }}" = "lite-arm64" ]; then
+            out_iso="build/iso/out/nexus-os-12-lite-arm64.iso"
+            build_cmd="sudo bash linux/build/build-nexus-arm64-iso.sh"
           elif [ "${{ matrix.edition }}" = "lite" ]; then
             out_iso="build/iso/out/nexus-os-22.3-${{ matrix.edition }}-amd64.iso"
             build_cmd="sudo bash linux/lite/build-nexus-lite-iso.sh"
@@ -370,6 +451,12 @@ jobs:
           boot_sec="${{ github.event.inputs.boot_seconds || '45' }}"
           primary_idle="${{ github.event.inputs.primary_idle || '300' }}"
           extra_qemu_flags="${{ matrix.extra_qemu_flags || '' }}"
+          rel_flag="--reliability"
+          if [ "${{ matrix.edition }}" = "lite-arm64" ]; then
+            boot_sec="${{ github.event.inputs.boot_seconds || '75' }}"
+            primary_idle="${{ github.event.inputs.primary_idle || '120' }}"
+            rel_flag=""
+          fi
           set +e
           # shellcheck disable=SC2086
           bash linux/test/run-qemu-validation.sh \
@@ -381,7 +468,7 @@ jobs:
             --primary-idle "$primary_idle" \
             --graphical \
             --install-test \
-            --reliability \
+            $rel_flag \
             $extra_qemu_flags > /tmp/qemu-runner.log 2>&1
           rc=$?
           set -e

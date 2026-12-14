@@ -4,14 +4,19 @@ NEXUS OS supports four application ecosystems transparently without claiming uni
 
 ## 1. Supported Ecosystems
 
-### Linux (`Native`)
+### Linux (`Native` & JVM)
 - **APT / `.deb`**: Primary signed system package ecosystem (`nexus-store-cli.sh`, `pkexec apt-get`, `dpkg-deb`).
-- **Flatpak**: Sandboxed desktop applications via Flathub with inspectable portal permissions (`Settings -> Privacy & Security`).
+- **Flatpak + Flathub**: Sandboxed desktop applications via Flathub (`nexus-compat-cli install-runtime flathub --confirm`) with inspectable portal permissions (`Settings -> Privacy & Security`).
 - **AppImage**: Portable ELF + SquashFS bundles requiring matching CPU architecture, user execute permission (`+x` set only by the user after verification), and FUSE2 (`libfuse2t64` / `libfuse2`).
+- **Cross-Platform Java (`.jar`)**: Inspected read-only via ZIP manifest and launched via optional OpenJDK (`nexus-compat-cli install-runtime java --confirm`).
+- **Fedora/RHEL `.rpm`**: Inspected statically and guided toward native `.deb`/Flatpak/AppImage downloads (or careful `alien` conversion).
 
-### Windows (`Translated` — Optional)
-- **Wine**: Runs compatible `.exe` (PE32/PE32+) and `.msi` applications inside isolated user prefixes (`~/.local/share/nexus-os/wine-prefixes/<name>`). 32-bit Windows binaries on `x86_64` hosts require `i386` multiarch and `wine32`.
+### Windows & DOS (`Translated` — Optional / Preinstalled on Full Editions)
+- **Wine + `wine32:i386` + `winetricks`**: Full editions (`cinnamon` and `xfce`) configure `i386` multiarch and `wine` + `winetricks` so both 64-bit and 32-bit `.exe`/`.msi` apps run inside isolated user prefixes (`~/.local/share/nexus-os/wine-prefixes/<name>`).
+- **Bottles (Flatpak · DXVK/VKD3D)**: Optional one-click prefix & dependency manager (`nexus-compat-cli install-runtime bottles --confirm`) for modern Windows productivity software and installers needing VC++/`.NET`/DXVK.
 - **Proton (Steam Play)**: Runs compatible Windows games via Steam/Lutris/Heroic with Vulkan/DXVK. Games relying on kernel-level anti-cheat (e.g. Vanguard, Ricochet, Faceit) or Windows kernel drivers remain **Unsupported**.
+- **DOSBox (MS-DOS / Win16)**: Optional runtime (`nexus-compat-cli install-runtime dosbox --confirm`) for legacy 16-bit MZ `.exe`/`.com` programs.
+- **Windows Store (`.msix` / `.appx`)**: Inspected read-only and reported honestly as **Unsupported** (UWP/AppContainer APIs are not supported by Wine).
 
 ### Android (`Containerised` — Optional)
 - **Waydroid**: Optional LXC Android container requiring Linux kernel `binder_linux` support and a Wayland compositor (or nested `weston`/`cage` on X11 Cinnamon/Xfce/Openbox/LXQt).
@@ -27,4 +32,4 @@ NEXUS OS supports four application ecosystems transparently without claiming uni
 - **Read-only inspection**: `nexus-compat-cli.sh inspect` and `NexusCompatibilityClassifier.classifyBuffer()` read only magic bytes/headers and **never execute** downloaded `.exe`, `.msi`, `.AppImage`, or `.apk` files.
 - **Explicit user confirmation**: Launching external binaries (`nexus-compat-cli launch`) and installing optional runtimes (`nexus-compat-cli install-runtime`) require explicit confirmation and PolicyKit (`pkexec`) authentication where privileged.
 - **Preserved Linux security**: UFW firewall, APT GPG signature verification, PolicyKit, and Flatpak sandboxes are never weakened for compatibility.
-- **4-Edition Parity**: Cinnamon, Xfce, Lite LXQt, and Lite Openbox all ship `nexus-compat-cli` and `nexus-compatibility.desktop`, while Wine, Proton, and Waydroid remain strictly optional and excluded from Lite package manifests.
+- **6-Edition Parity**: Cinnamon, Xfce, Lite LXQt, Lite Openbox (`x86_64`), Lite 32-bit (`lite-i386`), and Lite ARM64 (`lite-arm64`) all ship `nexus-compat-cli` and `nexus-compatibility.desktop`, while Wine, Bottles, Proton, and Waydroid remain strictly optional and excluded from Lite package manifests (with Wine/x86 Windows translation restricted to x86 architectures unless user-installed binary translation is configured on ARM64).

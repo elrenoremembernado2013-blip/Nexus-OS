@@ -33,7 +33,7 @@ Runs UEFI/OVMF and Legacy BIOS ISO boot checks, graphical live tests, disposable
 and post-install multi-reboot validation without the live ISO.
 
 Options:
-  --edition NAME            lite | lite-lxqt | lite-i386 | cinnamon | xfce (default: lite)
+  --edition NAME            lite | lite-lxqt | lite-i386 | lite-arm64 | cinnamon | xfce (default: lite)
   --iso PATH                Override ISO file path
   --ram-matrix LIST         Space-separated MiB list (default: "512 768 1024 2048 4096")
   --install-ram-matrix LIST Optional subset of MiB tiers to install + 3-reboot test
@@ -81,6 +81,7 @@ if [[ -z "$ISO_PATH" ]]; then
     lite) ISO_PATH="$OUT_DIR/nexus-os-22.3-lite-amd64.iso" ;;
     lite-lxqt) ISO_PATH="$OUT_DIR/nexus-os-22.3-lite-lxqt-amd64.iso" ;;
     lite-i386) ISO_PATH="$OUT_DIR/nexus-os-12-lite-i386.iso" ;;
+    lite-arm64) ISO_PATH="$OUT_DIR/nexus-os-12-lite-arm64.iso" ;;
     cinnamon|standard) ISO_PATH="$OUT_DIR/nexus-os-22.3-cinnamon-amd64.iso" ;;
     xfce) ISO_PATH="$OUT_DIR/nexus-os-22.3-xfce-amd64.iso" ;;
     *) printf 'Unsupported --edition: %s\n' "$EDITION" >&2; exit 2 ;;
@@ -96,6 +97,12 @@ if [[ "$EDITION" == "lite-i386" ]]; then
   QEMU_MACHINE="pc"
   QEMU_CPU="max"
   BOOT_APPEND="boot=live components console=ttyS0,115200 console=tty1 rcutree.rcu_cpu_stall_timeout=60"
+elif [[ "$EDITION" == "lite-arm64" ]]; then
+  QEMU_BIN="qemu-system-aarch64"
+  QEMU_MACHINE="virt"
+  QEMU_CPU="cortex-a57"
+  BIOS_CHECK="never"
+  BOOT_APPEND="boot=live components console=ttyAMA0,115200 console=tty0 rcutree.rcu_cpu_stall_timeout=60"
 fi
 
 if [[ "$DRY_RUN" == true ]]; then
@@ -153,6 +160,25 @@ if [[ "$EDITION" == "lite-i386" ]]; then
   else
     printf 'Using IA32 OVMF firmware: code=%s vars=%s\n' "$OVMF_CODE" "$OVMF_VARS" >&2
   fi
+elif [[ "$EDITION" == "lite-arm64" ]]; then
+  for code in \
+    /usr/share/AAVMF/AAVMF_CODE.fd \
+    /usr/share/AAVMF/AAVMF_CODE.ms.fd \
+    /usr/share/edk2/aarch64/QEMU_EFI-pflash.raw; do
+    [[ -r "$code" ]] || continue
+    for vars in \
+      "${code/CODE.ms.fd/VARS.ms.fd}" \
+      "${code/CODE/VARS}" \
+      "${code/QEMU_EFI-pflash.raw/vars-template-pflash.raw}"; do
+      if [[ -r "$vars" ]]; then
+        OVMF_CODE="$code"
+        OVMF_VARS="$vars"
+        break 2
+      fi
+    done
+  done
+  [[ -n "$OVMF_CODE" ]] || { echo 'Missing ARM64 AAVMF firmware (install qemu-efi-aarch64 package).' >&2; exit 1; }
+  printf 'Using ARM64 AAVMF firmware: code=%s vars=%s\n' "$OVMF_CODE" "$OVMF_VARS" >&2
 else
   for code in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/x64/OVMF_CODE.fd; do
     [[ -r "$code" ]] || continue
@@ -271,7 +297,7 @@ fi
 
 is_primary_tier() {
   local ed="$1" rm="$2"
-  [[ ( "$ed" == "lite" || "$ed" == "lite-lxqt" || "$ed" == "lite-i386" ) && "$rm" == "1024" ]] && return 0
+  [[ ( "$ed" == "lite" || "$ed" == "lite-lxqt" || "$ed" == "lite-i386" || "$ed" == "lite-arm64" ) && "$rm" == "1024" ]] && return 0
   [[ "$ed" == "cinnamon" && "$rm" == "4096" ]] && return 0
   [[ "$ed" == "xfce" && "$rm" == "4096" ]] && return 0
   return 1
@@ -292,16 +318,22 @@ should_install_ram() {
 }
 
 run_live_cmd_json() {
-  python3 - "$QEMU_BIN" "$QEMU_MACHINE" "$QEMU_CPU" "$ACCEL" "$QEMU_SMP" "$1" "$2" "$ISO_PATH" "$test_vmlinuz" "$test_initrd" "$BOOT_APPEND" "$3" "$4" "$5" "$6" <<'PY'
+  python3 - "$QEMU_BIN" "$QEMU_MACHINE" "$QEMU_CPU" "$ACCEL" "$QEMU_SMP" "$1" "$2" "$ISO_PATH" "$test_vmlinuz" "$test_initrd" "$BOOT_APPEND" "$3" "$4" "$5" "$6" "$EDITION" <<'PY'
 import json, sys
-qbin, qmach, qcpu, accel, smp, ram, disk, iso, vml, initrd, append_str, slog, qmp, vs, vga = sys.argv[1:]
-print(json.dumps([
+qbin, qmach, qcpu, accel, smp, ram, disk, iso, vml, initrd, append_str, slog, qmp, vs, vga, edition = sys.argv[1:]
+cmd = [
     qbin,
     "-machine", f"{qmach},accel={accel}",
     "-cpu", qcpu, "-smp", smp, "-m", ram,
     "-drive", f"file={disk},if=virtio,format=qcow2,cache=unsafe",
     "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0",
-    "-vga", vga, "-display", "none",
+]
+if edition == "lite-arm64":
+    cmd.extend(["-device", "virtio-gpu-pci", "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet"])
+else:
+    cmd.extend(["-vga", vga])
+cmd.extend([
+    "-display", "none",
     "-serial", f"file:{slog}",
     "-qmp", f"unix:{qmp},server,nowait",
     "-device", "virtio-serial-pci",
@@ -309,16 +341,20 @@ print(json.dumps([
     "-device", "virtserialport,chardev=nexus_ch,name=org.nexus.test.0",
     "-kernel", vml, "-initrd", initrd,
     "-append", append_str,
-    "-cdrom", iso,
-]))
+])
+if edition == "lite-arm64":
+    cmd.extend(["-device", "virtio-scsi-pci,id=scsi0", "-drive", f"file={iso},if=none,id=cd0,readonly=on", "-device", "scsi-cd,drive=cd0"])
+else:
+    cmd.extend(["-cdrom", iso])
+print(json.dumps(cmd))
 PY
 }
 
 run_installed_cmd_json() {
-  python3 - "$QEMU_BIN" "$QEMU_MACHINE" "$QEMU_CPU" "$ACCEL" "$QEMU_SMP" "$1" "$2" "$OVMF_CODE" "$3" "$4" "$5" "$6" "$7" <<'PY'
+  python3 - "$QEMU_BIN" "$QEMU_MACHINE" "$QEMU_CPU" "$ACCEL" "$QEMU_SMP" "$1" "$2" "$OVMF_CODE" "$3" "$4" "$5" "$6" "$7" "$EDITION" <<'PY'
 import json, sys
-qbin, qmach, qcpu, accel, smp, ram, disk, ovmf_code, ovmf_vars, slog, qmp, vs, vga = sys.argv[1:]
-print(json.dumps([
+qbin, qmach, qcpu, accel, smp, ram, disk, ovmf_code, ovmf_vars, slog, qmp, vs, vga, edition = sys.argv[1:]
+cmd = [
     qbin,
     "-machine", f"{qmach},accel={accel}",
     "-cpu", qcpu, "-smp", smp, "-m", ram,
@@ -326,14 +362,21 @@ print(json.dumps([
     "-drive", f"if=pflash,format=raw,unit=1,file={ovmf_vars}",
     "-drive", f"file={disk},if=virtio,format=qcow2,cache=unsafe",
     "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0",
-    "-vga", vga, "-display", "none",
+]
+if edition == "lite-arm64":
+    cmd.extend(["-device", "virtio-gpu-pci", "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet"])
+else:
+    cmd.extend(["-vga", vga])
+cmd.extend([
+    "-display", "none",
     "-serial", f"file:{slog}",
     "-qmp", f"unix:{qmp},server,nowait",
     "-device", "virtio-serial-pci",
     "-chardev", f"socket,path={vs},server=on,wait=off,id=nexus_ch",
     "-device", "virtserialport,chardev=nexus_ch,name=org.nexus.test.0",
     "-boot", "order=c",
-]))
+])
+print(json.dumps(cmd))
 PY
 }
 
@@ -364,9 +407,11 @@ for ram_mb in $RAM_LIST; do
   disk="$run_dir/disposable.qcow2"
   vars_copy="$run_dir/OVMF_VARS.fd"
   serial_log="$run_dir/serial.log"
+  uefi_stderr_log="$run_dir/uefi-qemu.stderr"
   qmp_sock="$run_dir/qmp.sock"
   screendump_ppm="$run_dir/uefi_boot.ppm"
   screendump_png="$run_dir/uefi_boot.png"
+  rm -f -- "$uefi_stderr_log" "$serial_log" "$qmp_sock" "$screendump_ppm" "$screendump_png"
   qemu-img create -f qcow2 "$disk" 20G >/dev/null
   # Stage 1: UEFI/OVMF direct ISO boot check (skipped only if no OVMF firmware for 32-bit IA32)
   uefi_tested=false
@@ -374,15 +419,27 @@ for ram_mb in $RAM_LIST; do
   if [[ -n "$OVMF_CODE" ]]; then
     uefi_tested=true
     cp -f -- "$OVMF_VARS" "$vars_copy"
-    "$QEMU_BIN" \
-      -machine "${QEMU_MACHINE},accel=${ACCEL}" -cpu "$QEMU_CPU" -smp 2 -m "$ram_mb" \
-      -drive "if=pflash,format=raw,unit=0,readonly=on,file=${OVMF_CODE}" \
-      -drive "if=pflash,format=raw,unit=1,file=${vars_copy}" \
-      -drive "file=${disk},if=virtio,format=qcow2" \
-      -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
-      -vga "$VGA_MODE" -display none -serial "file:${serial_log}" \
-      -qmp "unix:${qmp_sock},server,nowait" \
-      -cdrom "$ISO_PATH" -boot order=d >/dev/null 2>&1 &
+    chmod 0644 "$vars_copy"
+    uefi_iso_args=(
+      -machine "${QEMU_MACHINE},accel=${ACCEL}" -cpu "$QEMU_CPU" -smp 2 -m "$ram_mb"
+      -drive "if=pflash,format=raw,unit=0,readonly=on,file=${OVMF_CODE}"
+      -drive "if=pflash,format=raw,unit=1,file=${vars_copy}"
+      -drive "file=${disk},if=virtio,format=qcow2"
+      -netdev "user,id=n0" -device "virtio-net-pci,netdev=n0"
+      -display none -serial "file:${serial_log}"
+      -qmp "unix:${qmp_sock},server,nowait"
+    )
+    if [[ "$EDITION" == "lite-arm64" ]]; then
+      uefi_iso_args+=(
+        -device virtio-gpu-pci -device qemu-xhci -device usb-kbd -device usb-tablet
+        -device "virtio-scsi-pci,id=scsi0"
+        -drive "file=${ISO_PATH},if=none,id=cd0,readonly=on"
+        -device "scsi-cd,drive=cd0,bootindex=1"
+      )
+    else
+      uefi_iso_args+=(-vga "$VGA_MODE" -cdrom "$ISO_PATH" -boot "order=d")
+    fi
+    "$QEMU_BIN" "${uefi_iso_args[@]}" >"$uefi_stderr_log" 2>&1 &
     qemu_pid=$!
     sleep "$BOOT_SECONDS"
 
@@ -456,7 +513,9 @@ cnt = sum(1 for i in range(0, len(rgb) - 2, 30) if rgb[i] > 8 or rgb[i+1] > 8 or
 print("1" if cnt > 0 else "0")
 PY
 )"
-        if [[ "$bios_non_black" == "1" ]] || (( bios_wait_extra >= 60 )) || ! kill -0 "$bios_pid" 2>/dev/null; then
+        bios_wait_limit=60
+        [[ "$ACCEL" == "tcg" ]] && bios_wait_limit=150
+        if [[ "$bios_non_black" == "1" ]] || (( bios_wait_extra >= bios_wait_limit )) || ! kill -0 "$bios_pid" 2>/dev/null; then
           break
         fi
         sleep 5
@@ -477,9 +536,9 @@ PY
 
   # Determine idle & repeat counts
   idle_sec="$IDLE_SECONDS"
-  if [[ ( "$EDITION" == "lite" || "$EDITION" == "lite-lxqt" || "$EDITION" == "lite-i386" ) && ( "$ram_mb" == "512" || "$ram_mb" == "1024" ) ]]; then
+  if [[ ( "$EDITION" == "lite" || "$EDITION" == "lite-lxqt" || "$EDITION" == "lite-i386" || "$EDITION" == "lite-arm64" ) && ( "$ram_mb" == "512" || "$ram_mb" == "1024" ) ]]; then
     idle_sec="$PRIMARY_IDLE_SECONDS"
-  elif [[ "$EDITION" != "lite" && "$EDITION" != "lite-lxqt" && "$EDITION" != "lite-i386" && "$ram_mb" == "4096" ]]; then
+  elif [[ "$EDITION" != "lite" && "$EDITION" != "lite-lxqt" && "$EDITION" != "lite-i386" && "$EDITION" != "lite-arm64" && "$ram_mb" == "4096" ]]; then
     idle_sec="$PRIMARY_IDLE_SECONDS"
   fi
   live_repeats=1
@@ -487,11 +546,11 @@ PY
   if [[ "$RELIABILITY" == true ]] && is_primary_tier "$EDITION" "$ram_mb"; then
     live_repeats=3
     install_repeats=2
-  elif [[ "$RELIABILITY" == true && ( "$EDITION" == "lite" || "$EDITION" == "lite-lxqt" || "$EDITION" == "lite-i386" ) && "$ram_mb" == "512" ]]; then
+  elif [[ "$RELIABILITY" == true && ( "$EDITION" == "lite" || "$EDITION" == "lite-lxqt" || "$EDITION" == "lite-i386" || "$EDITION" == "lite-arm64" ) && "$ram_mb" == "512" ]]; then
     live_repeats=3
     install_repeats=2
   fi
-  if [[ ( "$EDITION" == "lite" || "$EDITION" == "lite-lxqt" || "$EDITION" == "lite-i386" ) && "$ram_mb" == "1024" ]]; then
+  if [[ ( "$EDITION" == "lite" || "$EDITION" == "lite-lxqt" || "$EDITION" == "lite-i386" || "$EDITION" == "lite-arm64" ) && "$ram_mb" == "1024" ]]; then
     install_repeats=1
   fi
   do_install_tier=false
@@ -743,7 +802,7 @@ except Exception: print("0")' "$inst_cold_json")"
     rm -f -- "$bios_disk"
   fi
 
-  python3 - "$SUMMARY" "$ram_mb" "$uefi_alive" "$serial_log" "$screendump_ppm" "$screendump_png" "$live_runs_dir" "$inst_warm_json" "$inst_cold_json" "$cinn_virtio_json" "$SCRIPT_DIR" "$bios_tested" "$bios_alive" "$bios_serial_log" "$bios_ppm" "$bios_png" "$bios_inst_live_json" "$bios_inst_boot_json" "$uefi_tested" "$bios_stderr_log" <<'PY'
+  python3 - "$SUMMARY" "$ram_mb" "$uefi_alive" "$serial_log" "$screendump_ppm" "$screendump_png" "$live_runs_dir" "$inst_warm_json" "$inst_cold_json" "$cinn_virtio_json" "$SCRIPT_DIR" "$bios_tested" "$bios_alive" "$bios_serial_log" "$bios_ppm" "$bios_png" "$bios_inst_live_json" "$bios_inst_boot_json" "$uefi_tested" "$bios_stderr_log" "$uefi_stderr_log" <<'PY'
 import importlib.util, json, sys
 from pathlib import Path
 
@@ -768,6 +827,7 @@ bios_inst_live_json = Path(sys.argv[17])
 bios_inst_boot_json = Path(sys.argv[18])
 uefi_tested = sys.argv[19] == "true"
 bios_stderr_log = Path(sys.argv[20])
+uefi_stderr_log = Path(sys.argv[21])
 
 def load_json(p):
     if p.is_file() and p.read_text(encoding="utf-8").strip():
@@ -824,6 +884,7 @@ for rep_file in sorted(live_runs_dir.glob("rep-*/live-result.json")):
         "failure_category": ld.get("failure_category"),
         "vm_exited_cleanly": ld.get("vm_exited_cleanly"),
         "serial_tail": ld.get("serial_tail"),
+        "qemu_stderr_tail": ld.get("qemu_stderr_tail"),
     })
 
 installed_boots = []
@@ -934,6 +995,15 @@ def diag_for(src_path, expected_boots=1):
         "serial_tail": stail,
     }
 
+uefi_boot_diag = None
+if uefi_tested and not (uefi_alive and (uefi_shot.get("non_black_pct", 0) > 0)):
+    uefi_boot_diag = {
+        "uefi_alive": uefi_alive,
+        "uefi_shot_pct": uefi_shot.get("non_black_pct"),
+        "uefi_serial_tail": [ln for ln in serial_log.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()][-15:] if serial_log.is_file() else [],
+        "uefi_stderr_tail": [ln for ln in uefi_stderr_log.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()][-10:] if uefi_stderr_log.is_file() else [],
+    }
+
 bios_boot_diag = None
 if bios_tested and not (bios_alive and (bios_shot.get("non_black_pct", 0) > 0)):
     bios_boot_diag = {
@@ -948,6 +1018,7 @@ entry = {
     "uefi_boot_tested": uefi_tested,
     "uefi_boot_success": (uefi_alive and (uefi_shot.get("non_black_pct", 0) > 0)) if uefi_tested else None,
     "uefi_boot_screenshot": uefi_shot if uefi_tested else None,
+    "uefi_boot_diag": uefi_boot_diag,
     "bios_boot_tested": bios_tested,
     "bios_boot_success": (bios_alive and (bios_shot.get("non_black_pct", 0) > 0)) if bios_tested else None,
     "bios_boot_screenshot": bios_shot if bios_tested else None,

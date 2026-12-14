@@ -29,7 +29,7 @@ Evaluates installer, build, ISO, VM profile, and virtual qualification checks
 without faking results. Distinguishes PASS, FAIL, BLOCKED, and NOT TESTED.
 
 Options:
-  --edition NAME          cinnamon | xfce | lite | lite-lxqt | lite-i386 (default: lite-lxqt)
+  --edition NAME          cinnamon | xfce | lite | lite-lxqt | lite-i386 | lite-arm64 (default: lite-lxqt)
   --profile NAME          minimum (2 vCPU/4G/30G) | recommended (4 vCPU/8G/50G)
   --iso PATH              Override built ISO path to verify
   --from-qemu-json PATH   Score VM checks from an existing run-qemu-validation.sh JSON output
@@ -58,7 +58,7 @@ done
 
 case "$EDITION" in
   standard) EDITION="cinnamon" ;;
-  cinnamon|xfce|lite|lite-lxqt|lite-i386) ;;
+  cinnamon|xfce|lite|lite-lxqt|lite-i386|lite-arm64) ;;
   *) printf 'Unsupported --edition: %s\n' "$EDITION" >&2; exit 2 ;;
 esac
 case "$PROFILE" in
@@ -70,6 +70,8 @@ esac
 if [[ -z "$ISO_PATH" ]]; then
   if [[ "$EDITION" == "lite-i386" ]]; then
     ISO_PATH="$REPO_ROOT/build/iso/out/nexus-os-12-lite-i386.iso"
+  elif [[ "$EDITION" == "lite-arm64" ]]; then
+    ISO_PATH="$REPO_ROOT/build/iso/out/nexus-os-12-lite-arm64.iso"
   else
     ISO_PATH="$REPO_ROOT/build/iso/out/nexus-os-22.3-${EDITION}-amd64.iso"
   fi
@@ -107,6 +109,8 @@ run_check_cmd "manifest_cinnamon" bash "$REPO_ROOT/linux/build/validate-packages
 run_check_cmd "manifest_lite" bash "$REPO_ROOT/linux/build/validate-packages.sh" "$REPO_ROOT/linux/lite/lite-packages.list"
 run_check_cmd "manifest_lite_openbox" bash "$REPO_ROOT/linux/build/validate-packages.sh" "$REPO_ROOT/linux/lite/manifests/lite-openbox-packages.list"
 run_check_cmd "manifest_lite_lxqt" bash "$REPO_ROOT/linux/build/validate-packages.sh" "$REPO_ROOT/linux/lite/manifests/lite-lxqt-packages.list"
+run_check_cmd "manifest_lite_i386" bash "$REPO_ROOT/linux/build/validate-packages.sh" "$REPO_ROOT/linux/lite/manifests/lite-i386-packages.list"
+run_check_cmd "manifest_lite_arm64" bash "$REPO_ROOT/linux/build/validate-packages.sh" "$REPO_ROOT/linux/lite/manifests/lite-arm64-packages.list"
 run_check_cmd "security_audit" bash "$REPO_ROOT/linux/security/nexus-security-audit.sh" --repo-only --repo "$REPO_ROOT" --strict
 run_check_cmd "qemu_profile_minimum" bash "$REPO_ROOT/scripts/launch-qemu.sh" --profile minimum --edition "$EDITION" --dry-run
 run_check_cmd "qemu_profile_recommended" bash "$REPO_ROOT/scripts/launch-qemu.sh" --profile recommended --edition "$EDITION" --dry-run
@@ -131,14 +135,23 @@ VM_EXEC_STATE="not_requested"
 VM_BLOCK_REASON=""
 if [[ "$RUN_VM" == true ]]; then
   missing_vm=()
-  for bin in qemu-system-x86_64 qemu-img xorriso cpio gzip unmkinitramfs; do
+  qemu_bin="qemu-system-x86_64"
+  [[ "$EDITION" == "lite-arm64" ]] && qemu_bin="qemu-system-aarch64"
+  for bin in "$qemu_bin" qemu-img xorriso cpio gzip unmkinitramfs; do
     command -v "$bin" >/dev/null 2>&1 || missing_vm+=("$bin")
   done
   ovmf_found=false
-  for code in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/x64/OVMF_CODE.fd; do
-    [[ -r "$code" ]] && ovmf_found=true && break
-  done
-  [[ "$ovmf_found" == true ]] || missing_vm+=("ovmf")
+  if [[ "$EDITION" == "lite-arm64" ]]; then
+    for code in /usr/share/AAVMF/AAVMF_CODE.fd /usr/share/AAVMF/AAVMF_CODE.ms.fd /usr/share/qemu-efi-aarch64/QEMU_EFI.fd /usr/share/edk2/aarch64/QEMU_EFI.fd; do
+      [[ -r "$code" ]] && ovmf_found=true && break
+    done
+    [[ "$ovmf_found" == true ]] || missing_vm+=("aavmf")
+  else
+    for code in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/x64/OVMF_CODE.fd; do
+      [[ -r "$code" ]] && ovmf_found=true && break
+    done
+    [[ "$ovmf_found" == true ]] || missing_vm+=("ovmf")
+  fi
   [[ -r "$ISO_PATH" ]] || missing_vm+=("iso:$ISO_PATH")
 
   if ((${#missing_vm[@]} > 0)); then
@@ -200,6 +213,8 @@ add_local_check("manifest_cinnamon", "Package manifest validation (cinnamon)", "
 add_local_check("manifest_lite", "Package manifest validation (lite)", "build")
 add_local_check("manifest_lite_openbox", "Package manifest validation (lite-openbox)", "build")
 add_local_check("manifest_lite_lxqt", "Package manifest validation (lite-lxqt)", "build")
+add_local_check("manifest_lite_i386", "Package manifest validation (lite-i386)", "build")
+add_local_check("manifest_lite_arm64", "Package manifest validation (lite-arm64)", "build")
 add_local_check("security_audit", "Repository security & test-separation audit", "security")
 add_local_check("qemu_profile_minimum", "QEMU minimum VM profile (2 vCPU / 4096 MiB / 30G)", "qemu_profile")
 add_local_check("qemu_profile_recommended", "QEMU recommended VM profile (4 vCPU / 8192 MiB / 50G)", "qemu_profile")

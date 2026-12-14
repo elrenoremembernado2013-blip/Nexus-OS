@@ -36,7 +36,7 @@ low-resource mode, and cache cleanup helper for NEXUS OS.
 Options:
   --dry-run        Preview actions without modifying files or system state
   --confirm        Required to execute cache cleanup (`cleanup`)
-  --target NAME    Cache cleanup target: thumbnails | wallpapers | mesa | apt
+  --target NAME    Cache cleanup target: thumbnails | wallpapers | mesa | apt | journal
   --help, -h       Show this help message
 
 Commands:
@@ -281,7 +281,26 @@ cleanup_preview = [
     {"target": "wallpapers", "label": "Downloaded wallpaper cache", "requires_admin": False, **dir_stats(cache_dir / "nexus-os" / "wallpapers")},
     {"target": "mesa", "label": "Mesa GPU shader cache", "requires_admin": False, **dir_stats(cache_dir / "mesa_shader_cache")},
     {"target": "apt", "label": "APT downloaded .deb archives", "requires_admin": True, **dir_stats(Path("/var/cache/apt/archives"), ".deb")},
+    {"target": "journal", "label": "Systemd journal logs (vacuum to 100 MiB)", "requires_admin": True, **dir_stats(Path("/var/log/journal"))},
 ]
+
+root_free_gib = None
+low_disk_warning = False
+try:
+    st_root = os.statvfs("/")
+    root_free_gib = round((st_root.f_bavail * st_root.f_frsize) / (1024 ** 3), 2)
+    low_disk_warning = root_free_gib < 4.0
+except OSError:
+    pass
+
+emmc_detected = any(d["device"].startswith("mmcblk") for d in storage_devices)
+fstrim_timer_state = "unavailable"
+if shutil.which("systemctl") and Path("/run/systemd/system").is_dir():
+    try:
+        ft = subprocess.run(["systemctl", "is-enabled", "fstrim.timer"], capture_output=True, text=True, timeout=3)
+        fstrim_timer_state = ft.stdout.strip() or ("enabled" if ft.returncode == 0 else "disabled")
+    except Exception:
+        pass
 
 recs = {
     "cinnamon": [
@@ -317,9 +336,15 @@ payload = {
     },
     "boot": boot,
     "startup_apps": startup_apps,
+    "storage_health": {
+        "root_free_gib": root_free_gib,
+        "low_disk_warning": low_disk_warning,
+        "emmc_detected": emmc_detected,
+        "fstrim_timer_state": fstrim_timer_state,
+    },
     "storage_devices": storage_devices,
     "cleanup_preview": cleanup_preview,
-    "edition_recommendations": recs.get(edition, recs["xfce"]),
+    "edition_recommendations": recs.get("lite" if edition in ("lite-i386", "lite-arm64") else edition, recs["xfce"]),
     "security_preserved": ["ufw", "polkit", "unattended-upgrades", "NetworkManager"],
 }
 print(json.dumps(payload, indent=2))
@@ -341,14 +366,18 @@ PY
           [[ "$(id -u)" -ne 0 ]] || { echo 'Run low-resource as your regular desktop user, not root.' >&2; exit 1; }
           mkdir -p -- "$STATE_DIR"
           printf 'enabled=true\n' > "$LOW_RES_FILE"
-          if [[ -x "$XFCE_APPLY" && "${XDG_CURRENT_DESKTOP:-}" == *XFCE* ]]; then
+          local_xdg="${XDG_CURRENT_DESKTOP:-}"
+          local_xdg="${local_xdg,,}"
+          local_rel=""
+          [[ -r /etc/nexus-os-release ]] && local_rel="$(awk -F= '/^NEXUS_EDITION=/{gsub(/["'"'"']/, "", $2); print tolower($2)}' /etc/nexus-os-release 2>/dev/null || true)"
+          if [[ -x "$XFCE_APPLY" && ( "$local_xdg" == *xfce* || "$local_rel" == "xfce" ) ]]; then
             bash "$XFCE_APPLY" --lightweight >/dev/null || true
-          elif [[ -x "$CINNAMON_APPLY" && "${XDG_CURRENT_DESKTOP:-}" == *Cinnamon* ]]; then
+          elif [[ -x "$CINNAMON_APPLY" && ( "$local_xdg" == *cinnamon* || "$local_rel" == "cinnamon" ) ]]; then
             bash "$CINNAMON_APPLY" --profile performance >/dev/null || true
-          elif [[ -x "$LXQT_APPLY" && "${XDG_CURRENT_DESKTOP:-}" == *LXQt* ]]; then
+          elif [[ -x "$LXQT_APPLY" && ( "$local_xdg" == *lxqt* || "$local_rel" == "lite-lxqt" ) ]]; then
             lite_saved_args
             bash "$LXQT_APPLY" --profile lite-512 "${LITE_PRESERVE_ARGS[@]}" >/dev/null || true
-          elif [[ -x "$LITE_APPLY" && ( "${XDG_CURRENT_DESKTOP:-}" == *Openbox* || "${XDG_CURRENT_DESKTOP:-}" == *NEXUS-Lite* ) ]]; then
+          elif [[ -x "$LITE_APPLY" && ( "$local_xdg" == *openbox* || "$local_xdg" == *nexus-lite* || "$local_rel" == "lite" || "$local_rel" == "lite-i386" || "$local_rel" == "lite-arm64" ) ]]; then
             lite_saved_args
             bash "$LITE_APPLY" --profile lite-512 "${LITE_PRESERVE_ARGS[@]}" >/dev/null || true
           fi
@@ -363,14 +392,18 @@ PY
           [[ "$(id -u)" -ne 0 ]] || { echo 'Run low-resource as your regular desktop user, not root.' >&2; exit 1; }
           mkdir -p -- "$STATE_DIR"
           printf 'enabled=false\n' > "$LOW_RES_FILE"
-          if [[ -x "$XFCE_APPLY" && "${XDG_CURRENT_DESKTOP:-}" == *XFCE* ]]; then
+          local_xdg="${XDG_CURRENT_DESKTOP:-}"
+          local_xdg="${local_xdg,,}"
+          local_rel=""
+          [[ -r /etc/nexus-os-release ]] && local_rel="$(awk -F= '/^NEXUS_EDITION=/{gsub(/["'"'"']/, "", $2); print tolower($2)}' /etc/nexus-os-release 2>/dev/null || true)"
+          if [[ -x "$XFCE_APPLY" && ( "$local_xdg" == *xfce* || "$local_rel" == "xfce" ) ]]; then
             bash "$XFCE_APPLY" >/dev/null || true
-          elif [[ -x "$CINNAMON_APPLY" && "${XDG_CURRENT_DESKTOP:-}" == *Cinnamon* ]]; then
+          elif [[ -x "$CINNAMON_APPLY" && ( "$local_xdg" == *cinnamon* || "$local_rel" == "cinnamon" ) ]]; then
             bash "$CINNAMON_APPLY" --profile balanced >/dev/null || true
-          elif [[ -x "$LXQT_APPLY" && "${XDG_CURRENT_DESKTOP:-}" == *LXQt* ]]; then
+          elif [[ -x "$LXQT_APPLY" && ( "$local_xdg" == *lxqt* || "$local_rel" == "lite-lxqt" ) ]]; then
             lite_saved_args
             bash "$LXQT_APPLY" --profile lite-1g "${LITE_PRESERVE_ARGS[@]}" >/dev/null || true
-          elif [[ -x "$LITE_APPLY" && ( "${XDG_CURRENT_DESKTOP:-}" == *Openbox* || "${XDG_CURRENT_DESKTOP:-}" == *NEXUS-Lite* ) ]]; then
+          elif [[ -x "$LITE_APPLY" && ( "$local_xdg" == *openbox* || "$local_xdg" == *nexus-lite* || "$local_rel" == "lite" || "$local_rel" == "lite-i386" || "$local_rel" == "lite-arm64" ) ]]; then
             lite_saved_args
             bash "$LITE_APPLY" --profile lite-1g "${LITE_PRESERVE_ARGS[@]}" >/dev/null || true
           fi
@@ -436,9 +469,9 @@ PY
     ;;
 
   cleanup)
-    [[ -n "$TARGET" ]] || { echo 'cleanup requires --target <thumbnails|wallpapers|mesa|apt>' >&2; exit 2; }
+    [[ -n "$TARGET" ]] || { echo 'cleanup requires --target <thumbnails|wallpapers|mesa|apt|journal>' >&2; exit 2; }
     case "$TARGET" in
-      thumbnails|wallpapers|mesa|apt) ;;
+      thumbnails|wallpapers|mesa|apt|journal) ;;
       *) printf 'Unsupported cleanup target: %s\n' "$TARGET" >&2; exit 2 ;;
     esac
     if [[ "$DRY_RUN" == true ]]; then
@@ -484,6 +517,15 @@ PY
           echo 'Cleared APT package archive cache (/var/cache/apt/archives).'
         else
           echo 'pkexec is unavailable; run "sudo apt-get clean" manually in Terminal.' >&2
+          exit 1
+        fi
+        ;;
+      journal)
+        if command -v pkexec >/dev/null 2>&1; then
+          pkexec journalctl --vacuum-size=100M
+          echo 'Vacuumed systemd journal logs down to 100 MiB.'
+        else
+          echo 'pkexec is unavailable; run "sudo journalctl --vacuum-size=100M" manually in Terminal.' >&2
           exit 1
         fi
         ;;

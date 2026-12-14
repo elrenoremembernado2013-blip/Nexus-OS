@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=NEXUS OS Amber Phosphor
+Description=NEXUS OS Lite 32-bit (i386) retro-modern amber phosphor boot splash with BIOS/IA32 badge and weighted progress bar
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/nexus-amber-phosphor
+ScriptFile=/usr/share/plymouth/themes/nexus-amber-phosphor/nexus-amber-phosphor.script
