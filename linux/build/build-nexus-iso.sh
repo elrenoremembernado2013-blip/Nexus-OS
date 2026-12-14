@@ -333,10 +333,10 @@ if [[ -n "$casper_initrd_dst" && -x "$squash_root/usr/sbin/update-initramfs" && 
     initrd_contents="$(lsinitramfs "$new_initrd" 2>/dev/null || true)"
   fi
   if [[ -n "$initrd_contents" ]]; then
-    if ! printf '%s\n' "$initrd_contents" | grep -q 'scripts/casper' || \
-       ! printf '%s\n' "$initrd_contents" | grep -q 'etc/plymouth/plymouthd\.conf' || \
-       ! printf '%s\n' "$initrd_contents" | grep -q 'usr/share/plymouth/themes/nexus-'; then
-      sample_ply="$(printf '%s\n' "$initrd_contents" | grep -E 'scripts/casper|plymouth' | head -n 20 | tr '\n' ' ' | sed 's/  */ /g')"
+    if [[ "$initrd_contents" != *"scripts/casper"* || \
+          "$initrd_contents" != *"etc/plymouth/plymouthd.conf"* || \
+          "$initrd_contents" != *"usr/share/plymouth/themes/nexus-"* ]]; then
+      sample_ply="$(printf '%s\n' "$initrd_contents" | grep -E 'usr/share/plymouth/themes|etc/plymouth|scripts/casper' | head -n 20 | tr '\n' ' ' | sed 's/  */ /g' || true)"
       echo "::error title=NEXUS-INITRAMFS-CHECK-FAIL-${out_slug}::missing casper or nexus plymouth in ${new_initrd##*/}; sample=${sample_ply}"
       exit 1
     fi
