@@ -29,9 +29,15 @@ on:
         type: boolean
         required: true
         default: false
+      source_run_id:
+        description: "Optional completed release-isos run ID to reuse built artifacts without rebuilding"
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: release-isos-${{ github.ref }}
@@ -40,6 +46,7 @@ concurrency:
 jobs:
   build-editions:
     name: Build & Package ${{ matrix.edition }}
+    if: github.event.inputs.source_run_id == ''
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -199,20 +206,32 @@ jobs:
   publish-release:
     name: Assemble SHA256SUMS & Publish GitHub Release
     needs: build-editions
+    if: always() && (needs.build-editions.result == 'success' || (github.event.inputs.source_run_id != '' && needs.build-editions.result == 'skipped'))
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download all 6 edition release bundles
+      - name: Download all 6 edition release bundles (current run)
+        if: github.event.inputs.source_run_id == ''
         uses: actions/download-artifact@v4
         with:
           path: dist
           pattern: nexus-release-*
           merge-multiple: true
 
-      - name: Generate unified SHA256SUMS and Release Notes
+      - name: Download all 6 edition release bundles (from source_run_id)
+        if: github.event.inputs.source_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: nexus-release-*
+          merge-multiple: true
+          run-id: ${{ github.event.inputs.source_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Generate unified SHA256SUMS, split >1.9 GiB ISOs for GitHub Releases, and write Release Notes
         id: meta
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -221,15 +240,22 @@ jobs:
           INPUT_STAGE: ${{ github.event.inputs.stage || 'beta' }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import hashlib, json, os
+          import hashlib, json, os, subprocess
           from pathlib import Path
+
+          # GitHub Releases enforces a hard 2 GiB (2,147,483,648 byte) per-asset cap.
+          # Any ISO exceeding 1,900 MiB is split into 1,800 MiB chunks while keeping both
+          # full-ISO and chunk checksums in SHA256SUMS.
+          MAX_SINGLE_ASSET_BYTES = 1900 * 1024 * 1024
 
           dist = Path("dist")
           isos = sorted(dist.glob("*.iso"))
           assert len(isos) == 6, f"Expected 6 ISOs in dist/, found {[p.name for p in isos]}"
 
           sums_lines = []
+          part_sums_lines = []
           rows = []
+          split_isos = []
           for iso in isos:
               h = hashlib.sha256()
               with iso.open("rb") as fh:
@@ -237,7 +263,8 @@ jobs:
                       h.update(chunk)
               digest = h.hexdigest()
               sums_lines.append(f"{digest}  {iso.name}")
-              size_mb = round(iso.stat().st_size / (1024 * 1024), 1)
+              iso_bytes = iso.stat().st_size
+              size_mb = round(iso_bytes / (1024 * 1024), 1)
               info_path = dist / f"{iso.name}.build-info.json"
               arch = "arm64" if "arm64" in iso.name else ("i386" if "i386" in iso.name else "amd64")
               ed = "unknown"
@@ -245,13 +272,33 @@ jobs:
                   info = json.loads(info_path.read_text(encoding="utf-8"))
                   ed = info.get("edition", ed)
                   arch = info.get("arch", arch)
-              rows.append((ed, iso.name, arch, size_mb, digest))
+              delivery = f"`{iso.name}`"
+              if iso_bytes > MAX_SINGLE_ASSET_BYTES:
+                  prefix = f"{iso.name}.part."
+                  subprocess.run(
+                      ["split", "-b", "1800M", "-d", "-a", "2", iso.name, prefix],
+                      cwd=dist,
+                      check=True,
+                  )
+                  parts = sorted(dist.glob(f"{prefix}*"))
+                  assert parts and sum(p.stat().st_size for p in parts) == iso_bytes, f"Split size mismatch for {iso.name}"
+                  for part in parts:
+                      ph = hashlib.sha256()
+                      with part.open("rb") as fh:
+                          while chunk := fh.read(1024 * 1024):
+                              ph.update(chunk)
+                      part_sums_lines.append(f"{ph.hexdigest()}  {part.name}")
+                  iso.unlink()
+                  split_isos.append(iso.name)
+                  delivery = " + ".join(f"`{p.name}`" for p in parts)
+              rows.append((ed, iso.name, delivery, arch, size_mb, digest))
 
           for mf in sorted(dist.glob("nexus-release-manifest-*.json")):
               h = hashlib.sha256(mf.read_bytes()).hexdigest()
               sums_lines.append(f"{h}  {mf.name}")
 
-          (dist / "SHA256SUMS").write_text("\n".join(sums_lines) + "\n", encoding="utf-8")
+          all_sums = sums_lines + part_sums_lines
+          (dist / "SHA256SUMS").write_text("\n".join(all_sums) + "\n", encoding="utf-8")
 
           tag = os.environ["REF_NAME"] if os.environ["EVENT_NAME"] == "push" else (os.environ["INPUT_TAG"] or "v0.3.0-beta.1")
           stage = os.environ["INPUT_STAGE"] or "beta"
@@ -259,7 +306,7 @@ jobs:
               f"# NEXUS OS {tag} ({stage.upper()} — All 6 Editions)",
               "",
               "## Editions & Hardware Match",
-              "| Edition | Architecture | ISO File | Size (MB) | Firmware | SHA-256 |",
+              "| Edition | Architecture | Release Download Asset(s) | Full ISO Size (MB) | Firmware | Full ISO SHA-256 |",
               "|---|---|---|---:|---|---|",
           ]
           fw_map = {
@@ -270,14 +317,29 @@ jobs:
               "xfce": "UEFI x64 & Legacy BIOS",
               "cinnamon": "UEFI x64 & Legacy BIOS",
           }
-          for ed, name, arch, size_mb, digest in rows:
-              notes.append(f"| `{ed}` | `{arch}` | `{name}` | {size_mb} | {fw_map.get(ed, 'UEFI x64 & BIOS')} | `{digest}` |")
+          for ed, name, delivery, arch, size_mb, digest in rows:
+              notes.append(f"| `{ed}` | `{arch}` | {delivery} | {size_mb} | {fw_map.get(ed, 'UEFI x64 & BIOS')} | `{digest}` |")
+
+          if split_isos:
+              notes.extend([
+                  "",
+                  "## Reassemble Split `amd64` ISOs (> 2 GiB GitHub Asset Limit)",
+                  "GitHub Releases caps individual upload assets at 2 GiB, so the 4 Mint-based `amd64` ISOs are split into `.iso.part.00` + `.iso.part.01`.",
+                  "```bash",
+                  "# 1. Verify downloaded part checksums first:",
+                  "sha256sum -c --ignore-missing SHA256SUMS",
+                  "",
+                  "# 2. Reassemble any split ISO (example: cinnamon):",
+                  "cat nexus-os-22.3-cinnamon-amd64.iso.part.* > nexus-os-22.3-cinnamon-amd64.iso",
+                  "```",
+                  "On Windows Command Prompt: `copy /b nexus-os-22.3-cinnamon-amd64.iso.part.00 + nexus-os-22.3-cinnamon-amd64.iso.part.01 nexus-os-22.3-cinnamon-amd64.iso`",
+              ])
 
           notes.extend([
               "",
               "## Verify SHA-256 & Flash Safely to USB",
               "```bash",
-              "# Verify downloaded ISO against SHA256SUMS",
+              "# Verify downloaded/reassembled ISO against SHA256SUMS",
               "sha256sum -c --ignore-missing SHA256SUMS",
               "",
               "# Or use NEXUS's built-in removable-drive-guarded USB flasher:",
@@ -294,7 +356,7 @@ jobs:
           Path("RELEASE_NOTES.md").write_text("\n".join(notes) + "\n", encoding="utf-8")
           print(f"tag={tag}")
           PY
-          (cd dist && sha256sum -c SHA256SUMS)
+          (cd dist && sha256sum -c --ignore-missing SHA256SUMS)
 
       - name: Optional GPG sign unified SHA256SUMS
         if: env.HAS_GPG_KEY == 'true'
@@ -318,6 +380,7 @@ jobs:
           IS_PRERELEASE: ${{ github.event.inputs.prerelease || 'true' }}
           IS_DRAFT: ${{ github.event.inputs.draft || 'false' }}
         run: |
+          shopt -s nullglob
           flags=(--title "NEXUS OS ${TAG}" --notes-file RELEASE_NOTES.md)
           if [ "$IS_PRERELEASE" = "true" ]; then
             flags+=(--prerelease)
@@ -325,13 +388,37 @@ jobs:
           if [ "$IS_DRAFT" = "true" ]; then
             flags+=(--draft)
           fi
-          extra_assets=()
+          assets=(
+            dist/*.iso
+            dist/*.iso.part.*
+            dist/*.iso.sha256
+            dist/*.build-info.json
+            dist/nexus-release-manifest-*.json
+            dist/SHA256SUMS
+          )
           if [ -f dist/SHA256SUMS.asc ]; then
-            extra_assets+=(dist/SHA256SUMS.asc)
+            assets+=(dist/SHA256SUMS.asc)
           fi
+          for f in "${assets[@]}"; do
+            sz="$(stat -c %s "$f")"
+            if [ "$sz" -gt 2000000000 ]; then
+              echo "::error title=NEXUS-RELEASE-ASSET-TOO-LARGE::Asset $f exceeds GitHub 2 GiB limit ($sz bytes)"
+              exit 1
+            fi
+          done
+          echo "Publishing ${#assets[@]} release assets to tag ${TAG}..."
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --title "NEXUS OS ${TAG}" --notes-file RELEASE_NOTES.md
-            gh release upload "$TAG" dist/*.iso dist/*.iso.sha256 dist/*.build-info.json dist/nexus-release-manifest-*.json dist/SHA256SUMS "${extra_assets[@]}" --clobber
+            if ! gh release edit "$TAG" --title "NEXUS OS ${TAG}" --notes-file RELEASE_NOTES.md >/tmp/gh-release.log 2>&1 || \
+               ! gh release upload "$TAG" "${assets[@]}" --clobber >>/tmp/gh-release.log 2>&1; then
+              cat /tmp/gh-release.log >&2 || true
+              echo "::error title=NEXUS-RELEASE-PUBLISH-FAIL::$(tail -n 10 /tmp/gh-release.log | tr '\n' ' ')"
+              exit 1
+            fi
           else
-            gh release create "$TAG" dist/*.iso dist/*.iso.sha256 dist/*.build-info.json dist/nexus-release-manifest-*.json dist/SHA256SUMS "${extra_assets[@]}" "${flags[@]}"
+            if ! gh release create "$TAG" "${assets[@]}" "${flags[@]}" >/tmp/gh-release.log 2>&1; then
+              cat /tmp/gh-release.log >&2 || true
+              echo "::error title=NEXUS-RELEASE-PUBLISH-FAIL::$(tail -n 10 /tmp/gh-release.log | tr '\n' ' ')"
+              exit 1
+            fi
           fi
+          cat /tmp/gh-release.log
