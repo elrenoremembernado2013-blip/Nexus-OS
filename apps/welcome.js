@@ -460,7 +460,7 @@
       usbCard.style.marginTop = "12px";
       usbCard.append(
         node("h3", "", "Safe SHA-256 Verification & USB Flasher"),
-        node("p", "", "Download ISOs & SHA256SUMS from GitHub Releases (https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases), verify the SHA-256 digest, and flash strictly to a removable USB drive (never an internal disk)."),
+        node("p", "", "Download ISOs & SHA256SUMS from GitHub Releases (https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases — reassemble .iso.part.00/.part.01 for >2 GiB amd64 ISOs via cat), verify the SHA-256 digest, and flash strictly to a removable USB drive (never an internal disk)."),
         node("pre", "note-area", `# 1. Verify ISO checksum\nnexus-usb-flash --verify-iso --iso ~/Downloads/${chosen.iso} --sha256 ~/Downloads/SHA256SUMS\n\n# 2. List removable USB drives safely\nnexus-usb-flash --list-usb\n\n# 3. Preview flash plan (no writes)\nnexus-usb-flash --flash --iso ~/Downloads/${chosen.iso} --device /dev/sdX --dry-run\n\n# 4. Flash to removable USB drive\nsudo nexus-usb-flash --flash --iso ~/Downloads/${chosen.iso} --device /dev/sdX --yes-erase-usb`)
       );
 
