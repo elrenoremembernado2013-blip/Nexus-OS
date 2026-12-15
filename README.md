@@ -8,6 +8,70 @@ NEXUS OS is a multi-architecture Linux operating system suite built around three
 
 ---
 
+## Quick Start
+
+**Five steps from zero to a running NEXUS OS USB stick.** Full detail (with screenshots-level walkthroughs and troubleshooting) lives in the **[Easy Download & USB Flash Guide](docs/DOWNLOAD_AND_USB_FLASH_GUIDE.md)**.
+
+**1. Pick your edition** (30-second cheat sheet):
+
+| Your computer | Edition | ISO file |
+|---|---|---|
+| Modern 64-bit PC/laptop, **4 GB+ RAM** | Cinnamon (flagship) | `nexus-os-22.3-cinnamon-amd64.iso` |
+| 64-bit PC/laptop, **2–4 GB RAM** | Xfce | `nexus-os-22.3-xfce-amd64.iso` |
+| Older 64-bit PC, **1–2 GB RAM** | Lite LXQt | `nexus-os-22.3-lite-lxqt-amd64.iso` |
+| Very low-RAM 64-bit PC, **512 MB–1 GB** | Lite Openbox | `nexus-os-22.3-lite-amd64.iso` |
+| **True 32-bit** PC (Pentium M, Core Duo, early Atom…) | Lite 32-bit | `nexus-os-12-lite-i386.iso` |
+| **ARM64 UEFI** PC, Raspberry Pi 4/5 (EDK2 UEFI), Pinebook Pro, Apple Silicon VM | Lite ARM64 | `nexus-os-12-lite-arm64.iso` |
+
+**2. Download** the ISO file(s) plus `SHA256SUMS` from the **[`v0.3.0-beta.1` release](https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases/tag/v0.3.0-beta.1)**.
+   - `lite-i386` / `lite-arm64`: one `.iso` file each (under 2 GiB).
+   - The four `amd64` editions: two parts — `.iso.part.00` + `.iso.part.01` (GitHub caps release assets at 2 GiB). Reassemble them:
+     ```sh
+     # Linux / macOS
+     cat nexus-os-22.3-<edition>-amd64.iso.part.* > nexus-os-22.3-<edition>-amd64.iso
+     # Windows (cmd)
+     copy /b nexus-os-22.3-<edition>-amd64.iso.part.00 + nexus-os-22.3-<edition>-amd64.iso.part.01 nexus-os-22.3-<edition>-amd64.iso
+     ```
+     *(On Linux you can also auto-verify and reassemble in one go: `bash linux/installer/nexus-usb-flash.sh --join-parts --iso ~/Downloads/nexus-os-22.3-<edition>-amd64.iso --sha256 ~/Downloads/SHA256SUMS`)*
+
+**3. Verify the download** (run in the folder holding the files — takes ~10 seconds, saves hours of debugging):
+   ```sh
+   sha256sum -c --ignore-missing SHA256SUMS
+   ```
+
+**4. Flash it to a USB stick** (**≥ 4 GB — flashing erases the whole stick**):
+   - **Linux (recommended):** NEXUS's flasher refuses to touch internal disks and re-checks the SHA-256 before writing:
+     ```sh
+     bash linux/installer/nexus-usb-flash.sh --list-usb                 # find your stick (e.g. /dev/sdb — no partition number)
+     bash linux/installer/nexus-usb-flash.sh --flash \
+       --iso ~/Downloads/<iso> --device /dev/sdX \
+       --sha256 ~/Downloads/<iso>.sha256 --dry-run                     # preview: writes nothing
+     sudo bash linux/installer/nexus-usb-flash.sh --flash \
+       --iso ~/Downloads/<iso> --device /dev/sdX \
+       --sha256 ~/Downloads/<iso>.sha256 --yes-erase-usb                # real flash
+     ```
+   - **Windows:** [Rufus](https://rufus.ie) in **DD Image mode** · **macOS / any:** [balenaEtcher](https://etcher.balena.io).
+
+**5. Boot it:** plug the stick into the target computer, tap the boot-menu key during power-on (`F12` / `F10` / `F9` / `Esc` / `Del`, or hold `Option` on Intel Macs), pick the USB entry (**UEFI:** `UEFI: <stick>` · older PCs: the entry without `UEFI:`), and explore the **live session first** — it never touches your hard drive until you run the installer.
+
+> ⚠️ **Safety:** all 6 editions are qualified in QEMU virtual machines only — **not yet on physical bare-metal hardware**. Try the live session before installing, and back up anything important first.
+
+---
+
+## Contents
+
+1. **[NEXUS OS Versions & Independent Edition Specs](#1-nexus-os-versions--independent-edition-specs)** — [1A. 64-bit x86](#1a-64-bit-x86_64-editions) · [1B. 32-bit x86](#1b-32-bit-i386--32-bit-firmware-editions) · [1C. 64-bit ARM](#1c-64-bit-arm-arm64--aarch64-edition)
+2. **[Cross-Platform Ecosystem Support](#2-cross-platform-ecosystem-support-full-editions-cinnamon--xfce)** — Linux / Windows / Android / Apple tooling in `cinnamon` & `xfce`
+3. **[Architecture & Key System Components](#3-architecture--key-system-components)** — ZRAM, app dispatcher, system bridge, Plymouth themes
+4. **[How to Get or Build a NEXUS OS ISO](#4-how-to-get-or-build-a-nexus-os-iso)** — download a release, or build any edition from source
+5. **[Try NEXUS OS Safely in a VM (QEMU)](#5-try-nexus-os-safely-in-a-vm-qemu)**
+6. **[Install NEXUS OS on a PC](#6-install-nexus-os-on-a-pc)** — USB, boot menu, installer modes
+7. **[Post-Install Usage & CLI Tools](#7-post-install-usage--cli-tools)** — first boot, Store, compatibility, security, recovery
+8. **[Run the Browser Prototype & Validate Tests](#8-run-the-browser-prototype--validate-tests)**
+- **[Documentation & Deep Dives](#documentation--deep-dives)** — full guide index
+
+---
+
 ## 1. NEXUS OS Versions & Independent Edition Specs
 
 NEXUS OS editions are organized into **three architecture sections** below:
@@ -107,7 +171,7 @@ Full 64-bit NEXUS OS editions (`cinnamon` and `xfce`) provide integrated tooling
 
 ## 3. Architecture & Key System Components
 
-1. **ZRAM & Low-RAM Optimization (`zramswap` + `configure-zram.sh`):**
+1. **ZRAM & Low-RAM Optimization (`zram-tools` / `zramswap` + `linux/lite/configure-zram.sh`):**
    - Configured with `zstd` compression at 50% of physical RAM (`~2.8x–4.8x` compression ratio observed across `512–4096 MiB` QEMU tiers, `0` OOM kills).
    - Lite editions purge heavy preinstalled bloat (`libreoffice`, `snapd`, `sddm`, `connman`, default browser) and disable compositing by default.
    - `fwupd` background metadata refreshes are guarded off on VMs and `< 1024 MiB` systems (`ConditionVirtualization=no`, `ConditionMemory=>=1024M`).
@@ -127,55 +191,59 @@ Full 64-bit NEXUS OS editions (`cinnamon` and `xfce`) provide integrated tooling
 5. **6-Edition Plymouth Boot Splash Themes (`linux/branding/plymouth/`):**
    - Each NEXUS OS edition ships its own dedicated Plymouth theme (`nexus-horizon-dawn` for `cinnamon`, `nexus-single-stroke` for `xfce`, `nexus-obsidian-prism` for `lite-lxqt`, `nexus-lite-telemetry` for `lite`, `nexus-amber-phosphor` for `lite-i386`, and `nexus-silicon-pulse` for `lite-arm64`) with weighted `0%–100%` boot progress and LUKS2 unlock prompts installed via `install-nexus-plymouth.sh`.
 
-See [Standard vs. Lite Editions](docs/STANDARD_VS_LITE_EDITIONS.md), [NEXUS Lite](docs/NEXUS_LITE.md), [ISO Build Guide](docs/ISO_BUILD.md), [Hardware Compatibility](docs/HARDWARE_COMPATIBILITY.md), [Branding & Plymouth Guide](linux/branding/README.md), and [Phase 23 Validation](docs/PHASE_23_BOOTABLE_ISO_VALIDATION.md) for deep dives.
+→ Full guide index: **[Documentation & Deep Dives](#documentation--deep-dives)**.
 
 ---
 
 ## 4. How to Get or Build a NEXUS OS ISO
 
-### Option A — Download Pre-Built ISOs (Recommended)
-Download **`v0.3.0-beta.1`** directly from **[GitHub Releases](https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases/tag/v0.3.0-beta.1)** (or single-file CI artifacts from passing run [`49298126611`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49298126611)) and follow **[Easy Download & USB Flash Guide](docs/DOWNLOAD_AND_USB_FLASH_GUIDE.md)** for edition picking, `.iso.part.00`/`.part.01` reassembly for >2 GiB `amd64` releases, SHA-256 verification, safe USB flashing (`linux/installer/nexus-usb-flash.sh`, Rufus DD mode, balenaEtcher), and Legacy BIOS / UEFI booting.
+### Option A — Download a Pre-Built ISO (Recommended)
 
-Quick terminal checksum check:
+1. Open the **[`v0.3.0-beta.1` release](https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases/tag/v0.3.0-beta.1)** and download the file(s) for your edition plus the unified `SHA256SUMS`:
+   - **`lite-i386` / `lite-arm64` (< 2 GiB):** a single `.iso` file.
+   - **`cinnamon` / `xfce` / `lite` / `lite-lxqt` (> 2 GiB):** two parts, `.iso.part.00` + `.iso.part.01` — reassemble them first (see [Quick Start step 2](#quick-start), or use `nexus-usb-flash --join-parts`).
+2. Verify what you downloaded:
+   ```sh
+   sha256sum -c --ignore-missing SHA256SUMS
+   ```
+3. Continue with the **[Easy Download & USB Flash Guide](docs/DOWNLOAD_AND_USB_FLASH_GUIDE.md)** for flashing and booting, or jump to **[§6 Install NEXUS OS on a PC](#6-install-nexus-os-on-a-pc)**.
+
+*Prefer CI artifacts?* Single-file, unsplit `.zip` artifacts for every edition are available from the green **[`49298126611`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49298126611)** run (`17/17` PASS — see the guide's Method B).
+
+### Option B — Build Any Edition from Source (Ubuntu/Debian Linux host)
+
+All seven edition names go through **one entry point** — `linux/build/build-nexus-iso.sh` automatically selects the right config, package manifest, and work directory, and delegates `lite-i386` / `lite-arm64` to their Debian debootstrap builders:
 
 ```sh
-sha256sum -c SHA256SUMS --ignore-missing
-```
+# 1. Check host prerequisites for your edition
+#    (cinnamon | xfce | lite | lite-lxqt | lite-i386 | lite-arm64)
+bash linux/build/check-build-prereqs.sh --edition xfce
 
-### Option B — Build a 64-Bit ISO from source (Ubuntu/Debian Linux host)
-```sh
-# 1. Verify host build prerequisites & download + GPG-verify Linux Mint 22.3 base ISO
-bash linux/build/check-build-prereqs.sh
-bash scripts/download-linux-mint.sh --edition xfce       # base for xfce, lite, or lite-lxqt
-# or:
+# 2. Fetch + GPG-verify the Linux Mint 22.3 base ISO — ONLY for the four Mint editions.
+#    (lite-i386 and lite-arm64 skip this step: they bootstrap Debian 12 automatically.)
+bash scripts/download-linux-mint.sh --edition xfce       # base for xfce, lite, lite-lxqt
 bash scripts/download-linux-mint.sh --edition cinnamon   # base for cinnamon
 
-# 2. Build the chosen 64-bit edition (output in build/iso/out/)
-sudo bash linux/build/build-nexus-iso.sh --edition cinnamon
-# or:
+# 3. Build the ISO (output lands in build/iso/out/)
 sudo bash linux/build/build-nexus-iso.sh --edition xfce
-# or:
-sudo bash linux/lite/scripts/build-nexus-lite-lxqt-iso.sh
-# or:
-sudo bash linux/lite/build-nexus-lite-iso.sh
 
-# 3. Verify ISO integrity, dual-UEFI entries (BOOTX64.EFI + BOOTIA32.EFI) & SHA-256
-bash linux/build/verify-nexus-iso.sh --edition <edition>
+# 4. Verify: ISO integrity, boot entries (BOOTX64.EFI + BOOTIA32.EFI / BOOTAA64.EFI),
+#    per-edition Plymouth theme in casper/initrd, and SHA-256
+bash linux/build/verify-nexus-iso.sh --edition xfce
 ```
 
-### Option C — Build the 32-Bit (`lite-i386`) ISO from source (Ubuntu/Debian Linux host)
+Useful `build-nexus-iso.sh` flags: `--dry-run` (validate the plan without root), `--check` (prerequisites only), `--with-gaming` / `--with-dev` (extra package sets, `cinnamon`/`xfce` only). The Debian editions additionally need `debootstrap`, `xorriso`, `squashfs-tools`, `grub-pc-bin` + `grub-efi-ia32-bin` (`lite-i386`), and `qemu-user-binfmt` or `qemu-user-static` when cross-building `lite-arm64` from an x86_64 host.
+
+Dedicated per-edition entry points with identical defaults (kept for CI and narrower scopes):
+
 ```sh
-# Requires debootstrap, xorriso, squashfs-tools, grub-pc-bin, grub-efi-ia32-bin, mtools, dosfstools
-sudo bash linux/build/build-nexus-i386-iso.sh
-bash linux/build/verify-nexus-iso.sh --edition lite-i386
+sudo bash linux/lite/build-nexus-lite-iso.sh            # = --edition lite
+sudo bash linux/lite/scripts/build-nexus-lite-lxqt-iso.sh   # = --edition lite-lxqt
+sudo bash linux/build/build-nexus-i386-iso.sh           # = --edition lite-i386 (auto-delegated)
+sudo bash linux/build/build-nexus-arm64-iso.sh          # = --edition lite-arm64 (auto-delegated)
 ```
 
-### Option D — Build the 64-Bit ARM (`lite-arm64`) ISO from source (Ubuntu/Debian Linux host)
-```sh
-# Requires debootstrap, xorriso, squashfs-tools, mtools, dosfstools (plus qemu-user-binfmt / qemu-user-static on x86_64 hosts)
-sudo bash linux/build/build-nexus-arm64-iso.sh
-bash linux/build/verify-nexus-iso.sh --edition lite-arm64
-```
+Full pipeline details (CI automation, release publishing, asset splitting): **[ISO Build Guide](docs/ISO_BUILD.md)**.
 
 ---
 
@@ -197,19 +265,19 @@ bash scripts/launch-qemu.sh --edition lite-arm64 --profile minimum --installer-f
 bash scripts/launch-qemu.sh --edition lite-lxqt --profile minimum --disk-only
 ```
 
-*(Override VM settings with `NEXUS_RAM_MB=2048 NEXUS_CPUS=2 NEXUS_QEMU_ACCEL=kvm` on Linux hosts with KVM.)*
+*(Override VM settings with `NEXUS_RAM_MB=2048 NEXUS_CPUS=2 NEXUS_QEMU_ACCEL=kvm` on Linux hosts with KVM. `--profile minimum` = 2 vCPUs / 4096 MiB / 30 G disk; `--profile recommended` = 4 vCPUs / 8192 MiB / 50 G disk.)*
 
 ---
 
 ## 6. Install NEXUS OS on a PC
 
 1. **Create a bootable USB drive** (**warning: replaces all data on your USB stick**):
-   - Follow **[Easy Download & USB Flash Guide](docs/DOWNLOAD_AND_USB_FLASH_GUIDE.md)**, use the **Editions & USB Flash Hub** inside the Welcome app (Polkit-authenticated), or run NEXUS's safety-guarded CLI flasher (refuses internal disks):
+   - Follow the **[Easy Download & USB Flash Guide](docs/DOWNLOAD_AND_USB_FLASH_GUIDE.md)**, use the **Editions & USB Flash Hub** inside the Welcome app (Polkit-authenticated), or run NEXUS's safety-guarded CLI flasher (refuses internal disks; reassembles split release parts with `--join-parts`):
      ```sh
      bash linux/installer/nexus-usb-flash.sh --list-usb
      sudo bash linux/installer/nexus-usb-flash.sh --flash \
        --iso build/iso/out/nexus-os-22.3-xfce-amd64.iso \
-       --device /dev/sdX --yes-erase-usb
+       --device /dev/sdX --sha256 build/iso/out/nexus-os-22.3-xfce-amd64.iso.sha256 --yes-erase-usb
      ```
    - *(On Windows, use **Rufus in DD Image mode** or **balenaEtcher**.)*
 2. **Boot the live session:** Open your boot menu (`F12`, `F10`, `F9`, `Esc`, `Del`, or `Option/Alt` on Intel Macs), select the USB drive (**64-bit UEFI**, **32-bit IA32 UEFI**, or **Legacy BIOS**), and wait for the live desktop.
@@ -239,6 +307,9 @@ nexus-store-cli install apt falkon       # lightweight (64-bit & i386)
 nexus-store-cli install apt firefox-esr  # 32-bit & 64-bit ESR
 nexus-store-cli install apt firefox      # 64-bit Mint standard Firefox
 
+# Reassemble a split >2 GiB release download and verify every part + the full ISO
+nexus-usb-flash --join-parts --iso ~/Downloads/nexus-os-22.3-xfce-amd64.iso --sha256 ~/Downloads/SHA256SUMS
+
 # Cross-platform compatibility inspection & runtime setup
 nexus-compat-cli status
 nexus-compat-cli inspect /path/to/app.exe
@@ -265,13 +336,34 @@ nexus-recovery --diagnose
 ## 8. Run the Browser Prototype & Validate Tests
 
 ```sh
-# Launch browser prototype
-python3 -m http.server 4173   # or: npm run dev
+# Launch the browser prototype (any static file server works)
+python3 -m http.server 4173   # or: npm run dev  (same command)
 # Open http://localhost:4173
 
-# Run repository validation suites
-npm test
+# Run the full repository validation suite (the same gate CI runs)
+npm test                      # = bash scripts/check-foundation.sh
+
+# Individual validation suites
 node scripts/check-phase22-compatibility.js
 node scripts/check-phase23-validation.js
 bash linux/security/nexus-security-audit.sh --repo-only --repo . --strict
 ```
+
+---
+
+## Documentation & Deep Dives
+
+| Guide | What's inside |
+|---|---|
+| **[Easy Download & USB Flash Guide](docs/DOWNLOAD_AND_USB_FLASH_GUIDE.md)** | Step-by-step edition picking, download, checksum verification, USB flashing, boot-menu keys, troubleshooting |
+| **[ISO Build Guide](docs/ISO_BUILD.md)** | Full build pipeline, host prerequisites, CI automation, release publishing & 2 GiB asset splitting |
+| **[Standard vs. Lite Editions](docs/STANDARD_VS_LITE_EDITIONS.md)** | When to choose which edition, qualification summary, maturity matrix |
+| **[NEXUS Lite](docs/NEXUS_LITE.md)** | Lite editions' design goals, RAM targets, and profiles |
+| **[Hardware Compatibility Matrix](docs/HARDWARE_COMPATIBILITY.md)** | Supported / unsupported machines, compatibility database, firmware notes |
+| **[Phase 23 Bootable ISO Validation](docs/PHASE_23_BOOTABLE_ISO_VALIDATION.md)** | QEMU validation methodology, acceptance criteria, and results |
+| **[Recovery & Boot](docs/RECOVERY_AND_BOOT.md)** | LUKS2 unlock, initramfs rebuild, dual-boot preservation, recovery modes |
+| **[Branding & Plymouth Guide](linux/branding/README.md)** | Edition branding, unified launcher, desktop entries, boot-splash themes |
+| **[Release Readiness Dashboard](docs/RELEASE_DASHBOARD.md)** | Per-edition maturity status and the bare-metal `HOLD` decision |
+| **[Hardware Testing Guide](docs/HARDWARE_TESTING_GUIDE.md)** | Bare-metal qualification programme (Stage A/B) — currently `NOT TESTED` |
+
+Additional reference material lives under [`docs/`](docs/) — including release readiness ([`RELEASE_READINESS_REPORT.md`](docs/RELEASE_READINESS_REPORT.md)), installer architecture ([`INSTALLER_ARCHITECTURE.md`](docs/INSTALLER_ARCHITECTURE.md)), and the preinstalled-apps milestone ([`PREINSTALLED_APPS.md`](docs/PREINSTALLED_APPS.md)).
