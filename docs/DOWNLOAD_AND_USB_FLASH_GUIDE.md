@@ -34,7 +34,8 @@ You will need a **USB flash drive that is at least 4 GB** (8 GB recommended for 
 2. Download the files for your chosen edition plus `SHA256SUMS`:
    - **`lite-i386` / `lite-arm64` (< 2 GB):** download the single `.iso` file directly (for example, `nexus-os-12-lite-i386.iso`).
    - **`cinnamon` / `xfce` / `lite` / `lite-lxqt` (> 2 GB):** GitHub Releases caps individual assets at 2 GiB, so these 4 editions are published as two parts (`.iso.part.00` and `.iso.part.01`). Download both parts and reassemble before verifying/flashing:
-     - **Linux / macOS:** `cat nexus-os-22.3-<edition>-amd64.iso.part.* > nexus-os-22.3-<edition>-amd64.iso`
+     - **NEXUS CLI (Linux, auto-verifies all parts & full ISO):** `bash linux/installer/nexus-usb-flash.sh --join-parts --iso ~/Downloads/nexus-os-22.3-<edition>-amd64.iso --sha256 ~/Downloads/SHA256SUMS`
+     - **Linux / macOS (`cat`):** `cat nexus-os-22.3-<edition>-amd64.iso.part.* > nexus-os-22.3-<edition>-amd64.iso`
      - **Windows (cmd):** `copy /b nexus-os-22.3-<edition>-amd64.iso.part.00 + nexus-os-22.3-<edition>-amd64.iso.part.01 nexus-os-22.3-<edition>-amd64.iso`
 
 ### Method B: From the Latest 6-Edition CI Build (`49298126611` / `49344888126`)

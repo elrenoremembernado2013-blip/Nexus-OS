@@ -325,15 +325,29 @@ jobs:
                   "",
                   "## Reassemble Split `amd64` ISOs (> 2 GiB GitHub Asset Limit)",
                   "GitHub Releases caps individual upload assets at 2 GiB, so the 4 Mint-based `amd64` ISOs are split into `.iso.part.00` + `.iso.part.01`.",
+                  "",
+                  "**Easiest on Linux (NEXUS CLI auto-join + SHA-256 verification):**",
+                  "```bash",
+                  "nexus-usb-flash --join-parts --iso nexus-os-22.3-cinnamon-amd64.iso --sha256 SHA256SUMS",
+                  "```",
+                  "",
+                  "**Or reassemble manually (Linux / macOS `cat`, or Windows Command Prompt `copy /b`):**",
                   "```bash",
                   "# 1. Verify downloaded part checksums first:",
                   "sha256sum -c --ignore-missing SHA256SUMS",
                   "",
-                  "# 2. Reassemble any split ISO (example: cinnamon):",
-                  "cat nexus-os-22.3-cinnamon-amd64.iso.part.* > nexus-os-22.3-cinnamon-amd64.iso",
-                  "```",
-                  "On Windows Command Prompt: `copy /b nexus-os-22.3-cinnamon-amd64.iso.part.00 + nexus-os-22.3-cinnamon-amd64.iso.part.01 nexus-os-22.3-cinnamon-amd64.iso`",
+                  "# 2. Reassemble whichever amd64 edition(s) you downloaded:",
               ])
+              for sname in split_isos:
+                  notes.append(f"cat {sname}.part.* > {sname}")
+              notes.extend([
+                  "```",
+                  "Windows (`cmd.exe`) one-liners:",
+                  "```bat",
+              ])
+              for sname in split_isos:
+                  notes.append(f"copy /b {sname}.part.00 + {sname}.part.01 {sname}")
+              notes.append("```")
 
           notes.extend([
               "",
@@ -351,7 +365,7 @@ jobs:
               "## Verification & Caveats",
               "- **Virtual QEMU/KVM Qualification:** Verified across all 6 editions in CI (`run-qemu-validation.sh` + `run-virtual-qualification.sh`).",
               "- **Physical Bare-Metal Hardware:** **NOT YET TESTED on physical hardware.**",
-              "- **Release Signing:** Pre-release artifacts ship with SHA-256 `SHA256SUMS` (`signature_status: unsigned`).",
+              "- **Release Signing:** Pre-release artifacts ship with SHA-256 `SHA256SUMS` (`signature_status: unsigned` unless `SHA256SUMS.asc` is attached).",
           ])
           Path("RELEASE_NOTES.md").write_text("\n".join(notes) + "\n", encoding="utf-8")
           print(f"tag={tag}")
@@ -359,12 +373,14 @@ jobs:
           (cd dist && sha256sum -c --ignore-missing SHA256SUMS)
 
       - name: Optional GPG sign unified SHA256SUMS
-        if: env.HAS_GPG_KEY == 'true'
         env:
-          HAS_GPG_KEY: ${{ secrets.NEXUS_RELEASE_GPG_PRIVATE_KEY != '' }}
           GPG_KEY_PRIV: ${{ secrets.NEXUS_RELEASE_GPG_PRIVATE_KEY }}
           GPG_KEY_ID: ${{ secrets.NEXUS_RELEASE_GPG_KEY_ID }}
         run: |
+          if [ -z "$GPG_KEY_PRIV" ]; then
+            echo "NEXUS_RELEASE_GPG_PRIVATE_KEY secret not set; skipping GPG signature (unsigned SHA256SUMS)."
+            exit 0
+          fi
           gpg --batch --import <(printf '%s' "$GPG_KEY_PRIV")
           gpg_args=(--batch --yes --armor --detach-sign -o dist/SHA256SUMS.asc)
           if [ -n "$GPG_KEY_ID" ]; then
