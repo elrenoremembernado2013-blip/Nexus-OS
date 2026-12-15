@@ -192,7 +192,34 @@ printf '0000000000000000000000000000000000000000000000000000000000000001  nexus-
 printf 'test-iso\n' > "$tmp_iso"
 expect_fail "usb-flash rejects multi-entry SHA256SUMS missing target ISO" bash "$REPO_ROOT/linux/installer/nexus-usb-flash.sh" --verify-iso --iso "$tmp_iso" --sha256 "$tmp_sums"
 rm -f -- "$tmp_sums" "$tmp_iso"
-echo "PASS [wizard] nexus-lite-wizard (ARM64 UEFI-only + LUKS2), nexus-lite-install, & usb-flash SHA256SUMS guard verified"
+
+# Split-part reassembly (--join-parts) dry-run, valid join, gap refusal, and corrupted-part refusal
+tmp_join_dir="$(mktemp -d)"
+join_iso="$tmp_join_dir/nexus-os-22.3-xfce-amd64.iso"
+printf 'NEXUS-PART-ZERO-' > "${join_iso}.part.00"
+printf 'NEXUS-PART-ONE\n' > "${join_iso}.part.01"
+(
+  cd "$tmp_join_dir"
+  sha256sum nexus-os-22.3-xfce-amd64.iso.part.00 nexus-os-22.3-xfce-amd64.iso.part.01 > SHA256SUMS
+  cat nexus-os-22.3-xfce-amd64.iso.part.00 nexus-os-22.3-xfce-amd64.iso.part.01 > expected.iso
+  printf '%s  nexus-os-22.3-xfce-amd64.iso\n' "$(sha256sum expected.iso | awk '{print $1}')" >> SHA256SUMS
+)
+join_dry_json="$(bash "$REPO_ROOT/linux/installer/nexus-usb-flash.sh" --join-parts --iso "$join_iso" --sha256 "$tmp_join_dir/SHA256SUMS" --dry-run --json)"
+grep -Fq '"dry_run": true' <<< "$join_dry_json"
+[[ ! -e "$join_iso" ]]
+join_ok_json="$(bash "$REPO_ROOT/linux/installer/nexus-usb-flash.sh" --join-parts --iso "${join_iso}.part.00" --sha256 "$tmp_join_dir/SHA256SUMS" --json)"
+grep -Fq '"checksum_status": "matched"' <<< "$join_ok_json"
+cmp -s "$join_iso" "$tmp_join_dir/expected.iso"
+rm -f -- "$join_iso"
+# Corrupted part must fail & leave no broken .iso behind
+printf 'CORRUPTED-BYTES' > "${join_iso}.part.01"
+expect_fail "usb-flash --join-parts rejects corrupted split part" bash "$REPO_ROOT/linux/installer/nexus-usb-flash.sh" --join-parts --iso "$join_iso" --sha256 "$tmp_join_dir/SHA256SUMS"
+[[ ! -e "$join_iso" ]]
+# Missing sequential part index (.part.00 + .part.02) must fail
+mv "${join_iso}.part.01" "${join_iso}.part.02"
+expect_fail "usb-flash --join-parts rejects non-contiguous part indices" bash "$REPO_ROOT/linux/installer/nexus-usb-flash.sh" --join-parts --iso "$join_iso"
+rm -rf -- "$tmp_join_dir"
+echo "PASS [wizard] nexus-lite-wizard (ARM64 UEFI-only + LUKS2), nexus-lite-install, & usb-flash SHA256SUMS/--join-parts guards verified"
 
 # 5. All edition provisioner dry-runs include nexus-recovery + RECOVERY_AND_BOOT.md
 for prov in \

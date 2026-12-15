@@ -456,12 +456,15 @@
       ].forEach(([k, v]) => details.append(node("dt", "", k), node("dd", "", v)));
       edCard.append(grid, details);
 
+      const joinHint = chosen.arch === "amd64"
+        ? `# 0. Reassemble >2 GiB split release parts (if downloaded from GitHub Releases)\nnexus-usb-flash --join-parts --iso ~/Downloads/${chosen.iso} --sha256 ~/Downloads/SHA256SUMS\n\n`
+        : "";
       const usbCard = node("article", "content-card");
       usbCard.style.marginTop = "12px";
       usbCard.append(
         node("h3", "", "Safe SHA-256 Verification & USB Flasher"),
-        node("p", "", "Download ISOs & SHA256SUMS from GitHub Releases (https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases — reassemble .iso.part.00/.part.01 for >2 GiB amd64 ISOs via cat), verify the SHA-256 digest, and flash strictly to a removable USB drive (never an internal disk)."),
-        node("pre", "note-area", `# 1. Verify ISO checksum\nnexus-usb-flash --verify-iso --iso ~/Downloads/${chosen.iso} --sha256 ~/Downloads/SHA256SUMS\n\n# 2. List removable USB drives safely\nnexus-usb-flash --list-usb\n\n# 3. Preview flash plan (no writes)\nnexus-usb-flash --flash --iso ~/Downloads/${chosen.iso} --device /dev/sdX --dry-run\n\n# 4. Flash to removable USB drive\nsudo nexus-usb-flash --flash --iso ~/Downloads/${chosen.iso} --device /dev/sdX --yes-erase-usb`)
+        node("p", "", "Download ISOs & SHA256SUMS from GitHub Releases (https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases — use --join-parts for >2 GiB amd64 .iso.part.00/.part.01 downloads), verify the SHA-256 digest, and flash strictly to a removable USB drive (never an internal disk)."),
+        node("pre", "note-area", `${joinHint}# 1. Verify ISO checksum\nnexus-usb-flash --verify-iso --iso ~/Downloads/${chosen.iso} --sha256 ~/Downloads/SHA256SUMS\n\n# 2. List removable USB drives safely\nnexus-usb-flash --list-usb\n\n# 3. Preview flash plan (no writes)\nnexus-usb-flash --flash --iso ~/Downloads/${chosen.iso} --device /dev/sdX --dry-run\n\n# 4. Flash to removable USB drive\nsudo nexus-usb-flash --flash --iso ~/Downloads/${chosen.iso} --device /dev/sdX --yes-erase-usb`)
       );
 
       const copyCmdBtn = node("button", "action-button secondary-button", "Copy Flash Command");
