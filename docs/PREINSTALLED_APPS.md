@@ -1,6 +1,6 @@
 # NEXUS preinstalled application milestone
 
-This milestone extends the static browser desktop; it does not deliver native Linux applications or a bootable operating system.
+This milestone extends the static browser desktop prototype (`index.html` + `app.js`). It is separate from the 6 bootable native NEXUS OS editions (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, `lite-i386`, `lite-arm64`) that the native pipeline (`linux/build/*.sh`) ships — the prototype's Settings/Store/Monitor/Control Centre panels stay explicitly honest about their integration boundary instead of claiming native capability.
 
 ## Figma design reference
 

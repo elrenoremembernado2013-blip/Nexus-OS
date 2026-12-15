@@ -1,5 +1,7 @@
 # NEXUS Linux foundation setup (Milestone 1)
 
+> **Status (2026-12-14):** This is a Phase-1/Milestone-1 historical baseline. The repository **now ships 6 bootable NEXUS OS editions** (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, `lite-i386`, `lite-arm64`) published as pre-release **`v0.3.0-beta.1`** (CI run [`49298126611`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49298126611), 17/17 PASS; release run [`49362989872`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49362989872)). The statements below describing a stock Mint guest or a not-yet-bootable image are **historical**, kept for provenance. See `README.md` and `docs/PLATFORM_ARCHITECTURE.md` (current) for the live state. Bare-metal physical qualification remains outstanding (`NOT TESTED`).
+
 This milestone establishes verified Linux Mint 22.3 Xfce installation media and a local QEMU/UEFI workflow. **It does not build a NEXUS operating-system image.** Installing the ISO in a VM produces a stock Mint guest, not a NEXUS-branded or customized OS. No Chromebook boot result is claimed.
 
 ## Target and layout
@@ -12,7 +14,7 @@ This milestone establishes verified Linux Mint 22.3 Xfce installation media and 
 - `scripts/`: media verification, QEMU launch, and static checks.
 - `linux/config/`: declarative design defaults (`NEXUS_TARGET_RAM_MB` is read as the fallback default by `scripts/launch-qemu.sh`) and the curated Linux Mint package manifest (`mint-packages.list`).
 - `linux/xfce/` and `linux/mint/`: user-session GTK3/Xfce theme & low-resource defaults (`apply-nexus-xfce.sh`), guest provisioning baseline (`provision-nexus-guest.sh`, dry-run checked locally; requires a booted Mint guest for live execution), per-user first-boot setup (`nexus-firstboot.sh`), a focused `xfce4-genmon-plugin` panel status helper (`nexus-panel-status.sh`), a read-only RAM/disk footprint reporter (`measure-footprint.sh`), and a read-only MADOO live-media qualification reporter (`madoo-qualify-report.sh`).
-- `nexus-br2-external/`: retained separately for experimental Buildroot work; it is not the primary desktop.
+- `nexus-br2-external/`: not present in this repository as of 2026-12 (Buildroot experiments were not retained). Not the primary desktop.
 - `build/`: local downloads, VM state, and disk images; ignored by Git.
 
 ## Host dependencies

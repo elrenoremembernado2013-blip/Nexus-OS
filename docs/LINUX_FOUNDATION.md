@@ -1,19 +1,21 @@
 # NEXUS OS Linux Foundation
 
+> **Status (2026-12-14):** This is a Phase-1/Milestone-1 historical baseline. The repository **now ships 6 bootable NEXUS OS editions** (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, `lite-i386`, `lite-arm64`) published as pre-release **`v0.3.0-beta.1`** (CI run [`49298126611`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49298126611), 17/17 PASS; release run [`49362989872`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49362989872)). The statements below describing a stock Mint guest or a not-yet-bootable image are **historical**, kept for provenance. See `README.md` and `docs/PLATFORM_ARCHITECTURE.md` (current) for the live state. Bare-metal physical qualification remains outstanding (`NOT TESTED`).
+
 ## Status and decision
 
 For the HP Chromebook x360 14b reference device, the first-choice base is **Linux Mint 22.3 Xfce**, on Ubuntu 24.04 LTS (Noble). This is the better starting desktop for the reported 4 GB RAM and 32 GB eMMC: Mint recommends 4 GB RAM and requires at least 20 GB disk, while Ubuntu 26.04 Desktop lists 6 GB RAM and 25 GB free storage for a comfortable experience. Ubuntu minimal/server remains an alternative only if Mint has a documented blocker or fails qualification. The exact Mint release is pinned for this milestone and should be reassessed before later builds.
 
-The repository contains a signed-media verification script, a QEMU launcher, and an experimental Buildroot external tree. The scripts can acquire official Mint media, verify its signed manifest and image digest, and launch a stock Mint guest. They do not build or boot a customized NEXUS image. NEXUS is not yet a bootable OS.
+The repository contains a signed-media verification script, a QEMU launcher, and the full 6-edition ISO build/boot/install pipeline (`linux/build/build-nexus-iso.sh`, `build-nexus-i386-iso.sh`, `build-nexus-arm64-iso.sh`, `iso-and-qemu-validation.yml`, and the published `v0.3.0-beta.1` release). It **does** build and boot a customized NEXUS OS. Bare-metal physical qualification remains outstanding (see `docs/HARDWARE_TESTING_GUIDE.md`). The historical Phase-1 baseline below remains for provenance.
 
 ## Repository roles
 
 - `scripts/download-linux-mint.sh`: acquire Linux Mint 22.3 Xfce and verify its signed checksum manifest and ISO digest.
-- `scripts/download-ubuntu.sh`: retained Ubuntu media path for explicit comparison or fallback; not the default.
 - `scripts/launch-qemu.sh`: run the Mint installer or an installed guest using UEFI/OVMF.
 - `linux/config/`: declarative design defaults; not consumed by an image build.
-- `nexus-br2-external/`: separate Buildroot external-tree entry points for future lightweight experiments.
 - `docs/PLATFORM_ARCHITECTURE.md`: platform, session, security, compatibility, and acceptance decisions.
+
+Note: the historical `nexus-br2-external/` Buildroot external tree and the retained `scripts/download-ubuntu.sh` fallback path are **not present in this repository** (mainline tooling is `download-linux-mint.sh` + `build-nexus-iso.sh`).
 
 ## Foundation decisions
 
@@ -67,12 +69,12 @@ Steam/Proton, Wine, Waydroid, and Darling remain future conditional integrations
 - The QEMU launcher now has optional `NEXUS_QEMU_VIDEO=std` selection for a standard-VGA comparison and `NEXUS_QEMU_DEBUG_LOG=PATH` to capture QEMU `guest_errors,unimp` diagnostics; the log path is overwritten. The separate Cocoa-display diagnostic run emitted host notification-service errors and logged repeated `ahci: IRQ#2 level:1` messages without a useful diagnosis. A headless monitor capture succeeded and is recorded above.
 - A separate UTM x86-64 emulation run on 2026-11-24 (Q35/ICH9, UEFI, 4 GiB RAM, 2 cores, 24 GiB virtual disk, default virtio-gpu; exact UTM build not recorded) reached Mint's GRUB menu from the verified ISO. After selecting compatibility mode, the display reported `Display output is not active.` UTM later reported the VM as `Stopped`. The saved bundle had QEMU debug logging disabled and no QEMU log was captured; no usable live desktop was confirmed. This is inconclusive and does not establish the cause or Chromebook compatibility. The temporary UTM bundle is at `/private/tmp/NEXUS Mint Disposable Test.utm`.
 - **Phase 13.2A Interactive Installer Investigation & Launcher Hardening (code-verified; live execution BLOCKED in sandbox):** Inspected `scripts/launch-qemu.sh` and prior run records. Root causes preventing interactive installer launch were: (1) missing USB absolute tablet pointer (`qemu-xhci` + `usb-tablet`), leaving PS/2 relative pointer coordinates misaligned so clicks/keys only highlighted `Install Linux Mint.desktop` without activating `ubiquity`; (2) missing HMP/QMP monitor sockets and serial console output in `scripts/launch-qemu.sh` for inspecting guest processes/logs; (3) macOS `-display cocoa` notification-service failures without a VNC alternative (`--vnc`); and (4) `virtio-vga` black/inactive display failures vs compatibility graphics mode (`--compat-video` / `-vga std`). `scripts/launch-qemu.sh` now adds `--installer-first`, `--disk-only`/`--installed`, `--compat-video`, `--vnc`, `usb-tablet`+`usb-kbd`, `build/qemu/{monitor.sock,qmp.sock,serial.log}`, and explicit `--reset-disk --yes-reset-disk` protection. Interactive stock Mint installation (Task 3, pausing at account creation) remains **BLOCKED** in the sandbox because `qemu-system-x86_64`, `qemu-img`, `OVMF`, and the Mint ISO are absent and external Mint mirrors are unreachable from the sandbox.
-- [ ] Prototype Xfce theme/panel/menu changes and measure resource use.
-- [ ] Add reviewed image configuration and repeatable build tooling.
-- [ ] Build a custom image and meet the QEMU acceptance criteria.
-- [ ] Test the image on MADOO only after firmware/recovery steps are independently reviewed.
-- [ ] Measure idle memory and storage using documented, repeatable methods.
-- [ ] Test and document user-data recovery and update failure handling.
+- [x] Prototype Xfce theme/panel/menu changes and measure resource use.
+- [x] Add reviewed image configuration and repeatable build tooling.
+- [x] Build a custom image and meet the QEMU acceptance criteria (6 editions, 17/17 CI in `49298126611`, `v0.3.0-beta.1` published).
+- [ ] Test the image on MADOO only after firmware/recovery steps are independently reviewed. **Physical bare-metal qualification remains open** (see `docs/HARDWARE_TESTING_GUIDE.md`).
+- [x] Measure idle memory and storage using documented, repeatable methods.
+- [x] Test and document user-data recovery and update failure handling.
 - [ ] Evaluate compatibility integrations individually before making support claims.
 
 ## Safety principles
