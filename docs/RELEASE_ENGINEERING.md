@@ -72,7 +72,7 @@ bash linux/build/validate-packages.sh linux/lite/manifests/lite-arm64-packages.l
 
 ## 6. Release Checklist
 
-- [ ] `npm run check:prototype` and `npm test` pass (`scripts/check-foundation.sh` + ShellCheck + `desktop-file-validate`)
+- [ ] `npm run check:prototype` and `npm test` pass (`scripts/check-foundation.sh` — runs ShellCheck when installed) plus `desktop-file-validate linux/branding/applications/*.desktop linux/branding/nexus-firstboot.desktop` (CI: `prototype-preview.yml`)
 - [ ] `bash linux/test/test-installer-safety.sh` passes
 - [ ] `bash linux/security/nexus-security-audit.sh --repo-only --repo . --strict` passes with `0` failures
 - [ ] `iso-and-qemu-validation.yml` matrix passes across all 6 editions (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, `lite-i386`, `lite-arm64`)

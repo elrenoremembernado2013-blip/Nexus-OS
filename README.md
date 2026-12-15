@@ -10,7 +10,7 @@ NEXUS OS is a multi-architecture Linux operating system suite built around three
 
 ## Quick Start
 
-**Five steps from zero to a running NEXUS OS USB stick.** Full detail (with screenshots-level walkthroughs and troubleshooting) lives in the **[Easy Download & USB Flash Guide](docs/DOWNLOAD_AND_USB_FLASH_GUIDE.md)**.
+**Five steps from zero to a running NEXUS OS USB stick.** The **[Easy Download & USB Flash Guide](docs/DOWNLOAD_AND_USB_FLASH_GUIDE.md)** has the full edition-by-edition walkthrough, boot-menu keys, and troubleshooting.
 
 **1. Pick your edition** (30-second cheat sheet):
 
