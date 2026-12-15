@@ -37,11 +37,11 @@ You will need a **USB flash drive that is at least 4 GB** (8 GB recommended for 
      - **Linux / macOS:** `cat nexus-os-22.3-<edition>-amd64.iso.part.* > nexus-os-22.3-<edition>-amd64.iso`
      - **Windows (cmd):** `copy /b nexus-os-22.3-<edition>-amd64.iso.part.00 + nexus-os-22.3-<edition>-amd64.iso.part.01 nexus-os-22.3-<edition>-amd64.iso`
 
-### Method B: From the Latest 6-Edition CI Build (`49298126611` / `49344888126`)
-If you prefer downloading a single unsplit CI `.zip` artifact from GitHub Actions:
-1. Open **GitHub Actions Run `49298126611`** (6-edition ISO + QEMU validation) or **`49344888126`** (6-edition release bundle):
+### Method B: From the Latest 6-Edition CI Build (`49298126611`)
+If you prefer downloading a single unsplit CI `.zip` artifact from GitHub Actions instead of the published Release, use the latest green 6-edition build:
+1. Open **GitHub Actions Run `49298126611`** (6-edition ISO + QEMU validation, `17/17` PASS, merged via PR #7):
    `https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49298126611`
-   *(You need to be signed into a GitHub account to download Actions artifacts.)*
+   *(You need to be signed into a GitHub account to download Actions artifacts. Note: CI artifacts are `.zip` bundles — not split — while the published Release `v0.3.0-beta.1` ships the same ISOs as `.part.*` chunks plus a unified `SHA256SUMS`.)*
 2. Scroll down to **Artifacts** and click the artifact matching your edition (for example, `nexus-iso-lite-i386` or `nexus-iso-lite-arm64`).
 3. Unzip the downloaded `.zip` file — inside you will find both the `.iso` file and its `.iso.sha256` checksum file.
 

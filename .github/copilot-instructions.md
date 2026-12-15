@@ -3,17 +3,16 @@
 You are the implementation engineer for NEXUS OS. Work directly in this repository, preserve existing features and visual identity, and make changes in small tested increments.
 
 ## Project goal
-Build a lightweight, secure, customizable desktop environment designed to run smoothly on older computers. Current files are a browser prototype; do not misrepresent it as a bootable operating system or as native hardware control.
+Build a lightweight, secure, customizable desktop environment designed to run smoothly on older computers. NEXUS OS ships **6 bootable live ISOs** (`cinnamon`, `xfce`, `lite-lxqt`, `lite` — Linux Mint 22.3 `x86_64`; `lite-i386` and `lite-arm64` — Debian 12 `i386`/`arm64`) plus a standalone **browser-based desktop prototype** (`index.html` + `app.js`). The prototype is a visual/integration reference, not the native desktop; keep the two clearly identified and never misrepresent one as the other.
 
 ## Linux-native desktop direction
 
-The first native desktop prototype baseline is Linux Mint 22.3 Xfce on its Ubuntu 24.04 LTS package base, targeting the HP Chromebook x360 14b (MADOO: 4 GB RAM, 32 GB eMMC). Treat this as an unvalidated prototype direction. Start with Xfce theme, panel and menu customization; do not build a custom compositor. Keep the existing browser prototype clearly identified as a prototype and visual reference. See `docs/PLATFORM_ARCHITECTURE.md` and `docs/LINUX_FOUNDATION.md`.
+The 4 64-bit Mint editions (`cinnamon`, `xfce`, `lite-lxqt`, `lite`) build on **Linux Mint 22.3 (Ubuntu 24.04 LTS Noble)**; the `lite-i386` / `lite-arm64` editions build on **Debian 12 Bookworm** for authentic 32-bit and ARM64 UEFI hardware. All 6 editions ship per-edition Plymouth boot splashes (installed via `install-nexus-plymouth.sh`), `zstd` ZRAM, UFW, `systemd`, and the `nexus-*` CLI tooling. Bare-metal physical hardware is **not yet qualified** — QEMU-only as of v0.3.0-beta.1. See `docs/PLATFORM_ARCHITECTURE.md`, `docs/LINUX_FOUNDATION.md`, and `docs/HARDWARE_TESTING_GUIDE.md`.
 
 ## Design
 - Premium, cinematic, minimalist dark UI with glass panels, warm copper/orange accents with optional cool theme variants, real non-AI photographic wallpapers, and careful typography.
-- Keep UI uncluttered and responsive.
-- Add a lightweight mode that reduces blur, shadows, animation and unnecessary work.
-- Respect prefers-reduced-motion and keyboard navigation.
+- Respect `prefers-reduced-motion` and keyboard navigation.
+- Keep the UI uncluttered and responsive; a low-resource/lightweight mode for small-RAM (`512 MiB`–`1 GiB`) machines.
 
 ## Engineering
 - Inspect the repository and current implementation before modifying it.
@@ -25,14 +24,12 @@ The first native desktop prototype baseline is Linux Mint 22.3 Xfce on its Ubunt
 - Avoid collecting personal data. Explain any external resource usage.
 - Preserve existing work. Avoid destructive rewrites unless necessary and explain why.
 - Add tests or manual verification steps for meaningful changes. Run available checks and report what was and was not tested.
+- Boot speed is an acceptance criterion: keep per-boot cost bounded (light autostart, no blocking work in `autostart`/Plymouth, bounded first-run setup).
 
 ## Current next tasks
-1. Review existing desktop/window code and correct bugs first.
-2. Review and test the updated window manager: focus/z-order, drag, resize, minimise, maximise/restore, edge snap; ensure snap/maximise states can restore cleanly. Check for syntax errors and pointer edge cases.
-3. Keep the calculator's hand-written arithmetic parser free of eval()/Function(); add regression tests if its logic changes.
-4. Improve keyboard accessibility, escape-to-close panels, and reduced motion.
-5. Keep notifications integrated in Control Centre.
-6. Do not claim system-level RAM, CPU, storage, network, power, security scans, or Steam integration unless connected to a native backend.
+1. Physical bare-metal qualification for all 6 editions (Wi-Fi, Bluetooth, audio/SOF, GPU acceleration, touchpads, suspend/resume, NVMe) — gates `Stable` (see `docs/HARDWARE_TESTING_GUIDE.md`).
+2. Complete interactive Ubiquity GUI install + 3-reboot persistence verification on spare hardware (QEMU coverage exists but GUI click-through is untested).
+3. Maintain per-edition CI green (`iso-and-qemu-validation.yml`) and the `v0.3.0-beta.1` release discipline (`release-isos.yml`); keep docs, READMEs, and `hw-compatibility-db.json` in sync with results.
 
 ## Report format
 After work, provide: summary, changed files, tests/checks run, known limitations, and suggested next task. Commit only focused, descriptive changes.
