@@ -1,6 +1,6 @@
 # NEXUS OS Linux Foundation
 
-> **Status (2026-12-14):** This is a Phase-1/Milestone-1 historical baseline. The repository **now ships 6 bootable NEXUS OS editions** (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, `lite-i386`, `lite-arm64`) published as pre-release **`v0.3.0-beta.1`** (CI run [`49298126611`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49298126611), 17/17 PASS; release run [`49362989872`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49362989872)). The statements below describing a stock Mint guest or a not-yet-bootable image are **historical**, kept for provenance. See `README.md` and `docs/PLATFORM_ARCHITECTURE.md` (current) for the live state. Bare-metal physical qualification remains outstanding (`NOT TESTED`).
+> **Status (2026-12-14):** This is a Phase-1/Milestone-1 historical baseline. The repository **now ships 6 bootable NEXUS OS editions** (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, `lite-i386`, `lite-arm64`) published as pre-release **`v0.3.0-beta.1`** (CI run [`49298126611`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49298126611), 17/17 PASS; release run [`49362989872`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49362989872)). The statements below describing a stock Mint guest or a not-yet-bootable image are **historical**, kept for provenance. See `README.md` and `docs/RELEASE_DASHBOARD.md` for the live state. Bare-metal physical qualification remains outstanding (`NOT TESTED`).
 
 ## Status and decision
 

@@ -158,7 +158,7 @@ NEXUS OS preserves upstream Linux Mint / Ubuntu signed APT repositories (`Acquir
 - In CLI mode (`nexus-disk-install`), always pass `--keep-efi --efi-part <ESP> --root-part <TARGET_PART>`.
 - In Ubiquity GUI mode (*"Something else"*), select the existing ESP as `/boot/efi` with **Format unchecked** and assign your separate Linux partition as `/`.
 - **Unsupported / Out-of-Scope Configurations:**
-  - Legacy BIOS / MBR installations via `nexus-disk-install` (UEFI GPT is required).
+  - MBR/msdos-partitioned disks via `nexus-disk-install` (both modes require GPT; dedicated Legacy BIOS installs work via `--boot-mode bios` with a GPT `bios_grub` partition, but UEFI GPT is the only dual-boot-qualified path).
   - Intel RST / RAID-on SATA controllers (switch storage mode only after backing up and understanding host OS boot impact — never alter firmware settings on primary machines casually).
   - BitLocker-encrypted Windows partitions without recovery keys backed up first.
   - Physical dual-boot testing on personal hardware remains **`NOT TESTED`** (only disposable QEMU simulated dual-boot `--keep-efi` has been tested).

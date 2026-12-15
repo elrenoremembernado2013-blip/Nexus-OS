@@ -23,9 +23,9 @@
 
 ---
 
-## 2. Independent Four-Edition ISO Build & Isolation Matrix
+## 2. Independent ISO Build & Isolation Matrix
 
-All four editions build from verified Linux Mint 22.3 (`noble` / `x86_64`) upstream ISOs via `linux/build/build-nexus-iso.sh` with distinct config files, package manifests, output filenames, squashfs payloads, and SHA-256 checksums:
+The four x86_64 editions below build from verified Linux Mint 22.3 (`noble` / `x86_64`) upstream ISOs and `lite-i386` builds from Debian 12 (`bookworm`), all driven by `linux/build/build-nexus-iso.sh` (which delegates `lite-i386` to `build-nexus-i386-iso.sh`), each with distinct config files, package manifests, output filenames, squashfs payloads, and SHA-256 checksums. (`lite-arm64` builds the same way from Debian 12 `arm64`; its current results are in §1's 6-edition run `49298126611` and the `v0.3.0-beta.1` release rather than this section's earlier tables.)
 
 | Edition | Config & Provisioner | Output ISO Filename (Observed CI Sizes & SHA-256 from `46442602158`) | DE / WM / Panel | Packages (Essential + Optional) | Lite Bloat Exclusion | Status |
 |---|---|---|---|---|---|---|

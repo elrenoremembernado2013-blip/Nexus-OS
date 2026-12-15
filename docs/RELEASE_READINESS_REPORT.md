@@ -25,7 +25,7 @@ True bare-metal hardware qualification, live ISO booting across physical UEFI/Se
 | Area | Verified Capabilities | Evidence |
 |---|---|---|
 | **Desktop Shell & Window Manager** | 12 preinstalled apps, independent instances, resize clamping, keyboard shortcuts, corrupted-storage recovery, fault isolation | `scripts/check-desktop-integration.js`, `scripts/check-window-manager.js`, `scripts/check-app-registry.js` |
-| **Native Bridge & Auth** | Loopback `127.0.0.1` HTTP server, per-session CSPRNG token (`X-Nexus-Token`), systemd user unit (`nexus-system-bridge.service`), allowlisted GUI tool launcher, all 16 `NexusNativeServices` endpoints | `apps/native-services.js`, `linux/mint/nexus-system-bridge.py`, `scripts/check-phase18-integration.js` |
+| **Native Bridge & Auth** | Loopback `127.0.0.1` HTTP server, per-session CSPRNG token (`X-Nexus-Token`), systemd user unit (`nexus-system-bridge.service`), allowlisted GUI tool launcher, all 13 `NexusNativeServices` adapters (`compatibility`, `control-centre`, `files`, `gaming`, `hardware`, `installer`, `packages`, `performance`, `personalisation`, `privacy-security`, `quantum`, `telemetry`, `terminal`) | `apps/native-services.js`, `linux/mint/nexus-system-bridge.py`, `scripts/check-phase18-integration.js` |
 | **Control Centre** | Real `nmcli`, `bluetoothctl`, `wpctl`/`pactl`, `brightnessctl`, `dunst`/`xfconf-query` DND, battery/updates/UFW status strip, debounced sliders, honest preview/unavailable states | `linux/mint/nexus-control-centre-cli.sh`, `app.js` |
 | **NEXUS Store** | APT & Flatpak search/info/installed/updates, dependency inspection (`packages.info`), PolicyKit (`pkexec`) auth, protected-package guardrails, cancellation & failure messages | `apps/software-centre.js`, `linux/mint/nexus-store-cli.sh`, `scripts/check-store-native.js` |
 | **Gaming Hub** | GPU/kernel driver, Vulkan (`vulkaninfo`), llvmpipe warning, Wine/Proton/Steam manifest scanning, Lutris/Heroic/GameMode/MangoHud checks, Gaming Mode toggle | `apps/gaming.js`, `linux/mint/nexus-gaming-cli.sh`, `scripts/check-gaming.js` |
@@ -72,4 +72,4 @@ True bare-metal hardware qualification, live ISO booting across physical UEFI/Se
 2. **Bare-Metal Hardware Qualification (Stage B/C)**:
    - Run `linux/hardware/nexus-hw-qualify.sh` on target physical laptops/desktops (Intel, AMD, NVIDIA Optimus, Realtek/Intel Wi-Fi, UEFI Secure Boot, S3/S0ix suspend/resume) since sandbox/CI runners do not cover physical firmware/GPU variance.
 3. **Signed Release Artifacts**:
-   - Sign final `.iso` checksums (`SHA256SUMS.gpg`) with the release maintainer GPG key before public distribution (`linux/build/prepare-release.sh`).
+   - Sign final `.iso` checksums (`SHA256SUMS.asc`) with the release maintainer GPG key before public distribution (`linux/build/prepare-release.sh --gpg-sign`).

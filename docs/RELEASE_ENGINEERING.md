@@ -43,7 +43,7 @@ Users downloading a release should verify both the GPG signature (when `SHA256SU
 ```sh
 gpg --import NEXUS-OS-RELEASE-KEY.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
-sha256sum -c SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
 ```
 
 Write to a removable USB drive using `nexus-usb-flash --flash --iso <iso> --device /dev/sdX --sha256 <sha_or_SHA256SUMS> --yes-erase-usb`, Linux Mint's **USB Image Writer** (`mintstick -m iso`), or `dd` after confirming the target device with `lsblk`:
