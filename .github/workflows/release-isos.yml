@@ -387,6 +387,10 @@ jobs:
             echo "NEXUS_RELEASE_GPG_PRIVATE_KEY secret not set; skipping GPG signature (unsigned SHA256SUMS)."
             exit 0
           fi
+          # Tolerate paste-artifacts (stray newlines/spaces) in the ID and
+          # passphrase secrets — both are whitespace-free by construction.
+          GPG_KEY_ID="$(printf '%s' "$GPG_KEY_ID" | tr -d '[:space:]')"
+          GPG_KEY_PASSPHRASE="$(printf '%s' "$GPG_KEY_PASSPHRASE" | tr -d '[:space:]')"
           gpg --batch --import <(printf '%s' "$GPG_KEY_PRIV")
           gpg_args=(--batch --yes --armor --detach-sign -o dist/SHA256SUMS.asc)
           if [ -n "$GPG_KEY_PASSPHRASE" ]; then
