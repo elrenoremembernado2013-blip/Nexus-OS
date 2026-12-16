@@ -16,10 +16,6 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: github-pages
-  cancel-in-progress: true
-
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -32,8 +28,8 @@ jobs:
           node-version: "22"
       - name: Install shellcheck and desktop-file-utils
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends shellcheck desktop-file-utils
-      - name: Run ShellCheck on added/modified scripts
-        run: shellcheck scripts/check-native-launchers.sh linux/branding/nexus-launch-app.sh linux/mint/nexus-firstboot.sh linux/mint/nexus-gaming-cli.sh linux/lite/provision-nexus-lite.sh linux/lite/scripts/provision-nexus-lite-lxqt.sh linux/mint/provision-nexus-guest.sh
+      - name: Run ShellCheck on all shell scripts
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck --exclude=SC2337
       - name: Validate .desktop launchers
         run: desktop-file-validate linux/branding/applications/*.desktop linux/branding/nexus-firstboot.desktop
       - name: Run foundation and prototype checks
@@ -43,6 +39,9 @@ jobs:
     needs: check
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/nexus-linux-foundation'
     runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages
+      cancel-in-progress: true
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -62,6 +61,9 @@ jobs:
         uses: actions/upload-pages-artifact@v4
         with:
           path: site
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Deploy preview
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}

@@ -21,7 +21,7 @@ STUB
 }
 
 clear_stubs() {
-  rm -f "$STUB_DIR"/*
+  rm -f "${STUB_DIR:?}"/*
 }
 
 run_case() {
