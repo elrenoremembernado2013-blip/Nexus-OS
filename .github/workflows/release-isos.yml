@@ -367,7 +367,7 @@ jobs:
               "- **Virtual QEMU/KVM Qualification:** Verified across all 6 editions in CI (`run-qemu-validation.sh` + `run-virtual-qualification.sh`).",
               "- **Physical Bare-Metal Hardware:** **NOT YET TESTED on physical hardware.**",
               "- **Release Signing:** " + (
-                  "`SHA256SUMS` is GPG-signed (`SHA256SUMS.asc`) — verify with `gpg --import RELEASE_SIGNING_KEY.asc` (fingerprint `E249A327B09E1F07EB7BD9B5F6E84672DAC69999`)."
+                  "`SHA256SUMS` is GPG-signed (`SHA256SUMS.asc`) — verify with `gpg --import RELEASE_SIGNING_KEY.asc` (fingerprint `8D457ABECF1694EB29A495D9DEAB18D151222D96`)."
                   if os.environ.get("HAVE_GPG_KEY") == "true"
                   else "Pre-release artifacts ship with SHA-256 `SHA256SUMS` (`signature_status: unsigned` unless `SHA256SUMS.asc` is attached)."
               ),
