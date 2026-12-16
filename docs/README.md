@@ -12,6 +12,7 @@ relative links, `#anchors`, and heading uniqueness are checked on each run.
 | [Standard vs. Lite Editions](STANDARD_VS_LITE_EDITIONS.md) | Which of the 6 editions fits which machine, with qualification status |
 | [Hardware Compatibility Matrix](HARDWARE_COMPATIBILITY.md) | Supported / unsupported computer classes, firmware paths, component classifications |
 | [Hardware Testing Guide](HARDWARE_TESTING_GUIDE.md) | Bare-metal qualification programme (Stage A/B), contribution flow — currently `NOT TESTED` |
+| [Bare-Metal Sign-Off Worksheet](BARE_METAL_SIGNOFF.md) | Fill-in checklist for the three `Stable` gates: Stage A/B hardware, GPU browser + Ubiquity walkthrough, signed checksums |
 
 ## Build, test & release
 

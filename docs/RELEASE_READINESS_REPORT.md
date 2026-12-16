@@ -68,8 +68,8 @@ True bare-metal hardware qualification, live ISO booting across physical UEFI/Se
 ## 5. Remaining Release Blockers Before General Availability (GA)
 
 1. **Full ISO Build + QEMU Validation Sign-Off**:
-   - `iso-and-qemu-validation.yml` validates ISO assembly, boot, memory profiles, LUKS/manual install, dual-boot, and Secure Boot across editions; final GA requires all matrix jobs green on the release commit.
+   - `iso-and-qemu-validation.yml` validates ISO assembly, boot, memory profiles, LUKS/manual install, dual-boot, and Secure Boot across editions, and since 2026-12-16 also runs its qualifying matrix on pull requests to `main` (first proven green on PR #11); final GA requires all matrix jobs green on the release commit.
 2. **Bare-Metal Hardware Qualification (Stage B/C)**:
-   - Run `linux/hardware/nexus-hw-qualify.sh` on target physical laptops/desktops (Intel, AMD, NVIDIA Optimus, Realtek/Intel Wi-Fi, UEFI Secure Boot, S3/S0ix suspend/resume) since sandbox/CI runners do not cover physical firmware/GPU variance.
+   - Run `linux/hardware/nexus-hw-qualify.sh` on target physical laptops/desktops (Intel, AMD, NVIDIA Optimus, Realtek/Intel Wi-Fi, UEFI Secure Boot, S3/S0ix suspend/resume) since sandbox/CI runners do not cover physical firmware/GPU variance. Progress is tracked in the fillable worksheet [`BARE_METAL_SIGNOFF.md`](BARE_METAL_SIGNOFF.md).
 3. **Signed Release Artifacts**:
-   - Sign final `.iso` checksums (`SHA256SUMS.asc`) with the release maintainer GPG key before public distribution (`linux/build/prepare-release.sh --gpg-sign`).
+   - Sign final `.iso` checksums (`SHA256SUMS.asc`) with the release maintainer GPG key before public distribution (`linux/build/prepare-release.sh --gpg-sign`; CI path: the `release-isos.yml` GPG sign step with public key [`RELEASE_SIGNING_KEY.asc`](../RELEASE_SIGNING_KEY.asc) — infrastructure implemented, remaining: secrets configured + first signed release).
