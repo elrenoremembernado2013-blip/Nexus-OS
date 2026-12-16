@@ -81,8 +81,8 @@ nexus-browser-qualify --edition <edition> --browsers falkon,firefox --confirm --
 
 - [x] Signing implemented in `.github/workflows/release-isos.yml` (GPG sign + verify step, attaches `SHA256SUMS.asc`)
 - [x] Public key committed: [`RELEASE_SIGNING_KEY.asc`](../RELEASE_SIGNING_KEY.asc) — fingerprint `8D457ABECF1694EB29A495D9DEAB18D151222D96`
-- [ ] `NEXUS_RELEASE_GPG_PRIVATE_KEY`, `NEXUS_RELEASE_GPG_KEY_ID`, `NEXUS_RELEASE_GPG_PASSPHRASE` secrets configured in repository settings
-- [ ] First signed release published (`SHA256SUMS.asc` + `RELEASE_SIGNING_KEY.asc` attached, notes show the signed line)
+- [x] `NEXUS_RELEASE_GPG_PRIVATE_KEY`, `NEXUS_RELEASE_GPG_KEY_ID`, `NEXUS_RELEASE_GPG_PASSPHRASE` secrets configured in repository settings (verified by precheck run [`49801440077`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49801440077): import → fingerprint match → sign → verify all green)
+- [x] First signed release published — [`v0.3.0-beta.2`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases/tag/v0.3.0-beta.2) (run [`49801627603`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49801627603)): `SHA256SUMS.asc` + `RELEASE_SIGNING_KEY.asc` attached, notes show the signed line
 
 ## Sign-off
 
