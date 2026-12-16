@@ -10,7 +10,7 @@
 
 1. **Steam & Store Gaming Ecosystem**:
    - Steam is packaged via Linux Mint/Ubuntu's `steam-installer` APT package (`linux/mint/nexus-gaming-cli.sh steam install` -> `nexus-store-cli.sh install apt steam-installer` with `pkexec`).
-   - Supporting tools in `apps/store-catalog.js` and `linux/config/mint-packages.list`: `GameMode`, `MangoHud`, `Lutris` (`net.lutris.Lutris` via Flathub), and `Heroic Games Launcher` (`com.heroicgameslauncher.hgl` via Flathub).
+   - `GameMode` ships in the optional `gaming` section of `linux/config/mint-packages.list` (installed with `--with-gaming`) and is listed in `apps/store-catalog.js`. `nexus-gaming-cli.sh status` additionally detects optional `MangoHud` (`sudo apt install mangohud`), `Lutris` (`net.lutris.Lutris` via Flathub), and `Heroic Games Launcher` (`com.heroicgameslauncher.hgl` via Flathub) and prints install guidance when they are missing.
 
 2. **Graphics & Drivers**:
    - AMD and Intel GPUs use Linux Mint's built-in open-source Mesa / `amdgpu` / `i915` drivers (`mesa-vulkan-drivers`, `vulkan-tools`).

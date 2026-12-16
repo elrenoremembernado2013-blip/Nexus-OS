@@ -28,7 +28,7 @@ The file is written with user-only permissions and applied through the same cros
 
 ## Dock, Panel, Effects & Profiles
 
-- **Dock & Panel**: position (`bottom`, `left`, `right`), icon size (`36`, `43`, `52` px), spacing, auto-hide (`false`, `true`, `intel`), background style (`glass`, `solid`, `minimal`), running indicators, desktop shortcuts, and 24-hour clock format.
+- **Dock & Panel**: position (`bottom`, `left`, `right`), icon size (`36`, `44`, `54` px for `small` / `medium` / `large`), spacing, auto-hide (`false`, `true`, `intel`), background style (`glass`, `solid`, `minimal`), running indicators, desktop shortcuts, and 24-hour clock format.
 - **Effects**: `Off`, `Subtle`, `Balanced`, `Enhanced` levels plus blur slider (`0–28 px`) and Reduced Motion support, mapping cleanly to `org.cinnamon.desktop.interface enable-animations` and `org.cinnamon desktop-effects`.
 - **Profiles**: `NEXUS Default`, `Minimal`, `Gaming`, `Productivity`, `Cinematic`, and `Lightweight`, with single-click undo in Settings and `--preset-profile` CLI / `POST /api/personalisation/apply` bridge support.
 

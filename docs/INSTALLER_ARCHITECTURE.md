@@ -27,7 +27,7 @@ NEXUS OS ships two complementary installation paths plus a dedicated read-only-b
 | Qualification Tier | Automated Status | Notes |
 |---|---|---|
 | **1. Installer Launch Verified** | **PASS (`45919673389`, QEMU)** | `ubiquity gtk_ui` window launch verified via X11 + QMP screenshot across `lite` (`1G+`), `lite-lxqt` (`1G+`), `cinnamon`, and `xfce`. |
-| **2. Individual Screens Navigated & Verified** | **Implemented (`nexus-guest-test.py` + `qemu-graphical-runner.py`), awaiting CI run** | QMP `send-key` + `/var/log/installer/debug` step inspection (`01_language` -> `02_keyboard` -> `03_prepare` -> `04_partman`) added in Phase 13.1. |
+| **2. Individual Screens Navigated & Verified** | **Automated — runs inside CI's `--graphical` suite and is reported as `ubiquity_ui.qualification_tier` / `individual_screens_verified` (the CI PASS gate itself only requires Tier 1 window mapping)** | QMP `send-key` + `/var/log/installer/debug` step inspection (`01_language` -> `02_keyboard` -> `03_prepare` -> `04_partman`) via `nexus-guest-test.py` + `qemu-graphical-runner.py`, added in Phase 13.1. |
 | **3. Complete GUI Install Verified** | **`NOT TESTED`** | Full click-through Ubiquity installation to completion & reboot remains untested (automated installs use `nexus-disk-install.sh`). |
 | **4. Installed-System Boot Verified** | **PASS (`45919673389`, QEMU CLI installs)** | `3/3` ISO-free UEFI boots per edition/tier after `nexus-disk-install.sh` (unencrypted, manual, recovery, LUKS2, dual-boot `--keep-efi`, OVMF Secure Boot). |
 
@@ -46,5 +46,5 @@ NEXUS OS ships two complementary installation paths plus a dedicated read-only-b
 ## What Remains `NOT TESTED` or `Unsupported`
 
 - **Complete interactive Ubiquity GUI installation** (wizard click-through from Language to Reboot, Ubiquity `partman-auto-crypto` GUI, and Ubiquity NTFS resize) (`NOT TESTED`).
-- **Legacy BIOS (CSM / MBR)** non-UEFI installed boot (`Unsupported` in `nexus-disk-install.sh`, which enforces UEFI `x86_64-efi`).
+- **Legacy BIOS (CSM) non-UEFI installed boot:** supported via `nexus-disk-install.sh --boot-mode bios` (GPT `bios_grub` + `grub-pc`/`i386-pc`) and CI-verified on `lite-lxqt` and `lite-i386` (`48996946928`); MBR/msdos partition layouts are unsupported (GPT is required in both modes) and physical bare-metal BIOS firmware remains `NOT TESTED`.
 - **Physical NVMe, SATA, eMMC**, **physical Windows BitLocker/Fast-Startup dual-boot**, and **physical OEM UEFI Secure Boot** hardware installations (`NOT TESTED`).

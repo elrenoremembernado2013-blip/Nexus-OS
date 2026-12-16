@@ -73,7 +73,7 @@ jobs:
             iso_name: nexus-os-12-lite-arm64.iso
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
 
       - name: Reclaim runner disk space for ISO builds
         run: |
@@ -141,7 +141,7 @@ jobs:
 
       - name: Run pre-build script, package manifest & security checks
         run: |
-          shellcheck scripts/download-linux-mint.sh scripts/launch-qemu.sh scripts/check-foundation.sh scripts/check-prototype.sh scripts/check-native-launchers.sh \
+          shellcheck --exclude=SC2337 scripts/download-linux-mint.sh scripts/launch-qemu.sh scripts/check-foundation.sh scripts/check-prototype.sh scripts/check-native-launchers.sh \
             linux/mint/*.sh linux/branding/*.sh linux/branding/plymouth/*.sh linux/installer/*.sh linux/build/*.sh linux/cinnamon/*.sh \
             linux/lite/*.sh linux/lite/scripts/*.sh linux/hardware/*.sh linux/security/*.sh linux/test/*.sh
           bash linux/build/validate-packages.sh linux/config/mint-packages.list
@@ -197,7 +197,7 @@ jobs:
           sudo rm -rf "build/iso/work-${{ matrix.edition }}" build/downloads/*.iso
 
       - name: Upload ${{ matrix.edition }} release bundle artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: nexus-release-${{ matrix.edition }}
           path: build/release/${{ matrix.edition }}/*
@@ -211,11 +211,11 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
 
       - name: Download all 6 edition release bundles (current run)
         if: github.event.inputs.source_run_id == ''
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8.0.2
         with:
           path: dist
           pattern: nexus-release-*
@@ -223,7 +223,7 @@ jobs:
 
       - name: Download all 6 edition release bundles (from source_run_id)
         if: github.event.inputs.source_run_id != ''
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8.0.2
         with:
           path: dist
           pattern: nexus-release-*

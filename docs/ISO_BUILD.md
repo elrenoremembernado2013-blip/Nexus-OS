@@ -2,7 +2,7 @@
 
 ## Status
 
-All **6 NEXUS OS editions** (**NEXUS Standard Cinnamon**, **MADOO Xfce**, **NEXUS Lite Openbox**, **NEXUS Lite LXQt**, **NEXUS Lite 32-bit `lite-i386`**, and **NEXUS Lite ARM64 `lite-arm64`**) are built reproducibly, verified free of test infrastructure (including per-edition `casper/initrd` Plymouth themes), graphically booted in QEMU/OVMF/AAVMF/SeaBIOS, installed onto disposable virtual disks, and verified across 3 ISO-free reboots (**17/17 PASS** in CI run [`49298126611`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49298126611), superseding `48996946928` and `45919673389`). Pre-release **[`v0.3.0-beta.1`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases/tag/v0.3.0-beta.1)** is published (`49362989872` / `49344888126`, unsigned `SHA256SUMS`, automatic `1,800 MiB` `.iso.part.*` splitting for >2 GiB `amd64` assets). Physical bare-metal qualification remains `NOT TESTED` (`Stage: Beta Pre-Release (Virtual Only)`).
+All **6 NEXUS OS editions** (**NEXUS Standard Cinnamon**, **NEXUS OS Xfce**, **NEXUS Lite Openbox**, **NEXUS Lite LXQt**, **NEXUS Lite 32-bit `lite-i386`**, and **NEXUS Lite ARM64 `lite-arm64`**) are built reproducibly, verified free of test infrastructure (including per-edition `casper/initrd` Plymouth themes), graphically booted in QEMU/OVMF/AAVMF/SeaBIOS, installed onto disposable virtual disks, and verified across 3 ISO-free reboots (**17/17 PASS** in CI run [`49298126611`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49298126611), superseding `48996946928` and `45919673389`). Pre-release **[`v0.3.0-beta.1`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases/tag/v0.3.0-beta.1)** is published (`49362989872` / `49344888126`, unsigned `SHA256SUMS`, automatic `1,800 MiB` `.iso.part.*` splitting for >2 GiB `amd64` assets). Physical bare-metal qualification remains `NOT TESTED` (`Stage: Beta Pre-Release (Virtual Only)`).
 
 ## NEXUS Linux Architecture
 
@@ -12,7 +12,7 @@ NEXUS OS uses **Linux Mint 22.3** (Ubuntu 24.04 LTS Noble package base, `x86_64`
 - **Package Management:** Signed Ubuntu/Mint APT repositories (`apt`, `unattended-upgrades`) plus Flatpak (`flatpak`) for desktop applications.
 - **Editions:**
   - `cinnamon`: Full NEXUS Standard Cinnamon desktop (`linux/config/cinnamon-packages.list`).
-  - `xfce`: MADOO Xfce desktop (`linux/config/mint-packages.list`), tuned for 4 GiB RAM / 32 GiB eMMC targets.
+  - `xfce`: NEXUS OS Xfce desktop (`linux/config/mint-packages.list`), tuned for 4 GiB RAM / 32 GiB eMMC targets.
   - `lite`: Ultra-low-RAM Openbox + `tint2` + `zram` desktop (`linux/lite/lite-packages.list` / `linux/lite/manifests/lite-openbox-packages.list`).
   - `lite-lxqt`: Curated Lubuntu/Ubuntu Noble LXQt + Openbox + `zram` desktop (`linux/lite/manifests/lite-lxqt-packages.list`).
   - `lite-i386`: Debian 12 Bookworm (`i386`, non-PAE & PAE `linux-image-686`) Openbox + `tint2` + `zram` desktop with hybrid Legacy BIOS + 32-bit IA32 UEFI (`BOOTIA32.EFI`) (`linux/lite/manifests/lite-i386-packages.list`, `linux/build/build-nexus-i386-iso.sh`).

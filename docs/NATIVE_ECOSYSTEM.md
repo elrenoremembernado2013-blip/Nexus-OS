@@ -30,6 +30,6 @@ NEXUS OS explicitly distinguishes how each application operates (`NexusDesktopSh
 - **Bridge Isolation**: `nexus-system-bridge.py` refuses to run as root (`euid == 0`), binds strictly to `127.0.0.1`, validates `Origin`, and requires a per-session `0600`-protected `X-Nexus-Token`.
 - **`$HOME`-Jailed File Manager**: `SafeHomeFilesManager` resolves all paths against `Path.home().resolve()`, denies `..`/symlink escapes outside `$HOME` (`403`), hides/blocks `.ssh`, `.gnupg`, `.pki`, `.aws`, `.kube`, and protects `.config/nexus-os` from deletion.
 
-## 4. Four-Edition Compatibility
+## 4. Edition Compatibility (All 6)
 
-Native launchers (`linux/branding/nexus-launch-app.sh` and `linux/branding/applications/*.desktop`) adapt automatically across **Cinnamon** (`nemo`, `gnome-terminal`, `cinnamon-settings`), **Xfce** (`thunar`, `xfce4-terminal`, `xfce4-settings-manager`), **Lite LXQt** (`pcmanfm-qt`, `qterminal`, `lxqt-config`, `qps`), and **Lite Openbox** (`pcmanfm`, `lxterminal`, `obconf`, `lxtask`). Heavy apps and animations are never forced onto Lite editions.
+Native launchers (`linux/branding/nexus-launch-app.sh` and `linux/branding/applications/*.desktop`) adapt automatically across **Cinnamon** (`nemo`, `gnome-terminal`, `cinnamon-settings`), **Xfce** (`thunar`, `xfce4-terminal`, `xfce4-settings-manager`), **Lite LXQt** (`pcmanfm-qt`, `qterminal`, `lxqt-config`, `qps`), and **Lite Openbox** (`pcmanfm`, `lxterminal`, `obconf`, `lxtask`) — the same Lite Openbox launcher stack also ships on the Debian-based `lite-i386` and `lite-arm64` editions. Heavy apps and animations are never forced onto Lite editions.

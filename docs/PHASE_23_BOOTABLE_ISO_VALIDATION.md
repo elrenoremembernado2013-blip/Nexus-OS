@@ -23,7 +23,7 @@ NEXUS OS builds a real bootable `x86_64` Linux distribution—not a web-page wra
 
 ---
 
-## 2. Four Editions
+## 2. Editions (All 6)
 
 | Edition | Config | Desktop & Panel | Default File Manager & Terminal | Heavyweight Apps Policy | Target RAM |
 |---|---|---|---|---|---|
@@ -31,6 +31,8 @@ NEXUS OS builds a real bootable `x86_64` Linux distribution—not a web-page wra
 | **XFCE** | `linux/config/nexus-system.conf` | XFCE (`xfwm4`) | `thunar`, `xfce4-terminal` | Mint XFCE desktop; Steam/Wine/Waydroid optional on demand | 2048 MiB min / 4096 MiB rec |
 | **Lite LXQt** | `linux/lite/nexus-lite-lxqt.conf` | LXQt + Openbox (`lxqt-panel`, no compositor) | `pcmanfm-qt`, `qterminal` | Zero preinstalled Cinnamon/Steam/Wine/Waydroid/browser bloat; zstd zram 50% | 512 MiB exp / 1024 MiB rec |
 | **Lite Openbox** | `linux/lite/nexus-lite.conf` | Openbox + `tint2` (no compositor) | `pcmanfm`, `lxterminal` | Zero preinstalled Cinnamon/Steam/Wine/Waydroid/browser bloat; zstd zram 50% | 512 MiB exp / 1024 MiB rec |
+| **Lite 32-bit (`lite-i386`, Debian 12)** | `linux/lite/nexus-lite-i386.conf` | Openbox + `tint2` (no compositor) | `pcmanfm`, `lxterminal` | Debian 12 `--no-install-recommends`; zero Mint/Steam/Wine/Waydroid/browser bloat; zstd zram 50% | 512 MiB min / 1024 MiB rec |
+| **Lite ARM64 (`lite-arm64`, Debian 12)** | `linux/lite/nexus-lite-arm64.conf` | Openbox + `tint2` (no compositor) | `pcmanfm`, `lxterminal` | Debian 12 `--no-install-recommends`; zero Mint/Steam/Wine/Waydroid/browser bloat; zstd zram 50% | 512 MiB min / 1024 MiB rec |
 
 ---
 
@@ -59,17 +61,21 @@ bash linux/build/check-build-prereqs.sh --edition lite-lxqt --strict
    bash scripts/download-linux-mint.sh --edition xfce      # for xfce, lite, lite-lxqt
    bash scripts/download-linux-mint.sh --edition cinnamon  # for cinnamon
    ```
-2. Build any of the four editions:
+2. Build any of the six editions through the unified entry point (`lite-i386` / `lite-arm64` bootstrap Debian 12 automatically — no Mint base ISO needed):
    ```sh
    sudo bash linux/build/build-nexus-iso.sh --edition cinnamon
    sudo bash linux/build/build-nexus-iso.sh --edition xfce
-   sudo bash linux/lite/scripts/build-nexus-lite-lxqt-iso.sh
-   sudo bash linux/lite/build-nexus-lite-iso.sh
+   sudo bash linux/build/build-nexus-iso.sh --edition lite-lxqt
+   sudo bash linux/build/build-nexus-iso.sh --edition lite
+   sudo bash linux/build/build-nexus-iso.sh --edition lite-i386
+   sudo bash linux/build/build-nexus-iso.sh --edition lite-arm64
    ```
-   Each build outputs:
+   The four x86_64 editions each output:
    - `build/iso/out/nexus-os-22.3-<edition>-amd64.iso`
    - `build/iso/out/nexus-os-22.3-<edition>-amd64.iso.sha256`
    - `build/iso/out/nexus-os-22.3-<edition>-amd64.iso.build-info.json` (recording `source_commit`, `source_branch`, `source_dirty`, `base_distro`, `base_version`, `ubuntu_codename`, `package_repositories`, `build_environment`, and checksums)
+
+   The Debian editions output `build/iso/out/nexus-os-12-lite-i386.iso` / `build/iso/out/nexus-os-12-lite-arm64.iso` (plus the same `.sha256` and `.build-info.json` companions). The dedicated wrappers `linux/lite/scripts/build-nexus-lite-lxqt-iso.sh` and `linux/lite/build-nexus-lite-iso.sh` remain available as equivalents for `lite-lxqt` and `lite`.
 
 3. Verify integrity, checksum, BIOS + UEFI boot catalog, and production/test separation:
    ```sh

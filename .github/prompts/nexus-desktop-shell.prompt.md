@@ -1,9 +1,9 @@
 # Copilot Task — NEXUS OS desktop shell and window manager
 
-Work on the `nexus-linux-foundation` branch. Read `.github/copilot-instructions.md` first.
+Work on the current working branch (never on `main` directly). Read `.github/copilot-instructions.md` first.
 
 ## Scope
-This prompt covers the browser prototype only. The Linux-native prototype direction is documented in `docs/PLATFORM_ARCHITECTURE.md`; do not treat browser changes here as native desktop integration.
+This prompt covers the browser prototype only. The Linux-native prototype direction is documented in `docs/PLATFORM_ARCHITECTURE.md` (a Phase-1 historical baseline; current status lives in `docs/RELEASE_DASHBOARD.md`); do not treat browser changes here as native desktop integration.
 
 ## Context
 The current browser prototype has a warm copper/orange accent, smoky charcoal glass surfaces, a photographic mountain wallpaper, a translucent dock, and floating application windows. Preserve this visual direction and existing apps.
@@ -30,7 +30,7 @@ The current browser prototype has a warm copper/orange accent, smoky charcoal gl
 - Do not use `eval()`, `Function()`, or dynamic code execution.
 - Do not add dependencies without explaining why.
 - Preserve the existing design and features.
-- Make focused commits on this branch only. Do not merge into main.
+- Make focused commits on the current working branch only. Do not merge into `main` directly.
 
 ## Report
 Summarise changed files, commits, checks run and their results, known limitations, and the next recommended task.

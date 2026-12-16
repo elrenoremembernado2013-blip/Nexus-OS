@@ -33,4 +33,4 @@
 
 1. Bare-metal Stage A & Stage B hardware qualification (`docs/HARDWARE_TESTING_GUIDE.md`) across Intel, AMD, NVIDIA, Wi-Fi/BT, SOF audio, touchpads, battery, suspend/resume, internal NVMe/eMMC, 32-bit IA32 UEFI (`BOOTIA32.EFI`), and physical OEM UEFI Secure Boot (`NOT TESTED`).
 2. Physical GPU-accelerated browser verification across all 6 editions (`NOT TESTED`) and complete interactive Ubiquity GUI wizard walkthrough on spare test disks (`NOT TESTED`).
-3. Signed GPG release checksums (`SHA256SUMS.gpg`) for GA distribution (`.github/workflows/release-isos.yml` currently publishes unsigned SHA-256 `SHA256SUMS` pre-releases).
+3. Signed GPG release checksums (`SHA256SUMS.asc`) for GA distribution (`.github/workflows/release-isos.yml` currently publishes unsigned SHA-256 `SHA256SUMS` pre-releases).

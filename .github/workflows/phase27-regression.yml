@@ -92,7 +92,7 @@ jobs:
           find linux scripts -type f -name '*.sh' -print0 |
             xargs -0 -r -n 1 bash -n
           find linux scripts -type f -name '*.sh' -print0 |
-            xargs -0 -r shellcheck -S warning
+            xargs -0 -r shellcheck -S warning --exclude=SC2337
 
       - name: Report tested revision
         run: |

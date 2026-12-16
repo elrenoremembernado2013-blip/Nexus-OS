@@ -1,5 +1,7 @@
 # NEXUS OS Platform Architecture
 
+> **Status (2026-12-14):** This is a Phase-1/Milestone-1 historical baseline. The repository **now ships 6 bootable NEXUS OS editions** (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, `lite-i386`, `lite-arm64`) published as pre-release **`v0.3.0-beta.1`** (CI run [`49298126611`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49298126611), 17/17 PASS; release run [`49362989872`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49362989872)). The statements below describing a stock Mint guest or a not-yet-bootable image are **historical**, kept for provenance. See `README.md` and `docs/RELEASE_DASHBOARD.md` for the live state. Bare-metal physical qualification remains outstanding (`NOT TESTED`).
+
 ## Decision
 
 For the HP Chromebook x360 14b reference device, NEXUS's first native desktop base is **Linux Mint 22.3 Xfce**, using its Ubuntu 24.04 LTS (Noble) package base. This is a deliberate hardware-fit choice: the device has 4 GB RAM and 32 GB eMMC, and the Mint team recommends 4 GB RAM and 20 GB disk for Mint. Ubuntu 26.04 Desktop lists 6 GB RAM and 25 GB free disk for a comfortable experience. Ubuntu remains the upstream base; an Ubuntu minimal/server build may be reconsidered only if Mint has a documented blocker or fails device qualification.

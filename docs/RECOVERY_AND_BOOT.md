@@ -108,7 +108,22 @@ If an installed NEXUS OS system fails to boot or drops to a `grub>` prompt:
   sudo cryptsetup luksAddKey /dev/sdX3
   ```
 - **Rebuild encrypted initramfs from a live session if boot fails after a kernel update:**
-  Unlock `/dev/sdX3` to `nexus_crypt`, mount `/`, `/boot`, `/boot/efi`, bind `/dev /proc /sys /run`, verify `/etc/cryptsetup-initramfs/conf-hook` contains `CRYPTSETUP=y`, and run:
+  Unlock `/dev/sdX3` to `nexus_crypt`, mount `/`, `/boot`, `/boot/efi`, bind `/dev /proc /sys /run`, verify `/etc/cryptsetup-initramfs/conf-hook` contains `CRYPTSETUP=y`, and regenerate the initramfs from inside the chroot:
+  ```bash
+  sudo cryptsetup luksOpen /dev/sdX3 nexus_crypt
+  sudo mount /dev/mapper/nexus_crypt /mnt
+  sudo mount /dev/sdX2 /mnt/boot          # separate /boot partition (if used)
+  sudo mount /dev/sdX1 /mnt/boot/efi      # FAT32 EFI System Partition
+  for d in dev proc sys run; do sudo mount --bind "/$d" "/mnt/$d"; done
+  grep -q '^CRYPTSETUP=y' /mnt/etc/cryptsetup-initramfs/conf-hook && echo "CRYPTSETUP=y confirmed"
+  sudo chroot /mnt update-initramfs -u -k all
+  for d in run sys proc dev; do sudo umount "/mnt/$d"; done
+  sudo umount -R /mnt
+  ```
+  Then remove the live USB and reboot. If boot still fails, back up the rebuilt initramfs before retrying.
+
+---
+
 ## 6. Driver, Network, Desktop Environment, Low Storage & Recovery Mode
 
 Use `nexus-recovery --guide <topic>` for quick terminal instructions or follow these safe steps:
@@ -122,7 +137,7 @@ Use `nexus-recovery --guide <topic>` for quick terminal instructions or follow t
 
 ---
 
-## 6. Package & Interrupted Update Repair
+## 7. Package & Interrupted Update Repair
 
 If an update or package installation was interrupted:
 
@@ -137,20 +152,20 @@ NEXUS OS preserves upstream Linux Mint / Ubuntu signed APT repositories (`Acquir
 
 ---
 
-## 7. Dual-Boot Preservation Notes
+## 8. Dual-Boot Preservation Notes
 
 - **Never format a shared EFI System Partition** used by Windows or another Linux distribution.
 - In CLI mode (`nexus-disk-install`), always pass `--keep-efi --efi-part <ESP> --root-part <TARGET_PART>`.
 - In Ubiquity GUI mode (*"Something else"*), select the existing ESP as `/boot/efi` with **Format unchecked** and assign your separate Linux partition as `/`.
 - **Unsupported / Out-of-Scope Configurations:**
-  - Legacy BIOS / MBR installations via `nexus-disk-install` (UEFI GPT is required).
+  - MBR/msdos-partitioned disks via `nexus-disk-install` (both modes require GPT; dedicated Legacy BIOS installs work via `--boot-mode bios` with a GPT `bios_grub` partition, but UEFI GPT is the only dual-boot-qualified path).
   - Intel RST / RAID-on SATA controllers (switch storage mode only after backing up and understanding host OS boot impact — never alter firmware settings on primary machines casually).
   - BitLocker-encrypted Windows partitions without recovery keys backed up first.
   - Physical dual-boot testing on personal hardware remains **`NOT TESTED`** (only disposable QEMU simulated dual-boot `--keep-efi` has been tested).
 
 ---
 
-## 8. Interrupted-Install Recovery
+## 9. Interrupted-Install Recovery
 
 If `nexus-disk-install` exits early or is interrupted:
 - It automatically runs `cleanup()` on `EXIT` to unmount `/mnt/nexus-install-target` and close `/dev/mapper/nexus_crypt`.

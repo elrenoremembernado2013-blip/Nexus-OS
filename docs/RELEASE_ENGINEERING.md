@@ -43,7 +43,7 @@ Users downloading a release should verify both the GPG signature (when `SHA256SU
 ```sh
 gpg --import NEXUS-OS-RELEASE-KEY.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
-sha256sum -c SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
 ```
 
 Write to a removable USB drive using `nexus-usb-flash --flash --iso <iso> --device /dev/sdX --sha256 <sha_or_SHA256SUMS> --yes-erase-usb`, Linux Mint's **USB Image Writer** (`mintstick -m iso`), or `dd` after confirming the target device with `lsblk`:
@@ -72,7 +72,7 @@ bash linux/build/validate-packages.sh linux/lite/manifests/lite-arm64-packages.l
 
 ## 6. Release Checklist
 
-- [ ] `npm run check:prototype` and `npm test` pass (`scripts/check-foundation.sh` + ShellCheck + `desktop-file-validate`)
+- [ ] `npm run check:prototype` and `npm test` pass (`scripts/check-foundation.sh` — runs ShellCheck when installed) plus `desktop-file-validate linux/branding/applications/*.desktop linux/branding/nexus-firstboot.desktop` (CI: `prototype-preview.yml`)
 - [ ] `bash linux/test/test-installer-safety.sh` passes
 - [ ] `bash linux/security/nexus-security-audit.sh --repo-only --repo . --strict` passes with `0` failures
 - [ ] `iso-and-qemu-validation.yml` matrix passes across all 6 editions (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, `lite-i386`, `lite-arm64`)
