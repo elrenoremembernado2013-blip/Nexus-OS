@@ -1,5 +1,6 @@
 # Generated images, VM state, caches, and local secrets
 /build/
+/.release-signing-material/
 __pycache__/
 *.pyc
 *.iso

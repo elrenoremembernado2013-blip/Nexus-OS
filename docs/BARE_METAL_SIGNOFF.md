@@ -80,7 +80,7 @@ nexus-browser-qualify --edition <edition> --browsers falkon,firefox --confirm --
 ## Gate 3 — Signed release checksums (repo-side)
 
 - [x] Signing implemented in `.github/workflows/release-isos.yml` (GPG sign + verify step, attaches `SHA256SUMS.asc`)
-- [x] Public key committed: [`RELEASE_SIGNING_KEY.asc`](../RELEASE_SIGNING_KEY.asc) — fingerprint `E249A327B09E1F07EB7BD9B5F6E84672DAC69999`
+- [x] Public key committed: [`RELEASE_SIGNING_KEY.asc`](../RELEASE_SIGNING_KEY.asc) — fingerprint `8D457ABECF1694EB29A495D9DEAB18D151222D96`
 - [ ] `NEXUS_RELEASE_GPG_PRIVATE_KEY`, `NEXUS_RELEASE_GPG_KEY_ID`, `NEXUS_RELEASE_GPG_PASSPHRASE` secrets configured in repository settings
 - [ ] First signed release published (`SHA256SUMS.asc` + `RELEASE_SIGNING_KEY.asc` attached, notes show the signed line)
 
