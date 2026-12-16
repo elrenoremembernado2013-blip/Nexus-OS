@@ -11,6 +11,8 @@
 
 Every NEXUS OS edition (`cinnamon`, `xfce`, `lite`, `lite-lxqt`, `lite-i386`, `lite-arm64`) ships `/usr/local/bin/nexus-hw-inventory`, `/usr/local/bin/nexus-hw-diagnostics`, `/usr/local/bin/nexus-hw-qualify`, `/usr/local/bin/nexus-browser-qualify`, `/usr/local/bin/nexus-chromebook-setup`, and `/usr/local/bin/nexus-security-audit`.
 
+> **One-command session:** `bash linux/hardware/nexus-bare-metal-session.sh` (from a repo checkout on the test machine) chains Stage A → Stage B `all-safe` → `nexus-browser-qualify` into a single run, refuses VMs, and emits a paste-back `SESSION-REPORT.md` — pair it with [`BARE_METAL_SIGNOFF.md`](BARE_METAL_SIGNOFF.md) for `Stable` gate sign-off.
+
 ### Stage A — Read-Only Preflight (Default)
 
 Boot a live NEXUS OS USB session on spare test hardware (no disk writes) and run Stage A:

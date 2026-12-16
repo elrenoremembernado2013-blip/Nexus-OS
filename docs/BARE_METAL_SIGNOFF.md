@@ -4,6 +4,19 @@
 >
 > **Procedures & tools:** see [`HARDWARE_TESTING_GUIDE.md`](HARDWARE_TESTING_GUIDE.md) for full Stage A/B, browser-qualification, and installer walkthrough documentation. Make **one copy of this worksheet per physical test machine**.
 
+## ⚡ Recommended: one-command session
+
+On the **physical machine** — booted from a NEXUS USB or installed system — open a terminal **inside the graphical session** (the browser step needs a display) and run:
+
+```bash
+git clone https://github.com/elrenoremembernado2013-blip/Nexus-OS.git
+cd Nexus-OS
+bash linux/hardware/nexus-bare-metal-session.sh --edition <your-edition>
+# optional, spare hardware only: --include-suspend
+```
+
+The wrapper ([`nexus-bare-metal-session.sh`](../linux/hardware/nexus-bare-metal-session.sh)) runs Stage A → Stage B `all-safe` → physical-GPU browser qualification in order, **refuses to run inside virtual machines**, and writes every export plus a compact `SESSION-REPORT.md` to `~/nexus-bare-metal-session-<timestamp>/`. Share that report and the checkboxes below get filled from its results. The individual tools also ship on the ISOs — the manual per-test commands are in [`HARDWARE_TESTING_GUIDE.md`](HARDWARE_TESTING_GUIDE.md).
+
 ## 0. Test machine inventory
 
 | Field | Value |
