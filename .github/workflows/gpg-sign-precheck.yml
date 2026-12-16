@@ -1,0 +1,76 @@
+name: GPG Release Signing Precheck
+
+# One-shot verification that the NEXUS_RELEASE_GPG_* secrets are correctly
+# configured: imports the private key, proves it matches the committed
+# RELEASE_SIGNING_KEY.asc fingerprint, and performs a real detached
+# sign + verify with the passphrase. Run after any secret (re)configuration
+# and before dispatching a release build.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  precheck:
+    name: Verify signing secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Import key, match fingerprint, sign + verify
+        env:
+          GPG_KEY_PRIV: ${{ secrets.NEXUS_RELEASE_GPG_PRIVATE_KEY }}
+          GPG_KEY_ID: ${{ secrets.NEXUS_RELEASE_GPG_KEY_ID }}
+          GPG_KEY_PASSPHRASE: ${{ secrets.NEXUS_RELEASE_GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GPG_KEY_PRIV" ]; then
+            echo "::error title=SIGNING-SECRETS-MISSING::NEXUS_RELEASE_GPG_PRIVATE_KEY secret is not set"
+            exit 1
+          fi
+          # Same paste-artifact tolerance as the release sign step.
+          GPG_KEY_ID="$(printf '%s' "$GPG_KEY_ID" | tr -d '[:space:]')"
+          GPG_KEY_PASSPHRASE="$(printf '%s' "$GPG_KEY_PASSPHRASE" | tr -d '[:space:]')"
+
+          gpg --batch --import <(printf '%s' "$GPG_KEY_PRIV")
+          sec_fp="$(gpg --batch --with-colons --list-secret-keys | awk -F: '$1=="fpr"{print $10; exit}')"
+          echo "imported secret-key fingerprint: ${sec_fp:-<none>}"
+          if [ -z "$sec_fp" ]; then
+            echo "::error title=SIGNING-KEY-IMPORT-FAIL::private key did not import (check paste completeness)"
+            exit 1
+          fi
+
+          gpg --batch --import RELEASE_SIGNING_KEY.asc
+          pub_fp="$(gpg --batch --with-colons --list-keys | awk -F: '$1=="fpr"{print $10; exit}')"
+          if [ "$sec_fp" != "$pub_fp" ]; then
+            echo "::error title=SIGNING-KEY-MISMATCH::secret key $sec_fp does not match committed RELEASE_SIGNING_KEY.asc $pub_fp"
+            exit 1
+          fi
+          echo "committed public key matches: $pub_fp"
+
+          if [ -n "$GPG_KEY_ID" ] && [ "$GPG_KEY_ID" != "$sec_fp" ]; then
+            echo "::error title=SIGNING-KEY-ID-MISMATCH::NEXUS_RELEASE_GPG_KEY_ID is $GPG_KEY_ID but actual key is $sec_fp"
+            exit 1
+          fi
+          if [ -z "$GPG_KEY_PASSPHRASE" ]; then
+            echo "::warning::NEXUS_RELEASE_GPG_PASSPHRASE is empty; signing will proceed unprotected"
+          fi
+
+          echo "nexus-gpg-precheck-payload" > /tmp/payload
+          args=(--batch --yes --armor --detach-sign -o /tmp/payload.asc)
+          if [ -n "$GPG_KEY_PASSPHRASE" ]; then
+            args+=(--pinentry-mode loopback --passphrase "$GPG_KEY_PASSPHRASE")
+          fi
+          if [ -n "$GPG_KEY_ID" ]; then
+            args+=(-u "$GPG_KEY_ID")
+          fi
+          if ! gpg "${args[@]}" /tmp/payload; then
+            echo "::error title=SIGNING-FAILED::detached sign failed (passphrase secret wrong?)"
+            exit 1
+          fi
+          gpg --batch --verify /tmp/payload.asc /tmp/payload
+          echo "PASS: secrets import, match RELEASE_SIGNING_KEY.asc ($pub_fp), sign and verify"
