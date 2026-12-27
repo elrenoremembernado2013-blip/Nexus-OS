@@ -68,11 +68,19 @@ On Linux (or Git Bash/WSL on Windows), verify every downloaded release file list
 ```bash
 sha256sum -c --ignore-missing SHA256SUMS
 ```
-For a CI artifact ZIP, use the included per-ISO `.sha256` sidecar instead; CI artifacts are not covered by the signed Release manifest.
+On macOS, use `shasum -a 256 <filename>` and compare the result with the matching entry in `SHA256SUMS`. On Windows PowerShell, use:
+```powershell
+Get-FileHash .\\nexus-os-12-lite-i386.iso -Algorithm SHA256
+```
+Compare the displayed hash with the matching `SHA256SUMS` entry. For a CI artifact ZIP, use the included per-ISO `.sha256` sidecar instead; CI artifacts are not covered by the signed Release manifest.
 
 ### Reassemble a split 64-bit ISO after verifying both downloaded parts
 
-Linux / macOS:
+Linux with the NEXUS tools installed or cloned:
+```bash
+bash linux/installer/nexus-usb-flash.sh --join-parts --iso ~/Downloads/nexus-os-22.3-<edition>-amd64.iso --sha256 ~/Downloads/SHA256SUMS
+```
+Or use Linux / macOS:
 ```bash
 cat nexus-os-22.3-<edition>-amd64.iso.part.* > nexus-os-22.3-<edition>-amd64.iso
 ```
