@@ -276,6 +276,15 @@ themes = json.loads(Path("linux/cinnamon/themes.json").read_text(encoding="utf-8
 for expected in ("midnight", "nebula", "arctic", "emerald", "solar"):
     assert expected in themes, f"Missing theme: {expected}"
 
+release_workflow = Path(".github/workflows/release-isos.yml").read_text(encoding="utf-8")
+assert "allow_existing_release:" in release_workflow, "Manual release overwrite opt-in is missing"
+assert 'description: "New release tag' in release_workflow, "Manual release tag input is stale"
+assert 'default: ""' in release_workflow, "Manual release tag must not default to an existing tag"
+assert "workflow_dispatch requires an explicit new release tag" in release_workflow, "Empty manual release tag is not rejected"
+assert 'ALLOW_EXISTING_RELEASE: ${{ github.event.inputs.allow_existing_release || \'false\' }}' in release_workflow
+assert 'if [ "$ALLOW_EXISTING_RELEASE" != "true" ]; then' in release_workflow, "Existing release overwrite is not explicitly guarded"
+assert "Release $TAG already exists" in release_workflow
+
 wallpapers = json.loads(Path("linux/cinnamon/wallpapers.json").read_text(encoding="utf-8"))
 assert len(wallpapers["wallpapers"]) >= 6
 for item in wallpapers["wallpapers"]:
