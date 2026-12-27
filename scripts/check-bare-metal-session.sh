@@ -107,9 +107,18 @@ out="$TMP_DIR/out-physical"
 marker="$TMP_DIR/marker-physical"
 run_session physical "$out" "$marker"
 grep -Fq 'Stage A environment gate — bare metal detected' "$out/SESSION-REPORT.md"
-! grep -Fq 'TEST_HOSTNAME_MUST_NOT_BE_SHARED' "$out/SESSION-REPORT.md"
-! grep -Fq -- '- host:' "$out/SESSION-REPORT.md"
-! grep -Fq 'DO_NOT_EMBED_RAW_JSON' "$out/SESSION-REPORT.md"
+if grep -Fq 'TEST_HOSTNAME_MUST_NOT_BE_SHARED' "$out/SESSION-REPORT.md"; then
+  echo "FAIL: shareable report contains the machine hostname" >&2
+  exit 1
+fi
+if grep -Fq -- '- host:' "$out/SESSION-REPORT.md"; then
+  echo "FAIL: shareable report contains a host-identifying field" >&2
+  exit 1
+fi
+if grep -Fq 'DO_NOT_EMBED_RAW_JSON' "$out/SESSION-REPORT.md"; then
+  echo "FAIL: shareable report embeds a raw JSON export" >&2
+  exit 1
+fi
 grep -Fq 'stage-b' "$marker"
 grep -Fq 'browser' "$marker"
 echo "PASS: physical session report omits hostname and raw JSON"
