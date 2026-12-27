@@ -100,6 +100,16 @@ if $DRY_RUN; then
   exit 0
 fi
 
+# Never reuse a previous session directory: stale Stage A output must not
+# be allowed to satisfy the physical-machine gate for a new run.
+if [[ -e "$OUT_DIR" && ! -d "$OUT_DIR" ]]; then
+  echo "output path exists and is not a directory: $OUT_DIR" >&2
+  exit 2
+fi
+if [[ -d "$OUT_DIR" ]] && [[ -n "$(find "$OUT_DIR" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
+  echo "output directory must be empty (refusing to reuse stale qualification results): $OUT_DIR" >&2
+  exit 2
+fi
 mkdir -p "$OUT_DIR" || { echo "cannot create $OUT_DIR" >&2; exit 1; }
 SUMMARY="$OUT_DIR/nexus-stage-a-summary.txt"
 REPORT="$OUT_DIR/SESSION-REPORT.md"
@@ -126,20 +136,37 @@ if ! step "Stage A read-only preflight" "${HQ_CMD[@]}" --stage a --export "$OUT_
   exit 1
 fi
 
-# Gate enforcement: physical hardware only (unless --allow-virtual).
-if [[ -f "$SUMMARY" ]] && grep -q 'VM=True' "$SUMMARY"; then
-  if ! $ALLOW_VIRTUAL; then
-    {
-      echo "REFUSED: this session ran inside a virtual machine (Stage A: VM=True)."
-      echo "Gate 1 requires physical bare-metal hardware — VM results do not qualify."
-      echo "Use --allow-virtual only for practice runs."
-    } >&2
-    exit 3
-  fi
-  STEP_LINES+=("- [ ] Stage A environment gate — VIRTUAL (practice mode; does NOT qualify)")
-else
-  STEP_LINES+=("- [x] Stage A environment gate — bare metal detected")
+# Gate enforcement: fail closed unless a fresh Stage A report explicitly
+# identifies the environment. Missing, empty, stale, or unrecognised data must
+# never be treated as proof of physical hardware.
+if [[ ! -s "$SUMMARY" ]]; then
+  echo "REFUSED: Stage A did not produce a non-empty environment summary; no qualification tests were run." >&2
+  echo "Gate 1 cannot pass without an explicit VM=False result." >&2
+  exit 4
 fi
+
+VM_STATE="$(grep -Eo 'VM=(True|False)' "$SUMMARY" | head -n 1 || true)"
+case "$VM_STATE" in
+  VM=True)
+    if ! $ALLOW_VIRTUAL; then
+      {
+        echo "REFUSED: this session ran inside a virtual machine (Stage A: VM=True)."
+        echo "Gate 1 requires physical bare-metal hardware — VM results do not qualify."
+        echo "Use --allow-virtual only for practice runs."
+      } >&2
+      exit 3
+    fi
+    STEP_LINES+=("- [ ] Stage A environment gate — VIRTUAL (practice mode; does NOT qualify)")
+    ;;
+  VM=False)
+    STEP_LINES+=("- [x] Stage A environment gate — bare metal detected")
+    ;;
+  *)
+    echo "REFUSED: Stage A environment summary did not contain a recognised VM=True/VM=False value." >&2
+    echo "Gate 1 cannot pass when the environment classification is unknown." >&2
+    exit 4
+    ;;
+esac
 
 # 2. Stage B all-safe (required)
 step "Stage B all-safe component tests" \
@@ -160,8 +187,9 @@ step "Physical-GPU browser qualification" "${BQ_CMD[@]}" "${browser_args[@]}" ||
   echo "# NEXUS bare-metal session report"
   echo
   echo "- UTC time: $STAMP"
-  echo "- host: $(hostname 2>/dev/null || echo unknown) | kernel: $(uname -r 2>/dev/null || echo unknown)"
-  echo "- machine: $(cat /sys/class/dmi/id/product_name 2>/dev/null || echo unknown) ($(cat /sys/class/dmi/id/sys_vendor 2>/dev/null || echo unknown))"
+  # Do not place the machine hostname in a report intended for sharing.
+  # Hardware identification is captured separately in the reviewed local worksheet.
+  echo "- kernel: $(uname -r 2>/dev/null || echo unknown)"
   echo "- session args: edition=${EDITION:-auto} browsers=${BROWSERS:-falkon,firefox} include_suspend=$INCLUDE_SUSPEND"
   echo
   echo "## Steps"
@@ -177,10 +205,14 @@ step "Physical-GPU browser qualification" "${BQ_CMD[@]}" "${browser_args[@]}" ||
   if compgen -G "$OUT_DIR/nexus-stage-b-*.json" >/dev/null; then
     for f in "$OUT_DIR"/nexus-stage-b-*.json; do
       echo "# $(basename "$f")"
-      jq -r '"environment: \(.environment.label // "unknown") | privacy_audit: \(.privacy_audit.passed // "unknown")",
-             ((.tests_executed // .) | to_entries[] |
-               "\(.key): \(.value | if type == "object" then (.status // .check_result // "see raw JSON") else tostring end)")' \
-        "$f" 2>/dev/null || cat "$f"
+      if command -v jq >/dev/null 2>&1; then
+        jq -r '"environment: \\(.environment.label // "unknown") | privacy_audit: \\(.privacy_audit.passed // "unknown")",
+               ((.tests_executed // .) | to_entries[] |
+                 "\\(.key): \\(.value | if type == "object" then (.status // .check_result // "see local export") else tostring end)")' \\
+          "$f" 2>/dev/null || echo "(summary unavailable; review the local JSON export before sharing)"
+      else
+        echo "(jq unavailable; raw JSON remains in the local export and is not embedded here)"
+      fi
     done
   else
     echo "(no stage-b exports found)"
@@ -190,8 +222,12 @@ step "Physical-GPU browser qualification" "${BQ_CMD[@]}" "${browser_args[@]}" ||
   echo "## Browser GPU qualification"
   echo '```'
   if [[ -f "$OUT_DIR/browser-gpu.json" ]]; then
-    jq -c '{system_ram_mib, gpu_environment, browsers: [.browsers[] | {browser: (.browser // .name // "unknown"), startup_sec, webgl_probe}]}' \
-      "$OUT_DIR/browser-gpu.json" 2>/dev/null || cat "$OUT_DIR/browser-gpu.json"
+    if command -v jq >/dev/null 2>&1; then
+      jq -c '{system_ram_mib, gpu_environment, browsers: [.browsers[] | {browser: (.browser // .name // "unknown"), startup_sec, webgl_probe}]}' \\
+        "$OUT_DIR/browser-gpu.json" 2>/dev/null || echo "(summary unavailable; review the local JSON export before sharing)"
+    else
+      echo "(jq unavailable; raw JSON remains in the local export and is not embedded here)"
+    fi
   else
     echo "(browser-gpu.json missing — browser step failed or not reached)"
   fi
