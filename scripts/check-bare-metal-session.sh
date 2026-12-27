@@ -122,7 +122,7 @@ grep -Fq 'VIRTUAL (practice mode; does NOT qualify)' "$out/SESSION-REPORT.md"
 echo "PASS: virtual practice is explicitly non-qualifying"
 
 # Reusing a populated output directory must be refused to prevent stale results.
-if run_session physical "$out-physical" "$marker"; then
+if run_session physical "$TMP_DIR/out-physical" "$marker"; then
   echo "FAIL: reused output directory was accepted" >&2
   exit 1
 else
