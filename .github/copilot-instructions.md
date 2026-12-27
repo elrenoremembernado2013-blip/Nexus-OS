@@ -7,7 +7,7 @@ Build a lightweight, secure, customizable desktop environment designed to run sm
 
 ## Linux-native desktop direction
 
-The 4 64-bit Mint editions (`cinnamon`, `xfce`, `lite-lxqt`, `lite`) build on **Linux Mint 22.3 (Ubuntu 24.04 LTS Noble)**; the `lite-i386` / `lite-arm64` editions build on **Debian 12 Bookworm** for authentic 32-bit and ARM64 UEFI hardware. All 6 editions ship per-edition Plymouth boot splashes (installed via `install-nexus-plymouth.sh`), `zstd` ZRAM, UFW, `systemd`, and the `nexus-*` CLI tooling. Bare-metal physical hardware is **not yet qualified** — QEMU-only as of v0.3.0-beta.1. See `docs/PLATFORM_ARCHITECTURE.md`, `docs/LINUX_FOUNDATION.md`, and `docs/HARDWARE_TESTING_GUIDE.md`.
+The 4 64-bit Mint editions (`cinnamon`, `xfce`, `lite-lxqt`, `lite`) build on **Linux Mint 22.3 (Ubuntu 24.04 LTS Noble)**; the `lite-i386` / `lite-arm64` editions build on **Debian 12 Bookworm** for authentic 32-bit and ARM64 UEFI hardware. All 6 editions ship per-edition Plymouth boot splashes (installed via `install-nexus-plymouth.sh`), `zstd` ZRAM, UFW, `systemd`, and the `nexus-*` CLI tooling. Bare-metal physical hardware is **not yet qualified** — QEMU-only as of v0.3.0-beta.2. See `docs/PLATFORM_ARCHITECTURE.md`, `docs/LINUX_FOUNDATION.md`, and `docs/HARDWARE_TESTING_GUIDE.md`.
 
 ## Design
 - Premium, cinematic, minimalist dark UI with glass panels, warm copper/orange accents with optional cool theme variants, real non-AI photographic wallpapers, and careful typography.
@@ -29,7 +29,7 @@ The 4 64-bit Mint editions (`cinnamon`, `xfce`, `lite-lxqt`, `lite`) build on **
 ## Current next tasks
 1. Physical bare-metal qualification for all 6 editions (Wi-Fi, Bluetooth, audio/SOF, GPU acceleration, touchpads, suspend/resume, NVMe) — gates `Stable` (see `docs/HARDWARE_TESTING_GUIDE.md`).
 2. Complete interactive Ubiquity GUI install + 3-reboot persistence verification on spare hardware (QEMU coverage exists but GUI click-through is untested).
-3. Maintain per-edition CI green (`iso-and-qemu-validation.yml`) and the `v0.3.0-beta.1` release discipline (`release-isos.yml`); keep docs, READMEs, and `hw-compatibility-db.json` in sync with results.
+3. Maintain per-edition CI green (`iso-and-qemu-validation.yml`) and the `v0.3.0-beta.2` release discipline (`release-isos.yml`); keep docs, READMEs, and `hw-compatibility-db.json` in sync with results.
 
 ## Report format
 After work, provide: summary, changed files, tests/checks run, known limitations, and suggested next task. Commit only focused, descriptive changes.
