@@ -1,18 +1,20 @@
 # NEXUS OS — Release Readiness Snapshot (6-Edition Milestone)
 
-> **Current Status (Updated for 6-Edition `v0.3.0-beta.1` Pre-Release):** All **6 NEXUS OS editions** (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, `lite-i386`, and `lite-arm64`) passed **17/17** ISO, `casper/initrd` Plymouth, & QEMU validation jobs in [`49298126611`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49298126611) (`aa71b29`, merged to `main` `cd496969`), and all 6 ISOs + unified `SHA256SUMS` are published as pre-release **[`v0.3.0-beta.1`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases/tag/v0.3.0-beta.1)** (`49362989872` / `49344888126`). Includes `.github/workflows/release-isos.yml` (automatic `1,800 MiB` splitting for >2 GiB GitHub Release assets), `linux/installer/nexus-usb-flash.sh`, `linux/hardware/nexus-hw-qualify.sh` Stage A summaries, and the 6-edition Hardware-to-Edition Advisor (`apps/welcome.js`, `apps/hardware-centre.js`). Physical bare-metal testing remains **`NOT TESTED`** (`HOLD` for `Stable`).
+> **Current Status (2026-12-27; latest release `v0.3.0-beta.2`):** All **6 NEXUS OS editions** (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, `lite-i386`, and `lite-arm64`) have published ISO assets. The six-edition QEMU/ISO validation matrix is recorded as **17/17 PASS** in [run `49298126611`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49298126611); the latest release, [`v0.3.0-beta.2`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases/tag/v0.3.0-beta.2), additionally includes a GPG-signed checksum manifest (`SHA256SUMS.asc`) and public key (`RELEASE_SIGNING_KEY.asc`, fingerprint `8D457ABECF1694EB29A495D9DEAB18D151222D96`). Release signing is complete for this beta. **Physical bare-metal hardware qualification, physical-GPU browser qualification, and the complete interactive Ubiquity installation walkthrough remain `NOT TESTED`; Stable remains on HOLD.** Use [`RELEASE_DASHBOARD.md`](RELEASE_DASHBOARD.md) as the live source of truth for per-edition maturity and remaining gates.
 >
 > Below is the original Phase 18 feature matrix plus the 6-edition & release-tooling updates.
 
-Date: 2026-11-28  
-Branch: `arena/f18c36a4-nexus-os` (`main` untouched)  
-Base Linux Foundation: Linux Mint 22.3 (`linuxmint`) / Ubuntu 24.04 Noble (`ubuntu-noble`) package ecosystem
+Status snapshot date: 2026-12-27  
+Current branch reviewed: `main` (release commit `31969ddc40c35f21dbbba7f9941810faae7e8b36`)  
+Base Linux Foundation: Linux Mint 22.3 (`linuxmint`) / Ubuntu 24.04 Noble (`ubuntu-noble`) for `amd64`; Debian 12 (`bookworm`) for `i386` and `arm64`.
+
+The Phase 18 assessment below is retained as historical engineering context; it is not the current release verdict.
 
 ---
 
 ## 1. Executive Assessment
 
-**Historical Phase 18 status only: Beta / Release-Candidate Ready for Guided Testing was the assessment at that phase. It must not be interpreted as the current status or as proof that later ISO/QEMU qualification has passed.**
+**Historical Phase 18 status only:** the earlier Beta / Release-Candidate Ready for Guided Testing assessment applied to the 2026-11-28 phase and is not the current release verdict. The current assessment is the `v0.3.0-beta.2` status above and the live dashboard.
 
 The Phase 18 software architecture across the web/host shell (`app.js`, `apps/*`), authenticated loopback system bridge (`linux/mint/nexus-system-bridge.py`), per-edition desktop configurators (`cinnamon`, `xfce`, `lite-lxqt`, `lite`), installer safety & recovery tooling (`linux/installer/*`), and CI validation (`check-foundation.sh`, `check-prototype.sh`, `nexus-security-audit.sh`) is integrated, reproducible, and verified in repository/sandbox checks.
 
@@ -69,7 +71,7 @@ True bare-metal hardware qualification, live ISO booting across physical UEFI/Se
 
 1. **Full ISO Build + QEMU Validation Sign-Off**:
    - `iso-and-qemu-validation.yml` validates ISO assembly, boot, memory profiles, LUKS/manual install, dual-boot, and Secure Boot across editions, and since 2026-12-16 also runs its qualifying matrix on pull requests to `main` (first proven green on PR #11); final GA requires all matrix jobs green on the release commit.
-2. **Bare-Metal Hardware Qualification (Stage B/C)**:
+2. **Bare-Metal Hardware Qualification (Stage A/B)**:
    - Run `linux/hardware/nexus-hw-qualify.sh` on target physical laptops/desktops (Intel, AMD, NVIDIA Optimus, Realtek/Intel Wi-Fi, UEFI Secure Boot, S3/S0ix suspend/resume) since sandbox/CI runners do not cover physical firmware/GPU variance. Progress is tracked in the fillable worksheet [`BARE_METAL_SIGNOFF.md`](BARE_METAL_SIGNOFF.md).
 3. **Signed Release Artifacts** — **DONE (2026-12-16)**:
    - `NEXUS_RELEASE_GPG_*` secrets configured and verified (precheck run [`49801440077`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49801440077)); first signed release **[`v0.3.0-beta.2`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases/tag/v0.3.0-beta.2)** (run [`49801627603`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49801627603)) ships `SHA256SUMS.asc` + [`RELEASE_SIGNING_KEY.asc`](../RELEASE_SIGNING_KEY.asc). Local path remains `linux/build/prepare-release.sh --gpg-sign`; CI path is the `release-isos.yml` GPG sign step (passphrase-protected key, pre-verified).
