@@ -11,6 +11,8 @@
 
 Every NEXUS OS edition (`cinnamon`, `xfce`, `lite`, `lite-lxqt`, `lite-i386`, `lite-arm64`) ships `/usr/local/bin/nexus-hw-inventory`, `/usr/local/bin/nexus-hw-diagnostics`, `/usr/local/bin/nexus-hw-qualify`, `/usr/local/bin/nexus-browser-qualify`, `/usr/local/bin/nexus-chromebook-setup`, and `/usr/local/bin/nexus-security-audit`.
 
+> **One-command session:** `bash linux/hardware/nexus-bare-metal-session.sh` (from a repo checkout on the test machine) chains Stage A → Stage B `all-safe` → `nexus-browser-qualify`. It requires a fresh Stage A summary with an explicit `VM=False` result, refuses VMs unless `--allow-virtual` is used for non-qualifying practice, and refuses non-empty output directories. Its shareable `SESSION-REPORT.md` omits the hostname and does not dump raw JSON on summary failure. Review the separate JSON exports under §4 before sharing anything; VM/practice results do not satisfy the physical-hardware gates. Pair the report with [`BARE_METAL_SIGNOFF.md`](BARE_METAL_SIGNOFF.md) for `Stable` gate sign-off.
+
 ### Stage A — Read-Only Preflight (Default)
 
 Boot a live NEXUS OS USB session on spare test hardware (no disk writes) and run Stage A:
@@ -81,7 +83,7 @@ While automated QEMU tests cover `nexus-disk-install` guided, manual partitionin
    ```bash
    nexus-hw-diagnostics --contribute-template > ~/nexus-hw-report/contribution.json
    ```
-2. **Mandatory Human Privacy Review before sharing:** Inspect every line of `contribution.json`, `nexus-diagnostics.json`, and `browser-gpu.json` to verify there are **zero**:
+2. **Mandatory Human Privacy Review before sharing:** Inspect every line of `contribution.json`, `nexus-diagnostics.json`, `browser-gpu.json`, every `nexus-stage-b-*.json` export, and any other generated report to verify there are **zero**:
    - Hardware serial numbers, motherboard/disk UUIDs, or WWNs
    - MAC addresses or Bluetooth device addresses
    - Local usernames, `/home/<name>` paths, or machine hostnames
