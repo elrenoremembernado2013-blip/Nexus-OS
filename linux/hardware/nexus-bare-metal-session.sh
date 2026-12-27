@@ -206,9 +206,9 @@ step "Physical-GPU browser qualification" "${BQ_CMD[@]}" "${browser_args[@]}" ||
     for f in "$OUT_DIR"/nexus-stage-b-*.json; do
       echo "# $(basename "$f")"
       if command -v jq >/dev/null 2>&1; then
-        jq -r '"environment: \\(.environment.label // "unknown") | privacy_audit: \\(.privacy_audit.passed // "unknown")",
+        jq -r '"environment: \(.environment.label // "unknown") | privacy_audit: \(.privacy_audit.passed // "unknown")",
                ((.tests_executed // .) | to_entries[] |
-                 "\\(.key): \\(.value | if type == "object" then (.status // .check_result // "see local export") else tostring end)")' \\
+                 "\(.key): \(.value | if type == "object" then (.status // .check_result // "see local export") else tostring end)")' \
           "$f" 2>/dev/null || echo "(summary unavailable; review the local JSON export before sharing)"
       else
         echo "(jq unavailable; raw JSON remains in the local export and is not embedded here)"
@@ -223,7 +223,7 @@ step "Physical-GPU browser qualification" "${BQ_CMD[@]}" "${browser_args[@]}" ||
   echo '```'
   if [[ -f "$OUT_DIR/browser-gpu.json" ]]; then
     if command -v jq >/dev/null 2>&1; then
-      jq -c '{system_ram_mib, gpu_environment, browsers: [.browsers[] | {browser: (.browser // .name // "unknown"), startup_sec, webgl_probe}]}' \\
+      jq -c '{system_ram_mib, gpu_environment, browsers: [.browsers[] | {browser: (.browser // .name // "unknown"), startup_sec, webgl_probe}]}' \
         "$OUT_DIR/browser-gpu.json" 2>/dev/null || echo "(summary unavailable; review the local JSON export before sharing)"
     else
       echo "(jq unavailable; raw JSON remains in the local export and is not embedded here)"
