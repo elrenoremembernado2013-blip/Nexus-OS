@@ -2,7 +2,7 @@
 
 ## Status
 
-All **6 NEXUS OS editions** (**NEXUS Standard Cinnamon**, **NEXUS OS Xfce**, **NEXUS Lite Openbox**, **NEXUS Lite LXQt**, **NEXUS Lite 32-bit `lite-i386`**, and **NEXUS Lite ARM64 `lite-arm64`**) are built reproducibly, verified free of test infrastructure (including per-edition `casper/initrd` Plymouth themes), graphically booted in QEMU/OVMF/AAVMF/SeaBIOS, installed onto disposable virtual disks, and verified across 3 ISO-free reboots (**17/17 PASS** in CI run [`49298126611`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49298126611), superseding `48996946928` and `45919673389`). Pre-release **[`v0.3.0-beta.1`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases/tag/v0.3.0-beta.1)** is published (`49362989872` / `49344888126`, unsigned `SHA256SUMS`, automatic `1,800 MiB` `.iso.part.*` splitting for >2 GiB `amd64` assets). Physical bare-metal qualification remains `NOT TESTED` (`Stage: Beta Pre-Release (Virtual Only)`).
+All **6 NEXUS OS editions** (**NEXUS Standard Cinnamon**, **NEXUS OS Xfce**, **NEXUS Lite Openbox**, **NEXUS Lite LXQt**, **NEXUS Lite 32-bit `lite-i386`**, and **NEXUS Lite ARM64 `lite-arm64`**) are built reproducibly, verified free of test infrastructure (including per-edition `casper/initrd` Plymouth themes), graphically booted in QEMU/OVMF/AAVMF/SeaBIOS, installed onto disposable virtual disks, and verified across 3 ISO-free reboots (**17/17 PASS** in CI run [`49298126611`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49298126611), superseding `48996946928` and `45919673389`). Pre-release **[`v0.3.0-beta.2`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases/tag/v0.3.0-beta.2)** is published (`49362989872` / `49344888126`, GPG-signed `SHA256SUMS` (`SHA256SUMS.asc` + `RELEASE_SIGNING_KEY.asc`), automatic `1,800 MiB` `.iso.part.*` splitting for >2 GiB `amd64` assets). Physical bare-metal qualification remains `NOT TESTED` (`Stage: Beta Pre-Release (Virtual Only)`).
 
 ## NEXUS Linux Architecture
 
@@ -68,7 +68,7 @@ Recommended free disk space: at least 12–15 GiB under `build/` (ignored by Git
 
 ## Automated 6-Edition GitHub Release & Safe USB Flashing
 
-- **Automated GitHub Releases:** `.github/workflows/release-isos.yml` builds all 6 editions on `v*` tag pushes or manual `workflow_dispatch` (with optional `source_run_id` artifact reuse), splits ISOs exceeding `1,900 MiB` into `1,800 MiB` `.iso.part.00`/`.part.01` chunks to fit GitHub Releases' `2 GiB` per-file cap, verifies checksums via `linux/build/prepare-release.sh`, generates unified `SHA256SUMS`, and publishes assets to GitHub Releases (`v0.3.0-beta.1`).
+- **Automated GitHub Releases:** `.github/workflows/release-isos.yml` builds all 6 editions on `v*` tag pushes or manual `workflow_dispatch` (with optional `source_run_id` artifact reuse), splits ISOs exceeding `1,900 MiB` into `1,800 MiB` `.iso.part.00`/`.part.01` chunks to fit GitHub Releases' `2 GiB` per-file cap, verifies checksums via `linux/build/prepare-release.sh`, generates unified `SHA256SUMS`, and publishes assets to GitHub Releases (`v0.3.0-beta.2`).
 - **Safe USB Flashing & SHA-256 Verification:** Use `linux/installer/nexus-usb-flash.sh` (installed as `nexus-usb-flash`):
 
    ```sh
