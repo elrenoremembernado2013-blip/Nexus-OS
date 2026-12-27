@@ -2,7 +2,7 @@
 
 NEXUS OS is a multi-architecture Linux operating system suite built around three hardware families — **64-bit x86 (`x86_64` / `amd64`)** editions based on **Linux Mint 22.3 (Ubuntu 24.04 LTS "Noble")**, a pure **32-bit x86 (`i386` / `x86`)** edition based on **Debian 12 ("Bookworm")**, and a **64-bit ARM (`arm64` / `aarch64`)** edition based on **Debian 12 ("Bookworm")** — paired with a standalone **browser-based desktop prototype** (`index.html` + `app.js`).
 
-> **Current validation status:** All **6 NEXUS OS editions** (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, 32-bit `lite-i386`, and ARM64 `lite-arm64`) plus dual-UEFI (`BOOTX64.EFI` + `BOOTIA32.EFI`), ARM64 UEFI (`BOOTAA64.EFI`), Legacy BIOS packaging, and live-ISO `casper/initrd` Plymouth boot-splash themes are built reproducibly and validated end-to-end in QEMU (**17/17** CI matrix in run [`49298126611`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49298126611), merged in PR #7). Pre-release **`v0.3.0-beta.1`** ISOs and unified `SHA256SUMS` are published at **[GitHub Releases](https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases/tag/v0.3.0-beta.1)** (unsigned `SHA256SUMS` beta; **bare-metal physical hardware — Wi-Fi, Bluetooth, audio, hardware GPU acceleration, suspend/resume — has not yet been qualified**, and GPG-signed GA releases await bare-metal testing). Test in a VM or on spare/backed-up hardware first.
+> **Current validation status (2026-12-27):** All **6 NEXUS OS editions** (`cinnamon`, `xfce`, `lite-lxqt`, `lite`, 32-bit `lite-i386`, and ARM64 `lite-arm64`) have published beta ISOs and recorded QEMU virtual qualification. The current pre-release is **[`v0.3.0-beta.2`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases/tag/v0.3.0-beta.2)**, which includes `SHA256SUMS.asc` and `RELEASE_SIGNING_KEY.asc` for signed-checksum verification. Release signing is complete for this beta; it does **not** make the release Stable. Physical bare-metal qualification (Wi-Fi, Bluetooth, audio, hardware GPU acceleration, suspend/resume, physical firmware and interactive installation) remains **NOT TESTED**. See the [Release Readiness Dashboard](docs/RELEASE_DASHBOARD.md) for the current gate status. Test in a VM first; use spare/backed-up hardware for any physical trials.
 
 > **Will NEXUS OS work on your computer?** Most `x86_64` and `i386` PCs, laptops, Intel Macs (2006–2017), Bay Trail 32-bit UEFI tablets, Intel/AMD Chromebooks (via MrChromebox/`RW_LEGACY`), **plus ARM64 UEFI PCs, Raspberry Pi 4/5 (with EDK2 UEFI), Pinebook Pro (UEFI), and Apple Silicon VMs (UTM/Parallels/QEMU via `lite-arm64`)** are supported. Bare-metal Apple Silicon Macs (needing Asahi `m1n1`), ARM Chromebooks (needing Depthcharge FIT), and locked phones/consoles remain unsupported. See the **[Computer Compatibility Matrix & Unsupported Devices List](docs/HARDWARE_COMPATIBILITY.md#computer-class-compatibility--unsupported-devices)**.
 
@@ -23,21 +23,25 @@ NEXUS OS is a multi-architecture Linux operating system suite built around three
 | **True 32-bit** PC (Pentium M, Core Duo, early Atom…) | Lite 32-bit | `nexus-os-12-lite-i386.iso` |
 | **ARM64 UEFI** PC, Raspberry Pi 4/5 (EDK2 UEFI), Pinebook Pro, Apple Silicon VM | Lite ARM64 | `nexus-os-12-lite-arm64.iso` |
 
-**2. Download** the ISO file(s) plus `SHA256SUMS` from the **[`v0.3.0-beta.1` release](https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases/tag/v0.3.0-beta.1)**.
-   - `lite-i386` / `lite-arm64`: one `.iso` file each (under 2 GiB).
-   - The four `amd64` editions: two parts — `.iso.part.00` + `.iso.part.01` (GitHub caps release assets at 2 GiB). Reassemble them:
-     ```sh
-     # Linux / macOS
-     cat nexus-os-22.3-<edition>-amd64.iso.part.* > nexus-os-22.3-<edition>-amd64.iso
-     # Windows (cmd)
-     copy /b nexus-os-22.3-<edition>-amd64.iso.part.00 + nexus-os-22.3-<edition>-amd64.iso.part.01 nexus-os-22.3-<edition>-amd64.iso
-     ```
-     *(On Linux you can also auto-verify and reassemble in one go: `bash linux/installer/nexus-usb-flash.sh --join-parts --iso ~/Downloads/nexus-os-22.3-<edition>-amd64.iso --sha256 ~/Downloads/SHA256SUMS`)*
+**2. Download** the selected ISO asset(s) from the **[`v0.3.0-beta.2` release](https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases/tag/v0.3.0-beta.2)**. Also download `SHA256SUMS`, `SHA256SUMS.asc`, and `RELEASE_SIGNING_KEY.asc`. The four `amd64` editions are split into `.iso.part.00` + `.iso.part.01` because each GitHub release asset must be smaller than 2 GiB; `lite-i386` and `lite-arm64` are single ISO files.
 
-**3. Verify the download** (run in the folder holding the files — takes ~10 seconds, saves hours of debugging):
+**3. Verify the signed checksum manifest before trusting the downloaded files** (Linux):
    ```sh
+   gpg --import RELEASE_SIGNING_KEY.asc
+   gpg --fingerprint 8D457ABECF1694EB29A495D9DEAB18D151222D96
+   gpg --verify SHA256SUMS.asc SHA256SUMS
    sha256sum -c --ignore-missing SHA256SUMS
    ```
+   Confirm that the displayed key fingerprint is `8D457ABECF1694EB29A495D9DEAB18D151222D96`. The checksum command verifies files present in the current folder; run it again after reassembling a split ISO to check the completed image where its checksum is listed.
+
+   Reassemble a split `amd64` ISO only after verifying the downloaded parts:
+   ```sh
+   # Linux / macOS
+   cat nexus-os-22.3-<edition>-amd64.iso.part.* > nexus-os-22.3-<edition>-amd64.iso
+   # Windows (cmd)
+   copy /b nexus-os-22.3-<edition>-amd64.iso.part.00 + nexus-os-22.3-<edition>-amd64.iso.part.01 nexus-os-22.3-<edition>-amd64.iso
+   ```
+   *(On Linux, the NEXUS USB flasher also provides `--join-parts`; see its help and pass the signed manifest's `SHA256SUMS` file.)*
 
 **4. Flash it to a USB stick** (**≥ 4 GB — flashing erases the whole stick**):
    - **Linux (recommended):** NEXUS's flasher refuses to touch internal disks and re-checks the SHA-256 before writing:
@@ -88,7 +92,7 @@ All four 64-bit editions share the `x86_64` Linux Mint 22.3 (Ubuntu 24.04 LTS) k
 | Spec | **Flagship Cinnamon** (`cinnamon`) | **Xfce** (`xfce`) | **Lite LXQt** (`lite-lxqt`) | **Lite Openbox** (`lite`) |
 |---|---|---|---|---|
 | **ISO Filename** | `nexus-os-22.3-cinnamon-amd64.iso` | `nexus-os-22.3-xfce-amd64.iso` | `nexus-os-22.3-lite-lxqt-amd64.iso` | `nexus-os-22.3-lite-amd64.iso` |
-| **ISO Size (`v0.3.0-beta.1`)** | ~3.23 GiB (`3,468,328,960 B`, split `.part.00`/`.01` on Releases) | ~3.18 GiB (`3,409,686,528 B`, split `.part.00`/`.01` on Releases) | ~2.69 GiB (`2,891,685,888 B`, split `.part.00`/`.01` on Releases) | ~2.66 GiB (`2,860,648,448 B`, split `.part.00`/`.01` on Releases) |
+| **ISO Size (`v0.3.0-beta.2`)** | ~3.23 GiB (`3,468,328,960 B`, split `.part.00`/`.01` on Releases) | ~3.18 GiB (`3,409,686,528 B`, split `.part.00`/`.01` on Releases) | ~2.69 GiB (`2,891,685,888 B`, split `.part.00`/`.01` on Releases) | ~2.66 GiB (`2,860,648,448 B`, split `.part.00`/`.01` on Releases) |
 | **Base OS & Arch** | Linux Mint 22.3 Cinnamon (`amd64`) | Linux Mint 22.3 Xfce (`amd64`) | Mint 22.3 Xfce base + LXQt (`amd64`) | Mint 22.3 Xfce base + Openbox (`amd64`) |
 | **Firmware Support** | 64-bit UEFI, 32-bit IA32 UEFI, Legacy BIOS | 64-bit UEFI, 32-bit IA32 UEFI, Legacy BIOS | 64-bit UEFI, 32-bit IA32 UEFI, Legacy BIOS | 64-bit UEFI, 32-bit IA32 UEFI, Legacy BIOS |
 | **Display / WM** | X11 · Cinnamon + Muffin (GTK3) | X11 · Xfce + Xfwm4 (GTK3) | X11 · LXQt + Openbox (Qt, no compositor) | X11 · Openbox + `tint2` (no compositor) |
@@ -199,7 +203,7 @@ Full 64-bit NEXUS OS editions (`cinnamon` and `xfce`) provide integrated tooling
 
 ### Option A — Download a Pre-Built ISO (Recommended)
 
-1. Open the **[`v0.3.0-beta.1` release](https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases/tag/v0.3.0-beta.1)** and download the file(s) for your edition plus the unified `SHA256SUMS`:
+1. Open the **[`v0.3.0-beta.2` release](https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases/tag/v0.3.0-beta.2)** and download the file(s) for your edition plus the unified `SHA256SUMS`:
    - **`lite-i386` / `lite-arm64` (< 2 GiB):** a single `.iso` file.
    - **`cinnamon` / `xfce` / `lite` / `lite-lxqt` (> 2 GiB):** two parts, `.iso.part.00` + `.iso.part.01` — reassemble them first (see [Quick Start step 2](#quick-start), or use `nexus-usb-flash --join-parts`).
 2. Verify what you downloaded:

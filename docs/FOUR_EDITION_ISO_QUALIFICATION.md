@@ -2,6 +2,7 @@
 
 - **Branch:** `main` (`e3430c3a26226192eb962d7e3d0232d5abd85174`) / active work branch `arena/f18c36a4-nexus-os`
 - **Latest Verified Full-Matrix Commit:** `aa71b29` (PR #7 merged to `main` at `cd496969`, **17/17 PASS** across all 6 editions including `lite-arm64` in CI run [`49298126611`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49298126611); pre-release `v0.3.0-beta.1` published in [`49362989872`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49362989872); supersedes `8b80f7c` / `65dd608` / `3ebd89d`)
+- **Latest Published Release (2026-12-27):** [`v0.3.0-beta.2`](https://github.com/elrenoremembernado2013-blip/Nexus-OS/releases/tag/v0.3.0-beta.2) republishes the same six ISO images byte-identically to beta.1 and adds the signed checksum manifest (`SHA256SUMS.asc`) plus `RELEASE_SIGNING_KEY.asc`. Physical bare-metal qualification remains `NOT TESTED`; see [`RELEASE_DASHBOARD.md`](RELEASE_DASHBOARD.md).
 - **Status Vocabulary:** `PASS`, `FAIL`, `BLOCKED`, `NOT TESTED`
 
 ---
@@ -25,7 +26,7 @@
 
 ## 2. Independent ISO Build & Isolation Matrix
 
-The four x86_64 editions below build from verified Linux Mint 22.3 (`noble` / `x86_64`) upstream ISOs and `lite-i386` builds from Debian 12 (`bookworm`), all driven by `linux/build/build-nexus-iso.sh` (which delegates `lite-i386` to `build-nexus-i386-iso.sh`), each with distinct config files, package manifests, output filenames, squashfs payloads, and SHA-256 checksums. (`lite-arm64` builds the same way from Debian 12 `arm64`; its current results are in §1's 6-edition run `49298126611` and the `v0.3.0-beta.1` release rather than this section's earlier tables.)
+The four x86_64 editions below build from verified Linux Mint 22.3 (`noble` / `x86_64`) upstream ISOs and `lite-i386` builds from Debian 12 (`bookworm`), all driven by `linux/build/build-nexus-iso.sh` (which delegates `lite-i386` to `build-nexus-i386-iso.sh`), each with distinct config files, package manifests, output filenames, squashfs payloads, and SHA-256 checksums. (`lite-arm64` builds the same way from Debian 12 `arm64`; its current results are in §1's 6-edition run `49298126611` and the `v0.3.0-beta.2` release rather than this section's earlier tables.)
 
 | Edition | Config & Provisioner | Output ISO Filename (Observed CI Sizes & SHA-256 from `46442602158`) | DE / WM / Panel | Packages (Essential + Optional) | Lite Bloat Exclusion | Status |
 |---|---|---|---|---|---|---|

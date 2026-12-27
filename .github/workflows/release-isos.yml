@@ -7,9 +7,14 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to publish (e.g. v0.3.0-beta.1)"
+        description: "New release tag (e.g. v0.3.0-beta.3); existing releases are protected by default"
         required: true
-        default: "v0.3.0-beta.1"
+        default: ""
+      allow_existing_release:
+        description: "Explicitly permit replacing assets on an existing release tag (normally leave false)"
+        type: boolean
+        required: true
+        default: false
       stage:
         description: "Release stage label"
         type: choice
@@ -301,7 +306,12 @@ jobs:
           all_sums = sums_lines + part_sums_lines
           (dist / "SHA256SUMS").write_text("\n".join(all_sums) + "\n", encoding="utf-8")
 
-          tag = os.environ["REF_NAME"] if os.environ["EVENT_NAME"] == "push" else (os.environ["INPUT_TAG"] or "v0.3.0-beta.1")
+          if os.environ["EVENT_NAME"] == "push":
+              tag = os.environ["REF_NAME"]
+          else:
+              tag = os.environ["INPUT_TAG"].strip()
+              if not tag:
+                  raise SystemExit("workflow_dispatch requires an explicit new release tag; refusing to reuse a historical default.")
           stage = os.environ["INPUT_STAGE"] or "beta"
           notes = [
               f"# NEXUS OS {tag} ({stage.upper()} — All 6 Editions)",
@@ -407,6 +417,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.meta.outputs.tag }}
+          EVENT_NAME: ${{ github.event_name }}
+          ALLOW_EXISTING_RELEASE: ${{ github.event.inputs.allow_existing_release || 'false' }}
           IS_PRERELEASE: ${{ github.event.inputs.prerelease || 'true' }}
           IS_DRAFT: ${{ github.event.inputs.draft || 'false' }}
         run: |
@@ -441,6 +453,10 @@ jobs:
           done
           echo "Publishing ${#assets[@]} release assets to tag ${TAG}..."
           if gh release view "$TAG" >/dev/null 2>&1; then
+            if [ "$ALLOW_EXISTING_RELEASE" != "true" ]; then
+              echo "::error title=NEXUS-RELEASE-EXISTS::Release $TAG already exists. Choose a new tag, or explicitly enable allow_existing_release to replace its assets."
+              exit 1
+            fi
             if ! gh release edit "$TAG" --title "NEXUS OS ${TAG}" --notes-file RELEASE_NOTES.md >/tmp/gh-release.log 2>&1 || \
                ! gh release upload "$TAG" "${assets[@]}" --clobber >>/tmp/gh-release.log 2>&1; then
               cat /tmp/gh-release.log >&2 || true

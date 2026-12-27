@@ -68,6 +68,12 @@ bash linux/build/validate-packages.sh linux/lite/manifests/lite-i386-packages.li
 bash linux/build/validate-packages.sh linux/lite/manifests/lite-arm64-packages.list
 ```
 
+### GitHub Actions release publishing
+
+- A manual `workflow_dispatch` run requires an explicit new tag (for example, `v0.3.0-beta.3`); the input intentionally has no default so a stale tag cannot be selected accidentally.
+- Existing GitHub Releases are protected from accidental replacement. Leave `allow_existing_release` disabled for normal publishing. Enable it only when intentionally replacing the assets and notes on an existing release tag.
+- Prefer a new version tag for every release candidate. Do not reuse a published tag merely to refresh artifacts; record the reason and review the resulting release contents if an update is explicitly authorised.
+
 ---
 
 ## 6. Release Checklist
