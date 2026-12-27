@@ -35,7 +35,7 @@ You will need a **USB flash drive that is at least 4 GB** (8 GB recommended for 
    - **`lite-i386` / `lite-arm64` (< 2 GiB):** download the single `.iso` file directly (for example, `nexus-os-12-lite-i386.iso`).
    - **`cinnamon` / `xfce` / `lite` / `lite-lxqt` (> 2 GiB):** each ISO is split into `.iso.part.00` and `.iso.part.01`. Download both parts, verify their checksums in Step 3, and only then reassemble the image.
 
-### Method B: From the Latest 6-Edition CI Build (`49298126611`)
+### Method B: From a Recorded 6-Edition CI Build (`49298126611`)
 If you prefer downloading a single unsplit CI `.zip` artifact from GitHub Actions instead of the published Release, use the latest green 6-edition build:
 1. Open **GitHub Actions Run `49298126611`** (6-edition ISO + QEMU validation, `17/17` PASS, merged via PR #7):
    `https://github.com/elrenoremembernado2013-blip/Nexus-OS/actions/runs/49298126611`
