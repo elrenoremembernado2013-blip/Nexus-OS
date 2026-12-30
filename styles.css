@@ -1038,3 +1038,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .notification-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:10px}
 .notification-mark-read{border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.06);color:var(--text);padding:5px 8px;font:inherit;cursor:pointer}
 .notification-mark-read:hover{background:rgba(255,255,255,.12)}
+
+.compat-resource-warning{background:rgba(255,193,94,.16);border-color:rgba(255,193,94,.45);color:#ffd58a}
+.desktop.theme-light .compat-resource-warning{color:#8a4f00}
+.compat-resource-note{font-size:12px;color:var(--muted);line-height:1.5}
