@@ -34,6 +34,8 @@ relative links, `#anchors`, and heading uniqueness are checked on each run.
 | [Installer Architecture](INSTALLER_ARCHITECTURE.md) | Preflight, Ubiquity GUI tiers, `nexus-disk-install` modes, LUKS2, dual-boot |
 | [Recovery & Boot](RECOVERY_AND_BOOT.md) | Read-only diagnosis, GRUB/UEFI repair, fsck, LUKS2 recovery, dual-boot notes |
 | [NEXUS Lite](NEXUS_LITE.md) | Lite Openbox vs LXQt evaluation, RAM matrices, browser benchmarks |
+| [Adaptive Flagship & 512 MiB Compatibility](NEXUS_FLAGSHIP_512MB_COMPATIBILITY_MILESTONE.md) | Unified flagship identity, low-memory budgets, application compatibility contract and qualification plan |
+| [NEXUS Everyday Flagship](NEXUS_EVERYDAY_FLAGSHIP.md) | Windows-inspired everyday workflows, FlowOS-inspired adaptive tiers, core apps, native integration and release gates |
 | [Cross-Platform Compatibility](CROSS_PLATFORM_COMPATIBILITY.md) | Linux/Windows/Android/Apple ecosystem support and honest limits |
 | [Native Ecosystem](NATIVE_ECOSYSTEM.md) | Native vs. local vs. browser-preview app classification, bridge security |
 | [Native Terminal](NATIVE_TERMINAL.md) | Bash PTY architecture, implemented contract, validation status |

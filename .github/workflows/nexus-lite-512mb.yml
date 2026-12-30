@@ -1,0 +1,75 @@
+name: NEXUS Lite 512 MiB QEMU qualification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexus-lite-512mb-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    name: Build, boot and measure 512 MiB Lite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Reclaim runner disk space
+        shell: bash
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/powershell
+          sudo docker system prune -af || true
+          df -h /
+
+      - name: Install ISO build and QEMU dependencies
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            curl gnupg xorriso squashfs-tools qemu-system-x86 qemu-utils ovmf \
+            cpio gzip initramfs-tools-core zstd xz-utils python3 rsync mtools dosfstools
+
+      - name: Verify build capacity
+        run: |
+          sudo bash linux/build/check-build-prereqs.sh --edition lite
+
+      - name: Download and verify Linux Mint base ISO
+        run: |
+          sudo env NEXUS_DOWNLOAD_DIR="$GITHUB_WORKSPACE/build/downloads" \
+            bash scripts/download-linux-mint.sh --edition xfce
+
+      - name: Build NEXUS Lite ISO
+        run: |
+          sudo env NEXUS_DOWNLOAD_DIR="$GITHUB_WORKSPACE/build/downloads" \
+            bash linux/build/build-nexus-iso.sh --edition lite
+          test -s build/iso/out/nexus-os-22.3-lite-amd64.iso
+
+      - name: Boot and exercise the guest with 512 MiB
+        run: |
+          sudo env NEXUS_ISO_OUT_DIR="$GITHUB_WORKSPACE/build/iso/out" \
+            NEXUS_QEMU_TEST_DIR="$GITHUB_WORKSPACE/build/qemu-test" \
+            bash linux/test/run-qemu-validation.sh \
+              --edition lite --ram-matrix "512" --graphical \
+              --idle-seconds 300 --primary-idle 300 --no-bios-check --strict
+
+      - name: Enforce 512 MiB memory acceptance criteria
+        run: |
+          python3 linux/test/check-512mb-acceptance.py \
+            build/qemu-test/qemu-results-lite.json
+
+      - name: Upload ISO and qualification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-lite-512mb-qemu-evidence
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            build/qemu-test/qemu-results-lite.json
+            build/qemu-test/lite-512m/
+            build/iso/out/nexus-os-22.3-lite-amd64.iso.sha256
+            build/iso/out/nexus-os-22.3-lite-amd64.iso.build-info.json

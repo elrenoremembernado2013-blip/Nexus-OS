@@ -81,7 +81,7 @@ jobs:
         id: set-matrix
         env:
           EVENT_NAME: ${{ github.event_name }}
-          INPUT_EDITION: ${{ github.event.inputs.edition || 'lite-pair' }}
+          INPUT_EDITION: ${{ github.event.inputs.edition || 'all' }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os

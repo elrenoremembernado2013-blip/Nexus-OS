@@ -6,6 +6,8 @@
     "Experimental": "experimental",
     "Unsupported": "unsupported",
     "Not tested": "untested",
+    "Needs more resources": "resource-warning",
+    "Compatible with limits": "partial",
   };
 
   const CURATED_CATALOG = [
@@ -764,13 +766,19 @@
         .filter(item => ecosystemFilter === "All" || String(item.source_os || "").startsWith(ecosystemFilter))
         .forEach(item => {
           const row = el("article", "compat-card");
+          const assessment = window.NexusCompatibilityPolicy?.assessApplication(item, hostState) || {
+            status: item.status || "Not tested",
+            reason: "Hardware-aware assessment is unavailable."
+          };
           const head = el("div", "compat-card-head");
-          head.append(el("strong", "", item.name), makeStatusBadge(item.status));
+          head.append(el("strong", "", item.name), makeStatusBadge(assessment.status));
           row.append(
             head,
             el("p", "compat-meta", `${item.source_os} · ${item.format} · ${item.execution} · ${item.tested} compatibility · Runtime: ${item.runtime}`),
             el("p", "", item.limitations),
-            el("p", "compat-guidance", item.guidance)
+            el("p", "compat-guidance", item.guidance),
+            el("p", "compat-resource-note", "Hardware fit: " + assessment.reason + (assessment.minimumRamMib ? " Minimum planning estimate: " + assessment.minimumRamMib + " MiB; recommended: " + assessment.recommendedRamMib + " MiB." : "")),
+            el("p", "compat-meta", assessment.basis || "Resource requirements not verified.")
           );
           list.append(row);
         });

@@ -733,6 +733,7 @@
         : "Unknown in browser preview (Linux host bridge disconnected)";
       if (compatStatus === "Unsupported") runtimeInstalledLabel = "Unsupported on Linux";
       const rtDd = node("dd", "", runtimeInstalledLabel);
+      const resourceDd = node("dd", "", compatStatus === "Unsupported" ? "Unsupported by the platform compatibility record." : "Hardware fit not checked in this browser preview.");
       [
         ["Designed for OS", targetOs],
         ["Compatibility status", `${compatStatus} (${application.executionKind || "Local"})`],
@@ -741,6 +742,7 @@
         compatList.append(node("dt", "", term), node("dd", "", value));
       });
       compatList.append(node("dt", "", "Runtime installed"), rtDd);
+      compatList.append(node("dt", "", "Hardware fit"), resourceDd);
       [
         ["Verification", testedLabel],
         ["Limitations", application.compatNotes || application.compatibility],
@@ -765,6 +767,13 @@
         try {
           Promise.resolve(window.NexusNativeServices.call("compatibility", "status"))
             .then(host => {
+              const assessment = window.NexusCompatibilityPolicy?.assessApplication({
+                id: application.compatibilityProfileId || application.id,
+                arch: application.compatibilityArch,
+                status: compatStatus,
+                limitations: application.compatNotes || application.compatibility
+              }, host);
+              if (assessment) resourceDd.textContent = assessment.status + " — " + assessment.reason + " (" + assessment.basis + ").";
               if (!host?.ecosystems) return;
               const lowerRt = runtimeName.toLowerCase();
               if (lowerRt.includes("waydroid")) {
