@@ -294,6 +294,7 @@ python3 scripts/check-linux-bridge.py
 python3 scripts/check-phase27-3-polkit-env.py
 python3 scripts/check-hardware-path-permissions.py
 python3 scripts/check-docs.py
+node scripts/check-flagship-compatibility.js
 python3 scripts/check-native-services-reliability.py
 python3 scripts/check-phase1-release-recovery.py
 python3 scripts/check-phase27-2-diagnostics.py
