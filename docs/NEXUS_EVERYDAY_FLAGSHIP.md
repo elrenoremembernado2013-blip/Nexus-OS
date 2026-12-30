@@ -35,6 +35,10 @@ Edition choice must also consider CPU architecture, graphics driver, storage cap
 
 Existing historical measurements in the repository show low idle figures for Openbox and LXQt at 512 MiB. They are baselines to reproduce, not proof that this new flagship profile passes its acceptance gate. The new pull-request QEMU matrix was cancelled before the ISO test stages; it did not produce new 512 MiB qualification evidence.
 
+A dedicated manual GitHub Actions workflow now builds the Lite ISO, boots it in QEMU with exactly 512 MiB, runs the graphical guest checks with a 300-second idle window, and uploads the evidence. The follow-up acceptance checker requires a real five-minute idle sample, at least 128 MiB of physical `MemAvailable`, zero OOM kills across the recorded stages, and a passing bounded ZRAM pressure test. Swap and ZRAM remain separate measurements and cannot be counted toward the 128 MiB physical-memory target.
+
+Run **Actions → NEXUS Lite 512 MiB QEMU qualification → Run workflow** on the branch containing the workflow. The workflow is intentionally manual because a full ISO build and QEMU run are resource-intensive. A green result is QEMU qualification evidence for this build, not a substitute for testing on physical 512 MiB hardware.
+
 ## Everyday experience: feature map
 
 The desktop should expose a consistent set of system-level experiences. The browser prototype already contains several of these interactions; native Linux integration must be tested separately.
