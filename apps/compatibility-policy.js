@@ -94,7 +94,8 @@
     }
 
     const hostArch = normalizeArch(host.dpkg_arch || host.machine);
-    const supported = Array.isArray(item.arch) ? item.arch.map(normalizeArch) : [];
+    const supportedList = Array.isArray(item.arch) ? item.arch : (Array.isArray(item.compatibilityArch) ? item.compatibilityArch : []);
+    const supported = supportedList.map(normalizeArch);
     if (supported.length && !supported.includes(hostArch)) {
       result.status = "Unsupported";
       result.resourceFit = "Architecture mismatch";
@@ -110,7 +111,7 @@
       return result;
     }
 
-    const req = APP_REQUIREMENTS[item.id] || null;
+    const req = APP_REQUIREMENTS[item.compatibilityProfileId || item.id] || null;
     const ram = Number(host.mem_total_mib);
     if (!req || !Number.isFinite(ram) || ram <= 0) {
       result.status = baseStatus;
