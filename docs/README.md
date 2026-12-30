@@ -9,7 +9,7 @@ relative links, `#anchors`, and heading uniqueness are checked on each run.
 |---|---|
 | [README](../README.md) | Edition specs, Quick Start (download → verify → flash → boot), build & test commands |
 | [Easy Download & USB Flash Guide](DOWNLOAD_AND_USB_FLASH_GUIDE.md) | Step-by-step edition picking, download, checksums, USB flashing, boot-menu keys, troubleshooting |
-| [Standard vs. Lite Editions](STANDARD_VS_LITE_EDITIONS.md) | Which of the 6 editions fits which machine, with qualification status |
+| [Standard vs. Lite Editions](STANDARD_VS-LITE_EDITIONS.md) | Which of the 6 editions fits which machine, with qualification status |
 | [Hardware Compatibility Matrix](HARDWARE_COMPATIBILITY.md) | Supported / unsupported computer classes, firmware paths, component classifications |
 | [Hardware Testing Guide](HARDWARE_TESTING_GUIDE.md) | Bare-metal qualification programme (Stage A/B), contribution flow — currently `NOT TESTED` |
 | [Bare-Metal Sign-Off Worksheet](BARE_METAL_SIGNOFF.md) | Fill-in checklist for the three `Stable` gates: Stage A/B hardware, GPU browser + Ubiquity walkthrough, signed checksums |
@@ -34,6 +34,7 @@ relative links, `#anchors`, and heading uniqueness are checked on each run.
 | [Installer Architecture](INSTALLER_ARCHITECTURE.md) | Preflight, Ubiquity GUI tiers, `nexus-disk-install` modes, LUKS2, dual-boot |
 | [Recovery & Boot](RECOVERY_AND_BOOT.md) | Read-only diagnosis, GRUB/UEFI repair, fsck, LUKS2 recovery, dual-boot notes |
 | [NEXUS Lite](NEXUS_LITE.md) | Lite Openbox vs LXQt evaluation, RAM matrices, browser benchmarks |
+| [Adaptive Flagship & 512 MiB Compatibility](NEXUS_FLAGSHIP_512MB_COMPATIBILITY_MILESTONE.md) | Unified flagship identity, low-memory budgets, application compatibility contract and qualification plan |
 | [Cross-Platform Compatibility](CROSS_PLATFORM_COMPATIBILITY.md) | Linux/Windows/Android/Apple ecosystem support and honest limits |
 | [Native Ecosystem](NATIVE_ECOSYSTEM.md) | Native vs. local vs. browser-preview app classification, bridge security |
 | [Native Terminal](NATIVE_TERMINAL.md) | Bash PTY architecture, implemented contract, validation status |
